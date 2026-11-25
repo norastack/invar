@@ -1,0 +1,246 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: k8s/component-config
+  version: 1.0.0
+  summary: "Kubernetes controller-manager versioned ComponentConfig (internal + v1beta1 pair, scheme, latest.Default(), validation, decoupled shared/domain levels)"
+  languages: [go]
+  cardFile: card.md
+spec:
+  params:
+    controllerRoot:      { type: path, default: "internal/controller" }
+    groups:              { type: string_list, default: ["core"] }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  decisionContract:
+    summary: "ComponentConfig is a startup config-file schema, NEVER a served apiserver resource."
+    requiredFacts:
+      - id: variant
+        askWhenMissing: "Are we bootstrapping the overall shared controller-manager config (shared) or adding a per-domain controller config tree (domain)?"
+        purpose: "Shared config lives at internal/controller/apis/config/ once per binary; domain config lives at internal/controller/<group>/apis/config/"
+        default: "domain"
+        options: ["domain", "shared"]
+      - id: optional_knobs
+        askWhenMissing: "Which controller knobs have valid zero values (false, 0, '') and must be pointerized in v1beta1?"
+        purpose: "Preserves explicit zero values across decode -> latest.Default() -> internal conversion"
+        default: "pointerize optional scalars in v1beta1"
+    selectionTable:
+      - condition: "internal/controller/apis/config/ does not exist yet"
+        variant: "shared"
+        notes: "Bootstrap overall ControllerManagerConfiguration once; later extend with locally mirrored domain blocks."
+      - condition: "A new business domain <group> gets its first controller"
+        variant: "domain"
+        notes: "Create internal/controller/<group>/apis/config/ and add a decoupled local mirror block to the shared config."
+
+  references:
+    - id: component-config-contract
+      title: "Two-Level ComponentConfig, Local Mirroring & Zero-Value Defaulting Playbook"
+      whenToRead: "Read before adding cross-group config blocks, pointerizing optional scalars, or wiring latest.Default() into controller-manager options"
+      file: references/component-config-contract.md
+
+  scaffold:
+    defaultVariant: domain
+    variants:
+      - name: domain
+        summary: "Per-domain controller configuration under internal/controller/<group>/apis/config/"
+      - name: shared
+        summary: "Overall controller-manager configuration under internal/controller/apis/config/"
+    params:
+      group:          { type: string, default: "core" }
+      domain:         { type: string, default: "nora.io" }
+      controllerRoot: { type: path, default: "internal/controller" }
+      modulePath:     { type: string, default: "example.com/app" }
+    outputs:
+      # Domain variant outputs
+      - template: templates/domain_doc.go.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/doc.go"
+        role: plumbing
+        skipIfExists: true
+        onlyVariants: [domain]
+      - template: templates/OWNERS.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/OWNERS"
+        role: plumbing
+        skipIfExists: true
+        onlyVariants: [domain]
+      - template: templates/types.go.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/types.go"
+        role: slot
+        onlyVariants: [domain]
+      - template: templates/register.go.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/register.go"
+        role: wiring
+        skipIfExists: true
+        onlyVariants: [domain]
+      - template: templates/v1beta1_doc.go.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/v1beta1/doc.go"
+        role: plumbing
+        skipIfExists: true
+        onlyVariants: [domain]
+      - template: templates/v1beta1_types.go.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/v1beta1/types.go"
+        role: slot
+        onlyVariants: [domain]
+      - template: templates/v1beta1_defaults.go.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/v1beta1/defaults.go"
+        role: slot
+        onlyVariants: [domain]
+      - template: templates/v1beta1_register.go.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/v1beta1/register.go"
+        role: wiring
+        skipIfExists: true
+        onlyVariants: [domain]
+      - template: templates/v1beta1_conversion.go.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/v1beta1/conversion.go"
+        role: slot
+        onlyVariants: [domain]
+      - template: templates/scheme.go.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/scheme/scheme.go"
+        role: plumbing
+        skipIfExists: true
+        onlyVariants: [domain]
+      - template: templates/latest.go.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/latest/latest.go"
+        role: plumbing
+        skipIfExists: true
+        onlyVariants: [domain]
+      - template: templates/validation.go.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/validation/validation.go"
+        role: slot
+        onlyVariants: [domain]
+      - template: templates/validation_test.go.tmpl
+        to: "${controllerRoot}/${group_lower}/apis/config/validation/validation_test.go"
+        role: slot
+        onlyVariants: [domain]
+
+      # Shared variant outputs
+      - template: templates/shared_doc.go.tmpl
+        to: "${controllerRoot}/apis/config/doc.go"
+        role: plumbing
+        skipIfExists: true
+        onlyVariants: [shared]
+      - template: templates/OWNERS.tmpl
+        to: "${controllerRoot}/apis/config/OWNERS"
+        role: plumbing
+        skipIfExists: true
+        onlyVariants: [shared]
+      - template: templates/types.go.tmpl
+        to: "${controllerRoot}/apis/config/types.go"
+        role: slot
+        onlyVariants: [shared]
+      - template: templates/register.go.tmpl
+        to: "${controllerRoot}/apis/config/register.go"
+        role: wiring
+        skipIfExists: true
+        onlyVariants: [shared]
+      - template: templates/v1beta1_doc.go.tmpl
+        to: "${controllerRoot}/apis/config/v1beta1/doc.go"
+        role: plumbing
+        skipIfExists: true
+        onlyVariants: [shared]
+      - template: templates/v1beta1_types.go.tmpl
+        to: "${controllerRoot}/apis/config/v1beta1/types.go"
+        role: slot
+        onlyVariants: [shared]
+      - template: templates/v1beta1_defaults.go.tmpl
+        to: "${controllerRoot}/apis/config/v1beta1/defaults.go"
+        role: slot
+        onlyVariants: [shared]
+      - template: templates/v1beta1_register.go.tmpl
+        to: "${controllerRoot}/apis/config/v1beta1/register.go"
+        role: wiring
+        skipIfExists: true
+        onlyVariants: [shared]
+      - template: templates/v1beta1_conversion.go.tmpl
+        to: "${controllerRoot}/apis/config/v1beta1/conversion.go"
+        role: slot
+        onlyVariants: [shared]
+      - template: templates/scheme.go.tmpl
+        to: "${controllerRoot}/apis/config/scheme/scheme.go"
+        role: plumbing
+        skipIfExists: true
+        onlyVariants: [shared]
+      - template: templates/latest.go.tmpl
+        to: "${controllerRoot}/apis/config/latest/latest.go"
+        role: plumbing
+        skipIfExists: true
+        onlyVariants: [shared]
+      - template: templates/validation.go.tmpl
+        to: "${controllerRoot}/apis/config/validation/validation.go"
+        role: slot
+        onlyVariants: [shared]
+      - template: templates/validation_test.go.tmpl
+        to: "${controllerRoot}/apis/config/validation/validation_test.go"
+        role: slot
+        onlyVariants: [shared]
+
+    editableSlots:
+      - id: SLOT-CONFIG-TYPES
+        path: "${controllerRoot}/${group_lower}/apis/config/types.go"
+        symbols: ["${group_pascal}ControllerConfiguration"]
+        instruction: "Define internal in-memory configuration fields WITHOUT json tags; mirror in v1beta1/types.go WITH json tags and pointerized optional scalars"
+        onlyVariants: [domain]
+      - id: SLOT-CONFIG-VALIDATION
+        path: "${controllerRoot}/${group_lower}/apis/config/validation/validation.go"
+        symbols: ["Validate${group_pascal}ControllerConfiguration"]
+        instruction: "Validate concurrency >= 1, required endpoints/images, and durations before controller startup"
+        onlyVariants: [domain]
+      - id: SLOT-SHARED-CONFIG-TYPES
+        path: "${controllerRoot}/apis/config/types.go"
+        symbols: ["ControllerManagerConfiguration"]
+        instruction: "Define cross-cutting Generic block and locally mirrored per-domain blocks WITHOUT importing domain config packages"
+        onlyVariants: [shared]
+
+    wiringContract:
+      steps:
+        - "Mirror domain knobs in a local block inside ${controllerRoot}/apis/config/ (never cross-import config groups)"
+        - "Run codegen to generate zz_generated.deepcopy.go, zz_generated.defaults.go, and zz_generated.conversion.go"
+        - "Load config in cmd/<controller-manager> via latest.Default() -> decode -> Validate and pass only each controller's nested block"
+
+  invariants:
+    - id: PACK-COMPCFG-INTERNAL-NO-JSON
+      kind: go.struct-tags
+      match:
+        paths:
+          - "${controllerRoot}/apis/config/types.go"
+          - "${controllerRoot}/{group:in(groups)}/apis/config/types.go"
+      forbidTags: ["json", "protobuf"]
+      rationale: "Internal ComponentConfig types are consumed in-memory and must NEVER carry wire json/protobuf tags."
+
+    - id: PACK-COMPCFG-VERSIONED-JSON
+      kind: go.struct-tags
+      match:
+        paths:
+          - "${controllerRoot}/apis/config/v1beta1/types.go"
+          - "${controllerRoot}/{group:in(groups)}/apis/config/v1beta1/types.go"
+      requireTags: ["json"]
+      rationale: "Versioned v1beta1 ComponentConfig types decode YAML/JSON files and require explicit json: struct tags."
+
+    - id: PACK-COMPCFG-NOT-SERVED
+      kind: go.forbidden-import
+      match:
+        paths: ["${controllerRoot}/**/apis/config/**/*.go"]
+      params:
+        packages: ["k8s.io/apiserver/**"]
+      rationale: "ComponentConfig is a startup file schema, NOT a served API resource; it must never import k8s.io/apiserver or register REST storage."
+
+    - id: PACK-COMPCFG-NO-CROSS-GROUP-IMPORT
+      kind: go.forbidden-import
+      match:
+        paths: ["${controllerRoot}/apis/config/**/*.go"]
+      params:
+        packages: ["*/internal/controller/*/apis/config/**"]
+      rationale: "Shared ComponentConfig must declare local mirror structs for domain knobs rather than importing domain config packages (conversion-gen cannot cross config groups)."
+
+    - id: PACK-COMPCFG-GENERATED-HEADER
+      kind: go.generated-header
+      match:
+        paths: ["${controllerRoot}/**/apis/config/**/*.go"]
+      rationale: "ComponentConfig zz_generated.* files must come from codegen and carry '// Code generated' headers."
+
+    - id: PACK-COMPCFG-REACHABLE
+      kind: arch.reachability
+      targets:
+        - "${controllerRoot}/apis/config/latest"
+        - "${controllerRoot}/{group:in(groups)}/apis/config/latest"
+      reachableFrom: "${mustBeReachableFrom}"
+      rationale: "ComponentConfig latest/validation packages must be wired into a controller-manager composition root."

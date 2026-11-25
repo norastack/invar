@@ -1,0 +1,12 @@
+package install
+
+import (
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}"
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}"
+)
+
+// GroupName exposes the installed API group name.
+const GroupName = {{ .group_lower }}.GroupName
+
+// InstalledVersion exposes the default external version for roundtrip checks.
+const InstalledVersion = {{ .version }}.GroupName

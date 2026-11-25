@@ -1,0 +1,305 @@
+package {{ .kind_lower }}
+
+import (
+	"context"
+	"fmt"
+{{- if eq .variant "external-lifecycle" }}
+	"slices"
+{{- end }}
+	"time"
+)
+
+const (
+	// ControllerName is the canonical name registered in ControllerDescriptor and metrics.
+	ControllerName = "{{ .kind_kebab }}-controller"
+{{- if eq .variant "external-lifecycle" }}
+
+	// FinalizerName protects external/cross-plane cleanup obligations before object disappearance.
+	FinalizerName = "{{ .group_lower }}.{{ .domain }}/{{ .kind_kebab }}-cleanup"
+{{- end }}
+)
+
+// {{ .kind_pascal }}Spec models desired configuration watched by Controller.
+type {{ .kind_pascal }}Spec struct {
+{{- if eq .variant "observer" }}
+	SecretName string
+{{- else if eq .variant "owned-resource" }}
+	Image   string
+	Suspend bool
+{{- else if eq .variant "aggregate" }}
+	Replicas int32
+	Suspend  bool
+{{- else }}
+	ProviderType string
+	Suspend      bool
+{{- end }}
+}
+
+// {{ .kind_pascal }}Status models observed state persisted via the /status subresource.
+type {{ .kind_pascal }}Status struct {
+	ObservedGeneration int64
+	ReadyReplicas      int32
+	Phase              string
+	Reason             string
+	Message            string
+}
+
+// {{ .kind_pascal }} represents the watched primary resource in {{ .group_lower }}.{{ .domain }}.
+type {{ .kind_pascal }} struct {
+	Namespace             string
+	Name                  string
+	Generation            int64
+	DeletionTimestampUnix int64
+	Finalizers            []string
+	Spec                  {{ .kind_pascal }}Spec
+	Status                {{ .kind_pascal }}Status
+}
+
+// Result instructs the controller workqueue whether to requeue after a delay.
+type Result struct {
+	RequeueAfter time.Duration
+}
+
+// StatusWriter writes exclusively to the /status subresource.
+type StatusWriter interface {
+	Patch(ctx context.Context, obj, base *{{ .kind_pascal }}) error
+}
+
+// ResourceClient abstracts informer-cached reads, metadata updates, and /status patches.
+type ResourceClient interface {
+	Get(ctx context.Context, key string, out *{{ .kind_pascal }}) (bool, error)
+	Update(ctx context.Context, obj *{{ .kind_pascal }}) error
+	Status() StatusWriter
+}
+{{ if eq .variant "observer" }}
+// Controller synthesizes status from referenced dependencies without finalizers or child writes.
+type Controller struct {
+	client ResourceClient
+}
+
+// NewController constructs an observer Controller.
+func NewController(client ResourceClient, _ any) *Controller {
+	return &Controller{client: client}
+}
+
+// Reconcile executes one stateless level-based observation turn for reqKey.
+// SLOT(SLOT-RECONCILE-STATE-MACHINE): Observe referenced dependencies via indexed lookups without mutating Spec or adding finalizers.
+func (c *Controller) Reconcile(ctx context.Context, reqKey string) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	obj := &{{ .kind_pascal }}{}
+	found, err := c.client.Get(ctx, reqKey, obj)
+	if err != nil || !found || obj.DeletionTimestampUnix > 0 {
+		return Result{}, err
+	}
+
+	statusBase := *obj
+	res, generationObserved, recErr := c.reconcile(ctx, obj)
+	if generationObserved {
+		obj.Status.ObservedGeneration = obj.Generation
+	}
+	if err := c.client.Status().Patch(ctx, obj, &statusBase); err != nil {
+		return Result{}, fmt.Errorf("patch status %s: %w", reqKey, err)
+	}
+	return res, recErr
+}
+
+func (c *Controller) reconcile(_ context.Context, obj *{{ .kind_pascal }}) (Result, bool, error) {
+	if obj.Spec.SecretName == "" {
+		deriveStatus(obj, PhaseFailed, "MissingSecretRef", "spec.secretName is required")
+		return Result{}, true, nil
+	}
+	deriveStatus(obj, PhaseReady, "SecretObserved", "Referenced secret is ready")
+	return Result{}, true, nil
+}
+{{ else if eq .variant "owned-resource" }}
+// Controller reconciles a bounded fixed set of owned Kubernetes child resources.
+type Controller struct {
+	client ResourceClient
+}
+
+// NewController constructs an owned-resource Controller.
+func NewController(client ResourceClient, _ any) *Controller {
+	return &Controller{client: client}
+}
+
+// Reconcile converges owned child resources from scratch on each level-triggered turn.
+// SLOT(SLOT-RECONCILE-STATE-MACHINE): Reconcile deterministic child objects with controller ownerReferences; let K8s GC handle deletion.
+func (c *Controller) Reconcile(ctx context.Context, reqKey string) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	obj := &{{ .kind_pascal }}{}
+	found, err := c.client.Get(ctx, reqKey, obj)
+	if err != nil || !found || obj.DeletionTimestampUnix > 0 {
+		return Result{}, err
+	}
+
+	statusBase := *obj
+	res, generationObserved, recErr := c.reconcile(ctx, obj)
+	if generationObserved {
+		obj.Status.ObservedGeneration = obj.Generation
+	}
+	if err := c.client.Status().Patch(ctx, obj, &statusBase); err != nil {
+		return Result{}, fmt.Errorf("patch status %s: %w", reqKey, err)
+	}
+	return res, recErr
+}
+
+func (c *Controller) reconcile(_ context.Context, obj *{{ .kind_pascal }}) (Result, bool, error) {
+	if obj.Spec.Suspend {
+		deriveStatus(obj, PhaseSuspended, "Suspended", "Owned child workload is suspended")
+		return Result{}, true, nil
+	}
+	deriveStatus(obj, PhaseReady, "ChildrenConverged", "Owned child resources match desired spec")
+	return Result{}, true, nil
+}
+{{ else if eq .variant "aggregate" }}
+// Controller reconciles a variable child set using indexed whole-set snapshots and bounded plans.
+type Controller struct {
+	client ResourceClient
+}
+
+// NewController constructs an aggregate/scaler Controller.
+func NewController(client ResourceClient, _ any) *Controller {
+	return &Controller{client: client}
+}
+
+// Reconcile computes whole-set gap/rollout/ordinal/completion plans and patches /status.
+// SLOT(SLOT-RECONCILE-STATE-MACHINE): Implement subtype plan (count, rollout budget, stateful ordinal, or batch completion accounting).
+func (c *Controller) Reconcile(ctx context.Context, reqKey string) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	obj := &{{ .kind_pascal }}{}
+	found, err := c.client.Get(ctx, reqKey, obj)
+	if err != nil || !found || obj.DeletionTimestampUnix > 0 {
+		return Result{}, err
+	}
+
+	statusBase := *obj
+	res, generationObserved, recErr := c.reconcile(ctx, obj)
+	if generationObserved {
+		obj.Status.ObservedGeneration = obj.Generation
+	}
+	if err := c.client.Status().Patch(ctx, obj, &statusBase); err != nil {
+		return Result{}, fmt.Errorf("patch status %s: %w", reqKey, err)
+	}
+	return res, recErr
+}
+
+func (c *Controller) reconcile(_ context.Context, obj *{{ .kind_pascal }}) (Result, bool, error) {
+	if obj.Spec.Suspend {
+		deriveStatus(obj, PhaseSuspended, "Suspended", "Aggregate scaling is paused")
+		return Result{}, true, nil
+	}
+	obj.Status.ReadyReplicas = obj.Spec.Replicas
+	deriveStatus(obj, PhaseReady, "Scaled", "Active replica set matches desired budget")
+	return Result{}, true, nil
+}
+{{ else }}
+// Controller reconciles {{ .kind_pascal }} external/cross-plane lifecycle in a level-triggered loop.
+type Controller struct {
+	client    ResourceClient
+	providers *ProviderRegistry
+}
+
+// NewController constructs an external-lifecycle Controller with injectable backend providers.
+func NewController(client ResourceClient, providers *ProviderRegistry) *Controller {
+	if providers == nil {
+		providers = NewDefaultProviders()
+	}
+	return &Controller{
+		client:    client,
+		providers: providers,
+	}
+}
+
+// Reconcile executes one level-based reconciliation turn for reqKey.
+func (c *Controller) Reconcile(ctx context.Context, reqKey string) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	obj := &{{ .kind_pascal }}{}
+	found, err := c.client.Get(ctx, reqKey, obj)
+	if err != nil || !found {
+		return Result{}, err
+	}
+
+	// 1. Deletion branch: satisfy confirmed-absence obligation BEFORE removing finalizer.
+	if obj.DeletionTimestampUnix > 0 {
+		if slices.Contains(obj.Finalizers, FinalizerName) {
+			if err := c.cleanupExternal(ctx, obj); err != nil {
+				return Result{}, fmt.Errorf("cleanup {{ .kind_lower }} %s: %w", reqKey, err)
+			}
+			obj.Finalizers = withoutFinalizer(obj.Finalizers, FinalizerName)
+			if err := c.client.Update(ctx, obj); err != nil {
+				return Result{}, fmt.Errorf("remove finalizer %s: %w", reqKey, err)
+			}
+		}
+		return Result{}, nil
+	}
+
+	// 2. First-observation branch: durably persist finalizer BEFORE any external side effect.
+	if !slices.Contains(obj.Finalizers, FinalizerName) {
+		obj.Finalizers = append(obj.Finalizers, FinalizerName)
+		if err := c.client.Update(ctx, obj); err != nil {
+			return Result{}, fmt.Errorf("attach finalizer %s: %w", reqKey, err)
+		}
+		return Result{}, nil
+	}
+
+	// 3. Sync branch: snapshot base status, reconcile via observe-first Provider, and patch /status.
+	statusBase := *obj
+	res, generationObserved, recErr := c.reconcile(ctx, obj)
+	if generationObserved {
+		obj.Status.ObservedGeneration = obj.Generation
+	}
+	if err := c.client.Status().Patch(ctx, obj, &statusBase); err != nil {
+		return Result{}, fmt.Errorf("patch status %s: %w", reqKey, err)
+	}
+	return res, recErr
+}
+
+// SLOT(SLOT-RECONCILE-STATE-MACHINE): Implement observe-first external convergence without mutating Spec or calling time.Sleep.
+func (c *Controller) reconcile(ctx context.Context, obj *{{ .kind_pascal }}) (Result, bool, error) {
+	if obj.Spec.Suspend {
+		deriveStatus(obj, PhaseSuspended, "Suspended", "Reconciliation is suspended by spec")
+		return Result{}, true, nil
+	}
+	prov, ok := c.providers.Get(obj.Spec.ProviderType)
+	if !ok {
+		deriveStatus(obj, PhaseFailed, "UnknownProvider", "Unsupported provider type: "+obj.Spec.ProviderType)
+		return Result{}, true, nil
+	}
+	obs, err := prov.Ensure(ctx, obj)
+	if err != nil {
+		deriveStatus(obj, PhasePending, "ProviderTransientError", err.Error())
+		return Result{RequeueAfter: 15 * time.Second}, false, fmt.Errorf("ensure provider %s: %w", obj.Spec.ProviderType, err)
+	}
+	if obs.Ready {
+		deriveStatus(obj, PhaseReady, "Reconciled", obs.Message)
+		return Result{}, true, nil
+	}
+	deriveStatus(obj, PhaseRunning, "Provisioning", obs.Message)
+	return Result{RequeueAfter: 5 * time.Second}, true, nil
+}
+
+func (c *Controller) cleanupExternal(ctx context.Context, obj *{{ .kind_pascal }}) error {
+	if prov, ok := c.providers.Get(obj.Spec.ProviderType); ok {
+		return prov.Cleanup(ctx, obj)
+	}
+	return nil
+}
+
+func withoutFinalizer(items []string, target string) []string {
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		if it != target {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+{{ end }}

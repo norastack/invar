@@ -1,0 +1,108 @@
+// Package {{ .kind_lower }} reconciles {{ .group_lower }}.{{ .domain }}/{{ .kind_pascal }} custom resources.
+package {{ .kind_lower }}
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	{{ .group_lower }}{{ .version }} "{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}"
+)
+
+const (
+	// ControllerName is the canonical controller identifier for logs and metrics.
+	ControllerName = "{{ .kind_kebab }}-operator"
+
+	// FinalizerName protects external cleanup before Kubernetes deletes {{ .kind_pascal }}.
+	FinalizerName = "{{ .group_lower }}.{{ .domain }}/{{ .kind_kebab }}-finalizer"
+)
+
+// Result instructs the controller workqueue whether and when to requeue.
+type Result struct {
+	RequeueAfter time.Duration
+}
+
+// StatusWriter persists /status subresource mutations without overwriting Spec.
+type StatusWriter interface {
+	Update(ctx context.Context, obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) error
+}
+
+// ResourceClient abstracts cached Get, metadata/finalizer Update, and /status subresource Update.
+type ResourceClient interface {
+	Get(ctx context.Context, key string, obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) (bool, error)
+	Update(ctx context.Context, obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) error
+	Status() StatusWriter
+}
+
+// Reconciler reconciles {{ .kind_pascal }} custom resources in a level-triggered loop.
+type Reconciler struct {
+	client ResourceClient
+}
+
+// NewReconciler constructs a Reconciler for {{ .kind_pascal }}.
+func NewReconciler(client ResourceClient) *Reconciler {
+	return &Reconciler{client: client}
+}
+
+// Reconcile drives actual cluster state toward {{ .kind_pascal }}.Spec across three idempotent branches:
+// 1. Deletion: clean up external resources BEFORE removing FinalizerName.
+// 2. First observation: attach FinalizerName via metadata Update and return immediately.
+// 3. Normal sync: reconcile desired state, update ObservedGeneration, and persist via Status().Update.
+func (r *Reconciler) Reconcile(ctx context.Context, reqKey string) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	obj := &{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{}
+	found, err := r.client.Get(ctx, reqKey, obj)
+	if err != nil || !found {
+		return Result{}, err
+	}
+
+	if obj.DeletionTimestampUnix > 0 {
+		if slices.Contains(obj.Finalizers, FinalizerName) {
+			if err := r.cleanupExternal(ctx, obj); err != nil {
+				return Result{}, err
+			}
+			obj.Finalizers = removeString(obj.Finalizers, FinalizerName)
+			return Result{}, r.client.Update(ctx, obj)
+		}
+		return Result{}, nil
+	}
+
+	if !slices.Contains(obj.Finalizers, FinalizerName) {
+		obj.Finalizers = append(obj.Finalizers, FinalizerName)
+		return Result{}, r.client.Update(ctx, obj)
+	}
+
+	res, err := r.reconcileDesired(ctx, obj)
+	if err != nil {
+		return res, err
+	}
+
+	obj.Status.ObservedGeneration = obj.Generation
+	deriveStatus(obj)
+	if err := r.client.Status().Update(ctx, obj); err != nil {
+		return Result{}, err
+	}
+	return res, nil
+}
+
+// SLOT(SLOT-RECONCILE-LOGIC): Implement idempotent reconciliation and external cleanup without time.Sleep or Spec mutation.
+func (r *Reconciler) reconcileDesired(_ context.Context, obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) (Result, error) {
+	obj.Status.ReadyReplicas = obj.Spec.Replicas
+	return Result{}, nil
+}
+
+func (r *Reconciler) cleanupExternal(_ context.Context, _ *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) error {
+	return nil
+}
+
+func removeString(items []string, target string) []string {
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		if it != target {
+			out = append(out, it)
+		}
+	}
+	return out
+}

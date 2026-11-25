@@ -1,0 +1,70 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: event/mq-consumer
+  version: 1.0.0
+  summary: "Partition-safe MQ event consumer with typed EventEnvelope, event_id idempotency gate, post-process offset commit semantics, and dead-letter routing"
+  languages: [go]
+  cardFile: card.md
+spec:
+  params:
+    mqRoot:              { type: path, default: "internal/mqserver" }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  scaffold:
+    params:
+      kind:       { type: pascal_ident, required: true }
+      mqRoot:     { type: path, default: "internal/mqserver" }
+      modulePath: { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/doc.go.tmpl
+        to: "${mqRoot}/consumer/${kind_lower}/doc.go"
+        role: plumbing
+        skipIfExists: true
+      - template: templates/envelope.go.tmpl
+        to: "${mqRoot}/consumer/${kind_lower}/envelope.go"
+        role: slot
+      - template: templates/handler.go.tmpl
+        to: "${mqRoot}/consumer/${kind_lower}/handler.go"
+        role: slot
+      - template: templates/handler_test.go.tmpl
+        to: "${mqRoot}/consumer/${kind_lower}/handler_test.go"
+        role: slot
+    editableSlots:
+      - id: SLOT-EVENT-ENVELOPE
+        path: "${mqRoot}/consumer/${kind_lower}/envelope.go"
+        symbols: ["${kind_pascal}Payload", "EventType"]
+        instruction: "Define typed payload fields and event enum constants; ensure producer sets entity ID as partition key"
+      - id: SLOT-EVENT-HANDLER
+        path: "${mqRoot}/consumer/${kind_lower}/handler.go"
+        symbols: ["Consumer.onCreated", "Consumer.onUpdated", "Consumer.onDeleted"]
+        instruction: "Implement synchronous, idempotent event handlers; return error on transient failure so callerwithholds offset commit"
+    protectedPlumbing:
+      paths:
+        - "${mqRoot}/consumer/${kind_lower}/doc.go"
+      policy: "Offsets must only be committed AFTER HandleRecord returns nil; unknown or poison events route to DeadLetterSink instead of silent drop"
+    wiringContract:
+      steps:
+        - "Subscribe ${kind_lower}.TopicName -> Consumer.HandleRecord in ${mqRoot} / cmd/<mqserver> (enforced by PACK-MQ-REACHABLE)"
+        - "Ensure broker consumer engine commits partition offsets ONLY after HandleRecord returns nil"
+
+  invariants:
+    - id: PACK-MQ-NO-PANIC
+      kind: go.no-panic
+      match:
+        paths: ["${mqRoot}/consumer/**/*.go"]
+      rationale: "MQ consumers must route poison messages to DeadLetterSink or return retryable errors instead of crashing the consumer group."
+
+    - id: PACK-MQ-COMPANION-TEST
+      kind: archetype.companion-files
+      forEach:
+        glob: "${mqRoot}/consumer/{kind}/handler.go"
+      requireFiles:
+        - "${mqRoot}/consumer/${kind}/handler_test.go"
+      rationale: "Every MQ consumer requires unit tests covering event_id deduplication, retry-before-commit error propagation, and dead-letter routing."
+
+    - id: PACK-MQ-REACHABLE
+      kind: arch.reachability
+      targets: ["${mqRoot}/consumer/*"]
+      reachableFrom: "${mustBeReachableFrom}"
+      rationale: "Every MQ consumer package must be registered into the mqserver composition root so no topic handler silently fails to subscribe."

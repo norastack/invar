@@ -1,0 +1,121 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: k8s/native-crd-group
+  version: 1.1.0
+  summary: "Kubernetes Native CRD & Operator resource group (*.k8s.<domain>) with level-triggered Reconciler, StatusWriter isolation, CRD manifest, and least-privilege RBAC"
+  languages: [go, manifest]
+  cardFile: card.md
+spec:
+  params:
+    groups:              { type: string_list, required: true }
+    apisRoot:            { type: path, default: "pkg/apis" }
+    groupDomainPattern:  { type: regex, required: true }
+    crdManifestDir:      { type: path, default: "manifests/crd" }
+    rbacManifestDir:     { type: path, default: "manifests/rbac" }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  scaffold:
+    params:
+      group:           { type: string, required: true }
+      version:         { type: string, default: "v1alpha1" }
+      kind:            { type: pascal_ident, required: true }
+      domain:          { type: string, default: "k8s.nora.io" }
+      apisRoot:        { type: path, default: "pkg/apis" }
+      crdManifestDir:  { type: path, default: "manifests/crd" }
+      rbacManifestDir: { type: path, default: "manifests/rbac" }
+      modulePath:      { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/doc.go.tmpl
+        to: "${apisRoot}/${group_lower}/${version}/doc.go"
+        role: plumbing
+        skipIfExists: true
+      - template: templates/register.go.tmpl
+        to: "${apisRoot}/${group_lower}/${version}/register.go"
+        role: wiring
+        skipIfExists: true
+      - template: templates/types.go.tmpl
+        to: "${apisRoot}/${group_lower}/${version}/${kind_snake}_types.go"
+        role: slot
+      - template: templates/controller.go.tmpl
+        to: "internal/controller/${group_lower}/${kind_lower}/controller.go"
+        role: slot
+      - template: templates/status.go.tmpl
+        to: "internal/controller/${group_lower}/${kind_lower}/status.go"
+        role: slot
+      - template: templates/controller_test.go.tmpl
+        to: "internal/controller/${group_lower}/${kind_lower}/controller_test.go"
+        role: slot
+      - template: templates/crd.yaml.tmpl
+        to: "${crdManifestDir}/${group_lower}_${kind_plural}.yaml"
+        role: plumbing
+        skipIfExists: true
+      - template: templates/rbac.yaml.tmpl
+        to: "${rbacManifestDir}/${group_lower}_${kind_plural}_rbac.yaml"
+        role: plumbing
+        skipIfExists: true
+    editableSlots:
+      - id: SLOT-CRD-SCHEMA
+        path: "${apisRoot}/${group_lower}/${version}/${kind_snake}_types.go"
+        symbols: ["${kind_pascal}Spec", "${kind_pascal}Status"]
+        instruction: "Define CRD Spec/Status fields with explicit json: tags and kubebuilder validation markers"
+      - id: SLOT-RECONCILE-LOGIC
+        path: "internal/controller/${group_lower}/${kind_lower}/controller.go"
+        symbols: ["Reconciler.reconcileDesired", "Reconciler.cleanupExternal"]
+        instruction: "Implement idempotent reconciliation and pre-finalizer-removal cleanup (never mutate Spec or call time.Sleep)"
+      - id: SLOT-STATUS-CONDITIONS
+        path: "internal/controller/${group_lower}/${kind_lower}/status.go"
+        symbols: ["deriveStatus"]
+        instruction: "Derive Phase and status conditions from observed cluster state"
+    protectedPlumbing:
+      paths:
+        - "${apisRoot}/${group_lower}/${version}/doc.go"
+      policy: "Native CRD groups must use the *.k8s.<domain> subdomain and never create unversioned internal Hub types"
+    wiringContract:
+      steps:
+        - "Register ${kind_pascal} and ${kind_pascal}List in ${apisRoot}/${group_lower}/${version}/register.go"
+        - "Register Reconciler and Scheme in the operator/controller-manager composition root (enforced by PACK-CRD-REACHABLE)"
+        - "Review least-privilege verbs in ${rbacManifestDir}/${group_lower}_${kind_plural}_rbac.yaml and sync ${crdManifestDir}/${group_lower}_${kind_plural}.yaml"
+
+  invariants:
+    - id: PACK-CRD-DOMAIN-SUFFIX
+      kind: go.comment-marker
+      match:
+        paths: ["${apisRoot}/{group:in(groups)}/{version:v*}/doc.go"]
+      requireMarkerRegex: "^// \\+groupName=${groupDomainPattern}$"
+      rationale: "Native Kubernetes CRD groups must use the designated subdomain suffix (e.g. *.k8s.nora.io) to distinguish them from Aggregated APIServer groups."
+
+    - id: PACK-CRD-VERSIONED-JSON
+      kind: go.struct-tags
+      match:
+        paths: ["${apisRoot}/{group:in(groups)}/{version:v*}/*_types.go"]
+      requireTags: ["json"]
+      rationale: "Native CRD schema fields must declare explicit json: struct tags for OpenAPI v3 CRD generation."
+
+    - id: PACK-CRD-RECONCILER-SAFETY
+      kind: go.k8s-reconciler
+      match:
+        paths: ["internal/controller/{group:in(groups)}/**/*.go"]
+      rationale: "Operator reconcilers must persist Status via Status() subresource writer, never mutate primary Spec, and never block workers with time.Sleep."
+
+    - id: PACK-CRD-NO-INTERNAL-HUB
+      kind: archetype.forbid-files
+      globs:
+        - "${apisRoot}/{group:in(groups)}/*_types.go"
+        - "internal/apiserver/registry/{group:in(groups)}/**"
+      rationale: "Native Kubernetes CRDs are stored directly in the host cluster API server and must NOT create unversioned internal Hub types or custom APIServer REST registries."
+
+    - id: PACK-CRD-MANIFEST-EXISTS
+      kind: archetype.companion-files
+      forEach:
+        glob: "${apisRoot}/{group:in(groups)}/{version:v*}/{kind}_types.go"
+        excludeNames: ["common_types.go", "condition_types.go"]
+      requireFiles:
+        - "${crdManifestDir}/*_${kind_plural}.yaml"
+      rationale: "Every native CRD Go type must have a corresponding CustomResourceDefinition YAML manifest under ${crdManifestDir}."
+
+    - id: PACK-CRD-REACHABLE
+      kind: arch.reachability
+      targets: ["${apisRoot}/{group:in(groups)}/{version:v*}"]
+      reachableFrom: "${mustBeReachableFrom}"
+      rationale: "Native CRD packages must be wired into the target controller binary to prevent orphan dead APIs."

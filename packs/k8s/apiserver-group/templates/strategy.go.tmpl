@@ -1,0 +1,104 @@
+package {{ .kind_lower }}
+
+import (
+	"context"
+	"reflect"
+
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}"
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/validation"
+)
+
+// GarbageCollectionPolicy specifies how owned dependents are handled on deletion.
+type GarbageCollectionPolicy string
+
+const (
+	// DeleteDependents cascades deletion to dependents carrying controller ownerReferences.
+	DeleteDependents GarbageCollectionPolicy = "DeleteDependents"
+	// OrphanDependents preserves or has no dependent resources on deletion.
+	OrphanDependents GarbageCollectionPolicy = "OrphanDependents"
+)
+
+// Strategy validates and canonicalizes {{ .group_lower }}.{{ .kind_pascal }} objects on the main REST endpoint.
+// SLOT(SLOT-REST-STRATEGY): Implement domain validation and immutable field checks while preserving Status/Spec/ObjectMeta isolation.
+type Strategy struct{}
+
+// NewStrategy returns the main REST storage Strategy for {{ .kind_pascal }}.
+func NewStrategy() *Strategy {
+	return &Strategy{}
+}
+
+// DefaultGarbageCollectionPolicy returns the GC policy for {{ .kind_pascal }} deletion.
+func (Strategy) DefaultGarbageCollectionPolicy(_ context.Context) GarbageCollectionPolicy {
+	return OrphanDependents
+}
+
+// NamespaceScoped reports whether {{ .kind_pascal }} is namespace-scoped.
+func (Strategy) NamespaceScoped() bool { return true }
+
+// AllowCreateOnUpdate forbids implicit creation on PUT/PATCH to prevent typo-created phantom resources.
+func (Strategy) AllowCreateOnUpdate(_ context.Context) bool { return false }
+
+// GetResetFields returns field paths reset by the main strategy for Server-Side Apply isolation.
+func (Strategy) GetResetFields() []string {
+	return []string{"status"}
+}
+
+// PrepareForCreate clears Status so clients cannot spoof observed status on creation and initializes Generation=1.
+func (Strategy) PrepareForCreate(_ context.Context, obj *{{ .group_lower }}.{{ .kind_pascal }}) {
+	obj.Status = {{ .group_lower }}.{{ .kind_pascal }}Status{}
+	obj.Generation = 1
+}
+
+// PrepareForUpdate preserves old Status on main-endpoint writes and bumps Generation only when Spec changes.
+func (Strategy) PrepareForUpdate(_ context.Context, obj, old *{{ .group_lower }}.{{ .kind_pascal }}) {
+	obj.Status = old.Status
+	obj.Generation = old.Generation
+	if !reflect.DeepEqual(old.Spec, obj.Spec) {
+		obj.Generation = old.Generation + 1
+	}
+}
+
+// Validate checks invariants on a newly created internal Hub {{ .kind_pascal }}.
+func (Strategy) Validate(ctx context.Context, obj *{{ .group_lower }}.{{ .kind_pascal }}) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return validation.Validate{{ .kind_pascal }}(obj)
+}
+
+// ValidateUpdate checks invariants when updating {{ .kind_pascal }}.Spec.
+func (Strategy) ValidateUpdate(ctx context.Context, obj, old *{{ .group_lower }}.{{ .kind_pascal }}) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return validation.Validate{{ .kind_pascal }}Update(obj, old)
+}
+
+// StatusStrategy governs the /status subresource so controllers can update Status without mutating Spec or metadata.
+type StatusStrategy struct {
+	Strategy
+}
+
+// NewStatusStrategy returns the /status subresource strategy for {{ .kind_pascal }}.
+func NewStatusStrategy() *StatusStrategy {
+	return &StatusStrategy{}
+}
+
+// GetResetFields returns field paths reset by the status strategy for Server-Side Apply isolation.
+func (StatusStrategy) GetResetFields() []string {
+	return []string{"metadata", "spec"}
+}
+
+// PrepareForUpdate preserves Spec and resets protected ObjectMeta during /status subresource updates.
+func (StatusStrategy) PrepareForUpdate(_ context.Context, obj, old *{{ .group_lower }}.{{ .kind_pascal }}) {
+	obj.Spec = old.Spec
+	{{ .group_lower }}.ResetObjectMetaForStatus(&obj.ObjectMeta, &old.ObjectMeta)
+}
+
+// ValidateUpdate validates status subresource transitions on {{ .kind_pascal }}.
+func (StatusStrategy) ValidateUpdate(ctx context.Context, obj, old *{{ .group_lower }}.{{ .kind_pascal }}) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return validation.Validate{{ .kind_pascal }}StatusUpdate(obj, old)
+}

@@ -1,0 +1,78 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: service/http-resource
+  version: 1.0.0
+  summary: "Web/RPC vertical resource slice enforcing strict Handler -> Biz -> Store unidirectional layering without private SDK coupling"
+  languages: [go]
+  cardFile: card.md
+spec:
+  params:
+    serviceRoot:         { type: path, default: "internal/apiserver" }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  scaffold:
+    params:
+      kind:        { type: pascal_ident, required: true }
+      serviceRoot: { type: path, default: "internal/apiserver" }
+      modulePath:  { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/model.go.tmpl
+        to: "${serviceRoot}/model/${kind_snake}.go"
+        role: slot
+      - template: templates/store.go.tmpl
+        to: "${serviceRoot}/store/${kind_snake}.go"
+        role: slot
+      - template: templates/biz.go.tmpl
+        to: "${serviceRoot}/biz/${kind_lower}/${kind_snake}.go"
+        role: slot
+      - template: templates/handler.go.tmpl
+        to: "${serviceRoot}/handler/${kind_snake}.go"
+        role: slot
+      - template: templates/biz_test.go.tmpl
+        to: "${serviceRoot}/biz/${kind_lower}/${kind_snake}_test.go"
+        role: slot
+    editableSlots:
+      - id: SLOT-RESOURCE-MODEL
+        path: "${serviceRoot}/model/${kind_snake}.go"
+        symbols: ["${kind_pascal}"]
+        instruction: "Define persistence/domain fields for ${kind_pascal}"
+      - id: SLOT-RESOURCE-BIZ
+        path: "${serviceRoot}/biz/${kind_lower}/${kind_snake}.go"
+        symbols: ["Service.Create", "Service.Get", "Validate${kind_pascal}"]
+        instruction: "Implement domain validation and business orchestration inside Biz (never leak HTTP/gRPC or SQL drivers)"
+      - id: SLOT-RESOURCE-STORE
+        path: "${serviceRoot}/store/${kind_snake}.go"
+        symbols: ["${kind_pascal}Store"]
+        instruction: "Implement persistence operations and map storage-origin sentinel errors"
+      - id: SLOT-RESOURCE-HANDLER
+        path: "${serviceRoot}/handler/${kind_snake}.go"
+        symbols: ["${kind_pascal}Handler"]
+        instruction: "Translate HTTP/gRPC protocol requests to Biz calls (never import Store directly)"
+    wiringContract:
+      steps:
+        - "Wire ${kind_pascal}Store -> biz/${kind_lower}.NewService -> handler.New${kind_pascal}Handler in cmd/<webserver> composition root"
+
+  invariants:
+    - id: PACK-HTTP-NO-STORE-BYPASS
+      kind: go.forbidden-import
+      match:
+        paths: ["${serviceRoot}/handler/**/*.go"]
+      params:
+        imports: ["**/store", "**/store/**"]
+      rationale: "Protocol handlers must invoke Biz use-cases and never bypass Biz to query Store directly."
+      remediation: "Inject the Biz Service interface into the Handler and keep Store access inside Biz."
+
+    - id: PACK-HTTP-BIZ-PURE-TRANSPORT
+      kind: go.forbidden-import
+      match:
+        paths: ["${serviceRoot}/biz/**/*.go"]
+      params:
+        imports: ["net/http", "google.golang.org/grpc/**"]
+      rationale: "Biz domain logic must stay transport-agnostic so REST, gRPC, and MQ handlers can share the same business rules."
+
+    - id: PACK-HTTP-REACHABLE
+      kind: arch.reachability
+      targets: ["${serviceRoot}/handler", "${serviceRoot}/biz/*"]
+      reachableFrom: "${mustBeReachableFrom}"
+      rationale: "Every HTTP/RPC resource slice must be mounted in the server composition root."

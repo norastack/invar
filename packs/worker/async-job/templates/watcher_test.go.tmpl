@@ -1,0 +1,67 @@
+package {{ .kind_lower }}_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+
+	"{{ .modulePath }}/{{ .workerRoot }}/watcher/{{ .kind_lower }}"
+)
+
+type memJobStore struct {
+	mu   sync.Mutex
+	rows map[string]{{ .kind_lower }}.JobRecord
+}
+
+func (m *memJobStore) ListPending(_ context.Context, limit int, maxRetries int) ([]{{ .kind_lower }}.JobRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []{{ .kind_lower }}.JobRecord
+	for _, r := range m.rows {
+		if r.Status == {{ .kind_lower }}.StatusPending && r.RetryCount < maxRetries {
+			out = append(out, r)
+			if len(out) >= limit {
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func (m *memJobStore) MarkSucceeded(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	row := m.rows[id]
+	row.Status = {{ .kind_lower }}.StatusSucceeded
+	m.rows[id] = row
+	return nil
+}
+
+func (m *memJobStore) MarkFailed(_ context.Context, id string, retryCount int, lastError string, terminal bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	row := m.rows[id]
+	row.RetryCount = retryCount
+	row.LastError = lastError
+	if terminal {
+		row.Status = {{ .kind_lower }}.StatusFailed
+	}
+	m.rows[id] = row
+	return nil
+}
+
+func TestWatcherProcessesOnlyPendingJobs(t *testing.T) {
+	store := &memJobStore{
+		rows: map[string]{{ .kind_lower }}.JobRecord{
+			"job-1": {ID: "job-1", Status: {{ .kind_lower }}.StatusPending},
+			"job-2": {ID: "job-2", Status: {{ .kind_lower }}.StatusSucceeded},
+		},
+	}
+	w := {{ .kind_lower }}.NewWatcher(store, {{ .kind_lower }}.Config{Concurrency: 2, BatchSize: 10, MaxRetries: 3})
+	if err := w.RunOnce(context.Background()); err != nil {
+		t.Fatalf("RunOnce failed: %v", err)
+	}
+	if store.rows["job-1"].Status != {{ .kind_lower }}.StatusSucceeded {
+		t.Fatalf("expected job-1 Succeeded, got %+v", store.rows["job-1"])
+	}
+}

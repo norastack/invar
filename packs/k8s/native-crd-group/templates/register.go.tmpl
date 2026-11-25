@@ -1,0 +1,7 @@
+package {{ .version }}
+
+// GroupName is the Kubernetes native CRD API group name.
+const GroupName = "{{ .group_lower }}.{{ .domain }}"
+
+// Version is the CRD API version.
+const Version = "{{ .version }}"

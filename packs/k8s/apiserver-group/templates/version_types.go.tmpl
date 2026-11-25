@@ -1,0 +1,36 @@
+package {{ .version }}
+
+// {{ .kind_pascal }} is the external {{ .version }} wire representation.
+// SLOT(SLOT-VERSIONED-SPOKE-TYPES): Define external Spoke fields WITH explicit json: tags.
+type {{ .kind_pascal }} struct {
+	// Name is the resource name within Namespace.
+	Name string `json:"name,omitempty"`
+	// Namespace is the resource namespace.
+	Namespace string `json:"namespace,omitempty"`
+	// Generation is the server-managed desired-state sequence number.
+	Generation int64 `json:"generation,omitempty"`
+	// Spec defines the desired state for {{ .kind_pascal }}.
+	Spec {{ .kind_pascal }}Spec `json:"spec,omitempty"`
+	// Status reports the observed state for {{ .kind_pascal }}.
+	Status {{ .kind_pascal }}Status `json:"status,omitempty"`
+}
+
+// {{ .kind_pascal }}List is a list of {{ .kind_pascal }} wire objects.
+type {{ .kind_pascal }}List struct {
+	// Items is the list of {{ .kind_pascal }} resources.
+	Items []{{ .kind_pascal }} `json:"items"`
+}
+
+// {{ .kind_pascal }}Spec defines desired state for {{ .kind_pascal }}.
+type {{ .kind_pascal }}Spec struct {
+	// Description summarizes the desired configuration.
+	Description string `json:"description,omitempty"`
+}
+
+// {{ .kind_pascal }}Status defines observed state for {{ .kind_pascal }}.
+type {{ .kind_pascal }}Status struct {
+	// ObservedGeneration is the most recent generation observed by the controller.
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+	// Phase is the high-level summary phase of {{ .kind_pascal }}.
+	Phase string `json:"phase,omitempty"`
+}

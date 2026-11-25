@@ -1,0 +1,26 @@
+package v1beta1
+{{ if eq .variant "shared" }}
+// GenericControllerManagerConfiguration holds external v1beta1 cross-cutting controller-manager settings.
+type GenericControllerManagerConfiguration struct {
+	// BindAddress is the server bind IP address.
+	BindAddress string `json:"bindAddress,omitempty"`
+	// Parallelism defines maximum concurrent worker routines; pointerized so unset vs 0 is distinguishable.
+	Parallelism *int32 `json:"parallelism,omitempty"`
+	// Controllers lists enabled or disabled controller names.
+	Controllers []string `json:"controllers,omitempty"`
+}
+
+// ControllerManagerConfiguration holds external v1beta1 controller-manager configuration.
+type ControllerManagerConfiguration struct {
+	// Generic holds shared manager settings.
+	Generic GenericControllerManagerConfiguration `json:"generic,omitempty"`
+}
+{{ else }}
+// {{ .group_pascal }}ControllerConfiguration holds external v1beta1 configuration for {{ .group_lower }} domain controllers.
+type {{ .group_pascal }}ControllerConfiguration struct {
+	// Concurrency is the worker count; pointerized so explicit 0 fails validation instead of silently defaulting.
+	Concurrency *int32 `json:"concurrency,omitempty"`
+	// DryRun disables external writes; pointerized so explicit false survives defaulting.
+	DryRun *bool `json:"dryRun,omitempty"`
+}
+{{ end }}

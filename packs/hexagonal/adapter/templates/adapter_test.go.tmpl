@@ -1,0 +1,22 @@
+package {{ .provider_lower }}_test
+
+import (
+	"context"
+	"testing"
+
+	"{{ .modulePath }}/{{ .internalRoot }}/{{ .component_lower }}/adapter/{{ .provider_lower }}"
+)
+
+// SLOT(SLOT-ADAPTER-TEST): Add table-driven contract tests covering Describe().Kind, error wrapping, and cancellation.
+func TestAdapter(t *testing.T) {
+	adp, err := {{ .provider_lower }}.New({{ .provider_lower }}.Config{Endpoint: "https://example.invalid"})
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+	if adp.Describe().Kind != {{ .provider_lower }}.Kind {
+		t.Fatalf("unexpected Describe().Kind: %q", adp.Describe().Kind)
+	}
+	if err := adp.Ping(context.Background()); err != nil {
+		t.Fatalf("Ping failed: %v", err)
+	}
+}

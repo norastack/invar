@@ -1,0 +1,35 @@
+package {{ .name_lower }}_test
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+
+	"{{ .modulePath }}/{{ .cliRoot }}/{{ .name_kebab }}"
+)
+
+func TestOptionsLifecycleTableAndJSON(t *testing.T) {
+	var out, errOut bytes.Buffer
+	opts := {{ .name_lower }}.New{{ .name_pascal }}Options({{ .name_lower }}.IOStreams{
+		Out:    &out,
+		ErrOut: &errOut,
+	})
+	if err := opts.Complete(nil); err != nil {
+		t.Fatalf("Complete failed: %v", err)
+	}
+	if err := opts.Validate(); err != nil {
+		t.Fatalf("Validate failed: %v", err)
+	}
+	if err := opts.Run(context.Background()); err != nil {
+		t.Fatalf("Run failed: %v", err)
+	}
+	if !strings.Contains(out.String(), "{{ .name_kebab }}") {
+		t.Fatalf("unexpected table output: %q", out.String())
+	}
+
+	opts.Output = "yaml"
+	if err := opts.Validate(); err == nil {
+		t.Fatal("expected unsupported output validation error")
+	}
+}

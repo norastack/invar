@@ -1,0 +1,65 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: cli/kubectl-command
+  version: 1.0.0
+  summary: "kubectl-style CLI subcommand with Complete -> Validate -> Run lifecycle, injected IOStreams, table/json output, and strict stdio/exit hygiene"
+  languages: [go]
+  cardFile: card.md
+spec:
+  params:
+    cliRoot:             { type: path, default: "internal/cli/cmd" }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  scaffold:
+    params:
+      name:       { type: string, required: true }
+      cliRoot:    { type: path, default: "internal/cli/cmd" }
+      modulePath: { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/doc.go.tmpl
+        to: "${cliRoot}/${name_kebab}/doc.go"
+        role: plumbing
+        skipIfExists: true
+      - template: templates/command.go.tmpl
+        to: "${cliRoot}/${name_kebab}/${name_snake}.go"
+        role: slot
+      - template: templates/command_test.go.tmpl
+        to: "${cliRoot}/${name_kebab}/${name_snake}_test.go"
+        role: slot
+    editableSlots:
+      - id: SLOT-CLI-OPTIONS-RUN
+        path: "${cliRoot}/${name_kebab}/${name_snake}.go"
+        symbols: ["${name_pascal}Options.Complete", "${name_pascal}Options.Validate", "${name_pascal}Options.Run"]
+        instruction: "Implement Complete -> Validate -> Run writing exclusively to IOStreams.Out/ErrOut without calling fmt.Print* or os.Exit"
+    protectedPlumbing:
+      paths:
+        - "${cliRoot}/${name_kebab}/doc.go"
+      policy: "Subcommands must stay pure of direct os.Stdout/os.Stderr/os.Exit so root runners control exit codes and tests can capture IOStreams"
+    wiringContract:
+      steps:
+        - "Mount ${name_lower}.NewOptions / subcommand constructor into ${cliRoot} root command (enforced by PACK-CLI-REACHABLE)"
+
+  invariants:
+    - id: PACK-CLI-IOSTREAMS
+      kind: go.stdio-hygiene
+      match:
+        paths: ["${cliRoot}/**/*.go"]
+      params:
+        forbidOsStderr: true
+      rationale: "CLI subcommands must write output via injected IOStreams (Out/ErrOut) so output redirection and buffer-based unit tests work deterministically."
+      remediation: "Write to o.Streams.Out / o.Streams.ErrOut instead of fmt.Println or os.Stdout."
+
+    - id: PACK-CLI-NO-EXIT
+      kind: go.no-panic
+      match:
+        paths: ["${cliRoot}/**/*.go"]
+      params:
+        allowInInitRegistration: true
+      rationale: "CLI subcommands must return typed errors to the root runner instead of calling os.Exit or panic directly."
+
+    - id: PACK-CLI-REACHABLE
+      kind: arch.reachability
+      targets: ["${cliRoot}/*"]
+      reachableFrom: "${mustBeReachableFrom}"
+      rationale: "Every CLI subcommand package must be wired into the CLI root command tree."

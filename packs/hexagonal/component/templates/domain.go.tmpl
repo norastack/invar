@@ -1,0 +1,18 @@
+package {{ .component_lower }}
+
+import "errors"
+
+// {{ .entity_pascal }} represents the core domain entity of {{ .component_lower }}.
+// SLOT(SLOT-DOMAIN-ENTITY): Add pure domain fields and business invariants.
+type {{ .entity_pascal }} struct {
+	ID   string
+	Name string
+}
+
+// Validate checks domain invariants for {{ .entity_pascal }}.
+func (e {{ .entity_pascal }}) Validate() error {
+	if e.ID == "" {
+		return errors.New("{{ .component_lower }}: id is required")
+	}
+	return nil
+}

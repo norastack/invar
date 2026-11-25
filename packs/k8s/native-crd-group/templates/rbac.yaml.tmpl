@@ -1,0 +1,17 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .kind_kebab }}-operator-role
+rules:
+  - apiGroups: ["{{ .group_lower }}.{{ .domain }}"]
+    resources: ["{{ .kind_plural }}"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+  - apiGroups: ["{{ .group_lower }}.{{ .domain }}"]
+    resources: ["{{ .kind_plural }}/status"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["{{ .group_lower }}.{{ .domain }}"]
+    resources: ["{{ .kind_plural }}/finalizers"]
+    verbs: ["update"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]

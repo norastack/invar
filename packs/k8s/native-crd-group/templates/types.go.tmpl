@@ -1,0 +1,28 @@
+package {{ .version }}
+
+// +kubebuilder:object:root=true
+// +kubebuilder:subresource:status
+
+// {{ .kind_pascal }} is the Schema for the {{ .kind_plural }} Kubernetes CRD API.
+// SLOT(SLOT-CRD-SCHEMA): Define Spec and Status fields with json: and kubebuilder validation tags.
+type {{ .kind_pascal }} struct {
+	Name                  string                `json:"name,omitempty"`
+	Namespace             string                `json:"namespace,omitempty"`
+	Generation            int64                 `json:"generation,omitempty"`
+	DeletionTimestampUnix int64                 `json:"deletionTimestampUnix,omitempty"`
+	Finalizers            []string              `json:"finalizers,omitempty"`
+	Spec                  {{ .kind_pascal }}Spec   `json:"spec,omitempty"`
+	Status                {{ .kind_pascal }}Status `json:"status,omitempty"`
+}
+
+// {{ .kind_pascal }}Spec defines the desired state of {{ .kind_pascal }}.
+type {{ .kind_pascal }}Spec struct {
+	Replicas int32 `json:"replicas,omitempty"`
+}
+
+// {{ .kind_pascal }}Status defines the observed state of {{ .kind_pascal }}.
+type {{ .kind_pascal }}Status struct {
+	ObservedGeneration int64  `json:"observedGeneration,omitempty"`
+	Phase              string `json:"phase,omitempty"`
+	ReadyReplicas      int32  `json:"readyReplicas,omitempty"`
+}

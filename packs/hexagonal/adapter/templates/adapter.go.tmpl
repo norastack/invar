@@ -1,0 +1,47 @@
+package {{ .provider_lower }}
+
+import "context"
+
+// Kind identifies the {{ .provider_lower }} adapter in explicit composition-root factory maps.
+const Kind = "{{ .provider_lower }}"
+
+// Descriptor summarizes static adapter identity and capabilities.
+type Descriptor struct {
+	// Kind is the canonical adapter identifier.
+	Kind string
+}
+
+// Port defines the minimal contract satisfied by Adapter (replace with imported domain Port).
+type Port interface {
+	Describe() Descriptor
+	Ping(ctx context.Context) error
+}
+
+// Config configures the {{ .provider_pascal }} adapter.
+type Config struct {
+	// Endpoint is the target {{ .provider_pascal }} service endpoint.
+	Endpoint string
+}
+
+// Adapter bridges the {{ .provider_pascal }} integration to the {{ .component_lower }} domain port.
+// SLOT(SLOT-ADAPTER-IMPL): Replace Port with the domain port interface and translate vendor SDK errors.
+type Adapter struct {
+	cfg Config
+}
+
+var _ Port = (*Adapter)(nil)
+
+// New constructs a {{ .provider_pascal }} Adapter with explicit runtime configuration (never via init()).
+func New(cfg Config) (*Adapter, error) {
+	return &Adapter{cfg: cfg}, nil
+}
+
+// Describe returns the canonical adapter descriptor.
+func (a *Adapter) Describe() Descriptor {
+	return Descriptor{Kind: Kind}
+}
+
+// Ping verifies adapter readiness while respecting context cancellation.
+func (a *Adapter) Ping(ctx context.Context) error {
+	return ctx.Err()
+}

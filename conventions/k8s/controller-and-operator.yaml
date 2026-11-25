@@ -1,0 +1,54 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata:
+  name: k8s/controller-and-operator
+  title: "Kubernetes Controller, ComponentConfig & E2E Reconciliation Discipline"
+  language: go
+  summary: "7-pattern controller selection, level-triggered Reconcile, finalizer obligations, ObservedGeneration vs Ready contract, indexed Watch mappers, and black-box E2E convergence."
+spec:
+  triggers:
+    paths: ["internal/controller/**/*.go", "cmd/*controller*/**/*.go", "cmd/*operator*/**/*.go", "test/e2e/**/*.go"]
+    imports: ["sigs.k8s.io/controller-runtime/**", "k8s.io/controller-manager/**"]
+  playbooks:
+    - id: reconcile-contract
+      title: "7 Controller Patterns, 4 Aggregate Subtypes, Finalizer Obligations & Reconcile Contract"
+      whenToRead: "Read before designing a new controller, choosing finalizer/watch/index strategies, or implementing status condition and ObservedGeneration updates"
+      file: playbooks/reconcile-contract.md
+  rules:
+    - id: K8S-CTRL-001
+      level: mandatory
+      summary: "Persist observed state exclusively via Status().Patch or Status().Update; never mutate primary Spec or call root Client.Update after modifying Status, never call time.Sleep, avoid duplicate Owns+Watches or global WithEventFilter traps, and always index secondary Watch List lookups."
+      remediation: "Keep primary Spec read-only, use RequeueAfter instead of time.Sleep, call client.Status().Patch/Update, attach predicates per input via builder.WithPredicates, and pass client.MatchingFields in Watch map functions."
+      goodExample: |
+        base := obj.DeepCopy()
+        obj.Status.ObservedGeneration = obj.Generation
+        return ctrl.Result{RequeueAfter: 10 * time.Second}, c.client.Status().Patch(ctx, obj, client.MergeFrom(base))
+      badExample: |
+        obj.Status.ObservedGeneration = obj.Generation
+        time.Sleep(5 * time.Second)
+        return ctrl.Result{}, c.client.Update(ctx, obj)
+      check:
+        analyzer: go.k8s-reconciler
+        phase: per-edit
+        match:
+          paths: ["internal/controller/**/*.go"]
+          excludePaths: ["**/*_test.go", "**/apis/config/**"]
+
+    - id: K8S-CTRL-002
+      level: mandatory
+      summary: "Treat ObservedGeneration as an API spec-observation contract separate from Ready or full convergence, and attach Finalizers ONLY for concrete pre-disappearance obligations (confirmed-absence external cleanup or Job-style completion accounting), persisting the Finalizer BEFORE creating protected external resources."
+      remediation: "Do not add finalizers when ownerReference GC suffices; never remove a finalizer on async delete acceptance when the API promises confirmed absence."
+
+    - id: K8S-CTRL-003
+      level: mandatory
+      summary: "Keep controller-manager ComponentConfig strictly decoupled from served APIs: internal types carry no json tags, v1beta1 pointerizes optional scalars, and shared config declares local mirror structs instead of importing domain config packages."
+
+    - id: K8S-CTRL-004
+      level: mandatory
+      summary: "Write test/e2e/** specs as black-box clientset convergence loops: never call time.Sleep in E2E tests and never import internal/apiserver/** or internal/controller/**."
+      remediation: "Poll observed status via Gomega Eventually or wait.PollUntilContextTimeout inside isolated per-spec namespaces."
+      check:
+        analyzer: go.e2e-hygiene
+        phase: per-edit
+        match:
+          paths: ["test/e2e/**/*.go"]

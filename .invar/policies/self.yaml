@@ -1,0 +1,67 @@
+apiVersion: invar.dev/v1alpha1
+kind: PolicyBundle
+metadata:
+  name: invar-self-policies
+spec:
+  rules:
+    - id: INV-SELF-NO-PANIC
+      title: Zero panic/os.Exit/log.Fatal outside cmd/invar/main.go
+      severity: error
+      status: active
+      phase: per-edit
+      analyzer: go.no-panic
+      match:
+        paths: ["pkg/**/*.go", "internal/**/*.go", "packs/**/*.go", "conventions/**/*.go"]
+        excludePaths: ["**/*_test.go"]
+      params:
+        allowInInitRegistration: true
+      rationale: Invar engine and libraries must always return structured errors and deterministic exit codes.
+      remediation: Return wrapped errors instead of panicking or calling os.Exit.
+
+    - id: INV-SELF-MCP-STDOUT-PURE
+      title: MCP server and CLI subcommands must never write directly to fmt.Print* or os.Stdout
+      severity: error
+      status: active
+      phase: per-edit
+      analyzer: go.stdio-hygiene
+      match:
+        paths: ["internal/invar/mcpserver/**/*.go", "internal/invar/cmd/*/*.go"]
+        excludePaths: ["**/*_test.go", "internal/invar/cmd/util/**", "internal/invar/cmd/mcpcmd/**"]
+      rationale: MCP stdio JSON-RPC frames travel over stdout, and CLI subcommands must write through IOStreams.
+      remediation: Write CLI output via ioStreams.Out/ErrOut and keep MCP handlers pure of stdout writes.
+
+    - id: INV-SELF-SLOG-KV
+      title: Structured log calls must use balanced snake_case keys and redact sensitive credentials
+      severity: error
+      status: active
+      phase: per-edit
+      analyzer: go.slog-kv
+      match:
+        paths: ["pkg/**/*.go", "internal/**/*.go"]
+        excludePaths: ["**/*_test.go"]
+      rationale: Balanced snake_case structured logging without secret leaks keeps diagnostics parseable and safe.
+      remediation: Pass even snake_case key-value pairs and redact credentials before logging.
+
+    - id: INV-SELF-DRIVER-NO-INIT
+      title: LanguageDriver adapters must use explicit construction without init() side effects
+      severity: error
+      status: active
+      phase: per-edit
+      analyzer: go.no-init-func
+      match:
+        paths: ["internal/invar/driver/**/*.go"]
+        excludePaths: ["**/*_test.go"]
+      rationale: LanguageDrivers are explicitly resolved by pkg/engine without global init() side effects.
+      remediation: Construct drivers explicitly via New(...) instead of package init().
+
+    - id: INV-SELF-DRIVER-IFACE-ASSERT
+      title: LanguageDriver packages must declare a compile-time ir.LanguageDriver assertion
+      severity: error
+      status: active
+      phase: completion
+      analyzer: go.interface-assertion
+      match:
+        paths: ["internal/invar/driver/**/*.go"]
+        excludePaths: ["**/*_test.go"]
+      rationale: Ensures every language driver stays lockstep with the ir.LanguageDriver port contract at compile time.
+      remediation: Add `var _ ir.LanguageDriver = (*Driver)(nil)` in the driver package.

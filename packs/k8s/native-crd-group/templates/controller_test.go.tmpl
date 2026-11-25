@@ -1,0 +1,78 @@
+package {{ .kind_lower }}_test
+
+import (
+	"context"
+	"testing"
+
+	"{{ .modulePath }}/internal/controller/{{ .group_lower }}/{{ .kind_lower }}"
+	{{ .group_lower }}{{ .version }} "{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}"
+)
+
+type fakeClient struct {
+	obj           *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}
+	statusUpdates int
+}
+
+func (f *fakeClient) Get(_ context.Context, _ string, out *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) (bool, error) {
+	if f.obj == nil {
+		return false, nil
+	}
+	*out = *f.obj
+	return true, nil
+}
+
+func (f *fakeClient) Update(_ context.Context, obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) error {
+	cp := *obj
+	cp.Status = f.obj.Status // Simulate K8s main Update ignoring Status mutations
+	f.obj = &cp
+	return nil
+}
+
+func (f *fakeClient) Status() {{ .kind_lower }}.StatusWriter {
+	return statusAdapter{f: f}
+}
+
+type statusAdapter struct{ f *fakeClient }
+
+func (s statusAdapter) Update(_ context.Context, obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) error {
+	s.f.obj.Status = obj.Status
+	s.f.statusUpdates++
+	return nil
+}
+
+func TestReconcilerLifecycle(t *testing.T) {
+	ctx := context.Background()
+	fc := &fakeClient{
+		obj: &{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{
+			Name:       "pool-a",
+			Generation: 3,
+			Spec:       {{ .group_lower }}{{ .version }}.{{ .kind_pascal }}Spec{Replicas: 2},
+		},
+	}
+	rec := {{ .kind_lower }}.NewReconciler(fc)
+
+	// Step 1: attaches finalizer
+	if _, err := rec.Reconcile(ctx, "default/pool-a"); err != nil {
+		t.Fatalf("first reconcile failed: %v", err)
+	}
+	if len(fc.obj.Finalizers) != 1 {
+		t.Fatalf("expected finalizer attached, got %v", fc.obj.Finalizers)
+	}
+
+	// Step 2: reconciles desired state and updates Status via StatusWriter
+	if _, err := rec.Reconcile(ctx, "default/pool-a"); err != nil {
+		t.Fatalf("second reconcile failed: %v", err)
+	}
+	if fc.obj.Status.ObservedGeneration != 3 || fc.obj.Status.Phase != "Ready" {
+		t.Fatalf("unexpected status after reconcile: %+v", fc.obj.Status)
+	}
+
+	// Step 3: deletion removes finalizer cleanly
+	fc.obj.DeletionTimestampUnix = 1700000000
+	if _, err := rec.Reconcile(ctx, "default/pool-a"); err != nil {
+		t.Fatalf("deletion reconcile failed: %v", err)
+	}
+	if len(fc.obj.Finalizers) != 0 {
+		t.Fatalf("expected finalizer removed after cleanup, got %v", fc.obj.Finalizers)
+	}
+}

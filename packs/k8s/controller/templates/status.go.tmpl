@@ -1,0 +1,16 @@
+package {{ .kind_lower }}
+
+const (
+	PhasePending   = "Pending"
+	PhaseRunning   = "Running"
+	PhaseReady     = "Ready"
+	PhaseSuspended = "Suspended"
+	PhaseFailed    = "Failed"
+)
+
+// SLOT(SLOT-STATUS-DERIVATION): Compute Phase, Reason, and Conditions deterministically.
+func deriveStatus(obj *{{ .kind_pascal }}, phase, reason, message string) {
+	obj.Status.Phase = phase
+	obj.Status.Reason = reason
+	obj.Status.Message = message
+}

@@ -1,0 +1,34 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata:
+  name: go/cli-and-mcp
+  title: "kubectl-Style CLI Architecture & Model Context Protocol (MCP) Server Hygiene"
+  language: go
+  summary: "Enforce Complete -> Validate -> Run CLI structure with IOStreams, protect MCP stdio JSON-RPC frames from stdout pollution, and author LLM-grade JSON Schemas."
+spec:
+  triggers:
+    paths: ["internal/**/cmd/**/*.go", "internal/*mcp*/**/*.go", "**/tool/**/*.go"]
+    imports: ["github.com/spf13/cobra"]
+  rules:
+    - id: GO-MCP-001
+      level: mandatory
+      summary: "Never call fmt.Print* or write to os.Stdout inside MCP servers or tool handlers; stdout carries newline-delimited JSON-RPC frames and any stray text corrupts client framing."
+      remediation: "Direct diagnostic logs to slog/os.Stderr and return tool payloads as structured CallToolResult values."
+      check:
+        analyzer: go.stdio-hygiene
+        phase: per-edit
+        match:
+          paths: ["internal/*mcp*/**/*.go", "**/mcpserver/**/*.go"]
+          excludePaths: ["**/*_test.go"]
+
+    - id: GO-CLI-001
+      level: mandatory
+      summary: "Structure CLI subcommands around Options{Complete -> Validate -> Run}, inject dependencies via Factory + IOStreams (Out/ErrOut), and return errors to the root runner instead of calling os.Exit inside subcommands."
+
+    - id: GO-MCP-002
+      level: mandatory
+      summary: "Return CallToolResult{isError: true} with actionable error text on business/validation failures (reserving JSON-RPC error objects for protocol faults), and declare explicit required fields, units, and enums in InputSchema."
+
+    - id: GO-MCP-003
+      level: recommended
+      summary: "Bind HTTP/SSE MCP servers to 127.0.0.1 by default or enforce constant-time Bearer token authentication and caller RBAC on mutating tools."

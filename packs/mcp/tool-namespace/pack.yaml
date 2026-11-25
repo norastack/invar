@@ -1,0 +1,71 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: mcp/tool-namespace
+  version: 1.0.0
+  summary: "MCP JSON-RPC tool namespace with explicit JSON Schema validation, business isError wrapping, and strict stdio stdout purity"
+  languages: [go]
+  cardFile: card.md
+spec:
+  params:
+    mcpRoot:             { type: path, default: "internal/mcp" }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  scaffold:
+    params:
+      namespace:  { type: string, required: true }
+      tool:       { type: string, required: true }
+      mcpRoot:    { type: path, default: "internal/mcp" }
+      modulePath: { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/doc.go.tmpl
+        to: "${mcpRoot}/tool/${namespace_lower}/doc.go"
+        role: plumbing
+        skipIfExists: true
+      - template: templates/tool.go.tmpl
+        to: "${mcpRoot}/tool/${namespace_lower}/${tool_snake}.go"
+        role: slot
+      - template: templates/register.go.tmpl
+        to: "${mcpRoot}/tool/${namespace_lower}/register_${tool_snake}.go"
+        role: wiring
+      - template: templates/tool_test.go.tmpl
+        to: "${mcpRoot}/tool/${namespace_lower}/${tool_snake}_test.go"
+        role: slot
+    editableSlots:
+      - id: SLOT-MCP-TOOL-SCHEMA
+        path: "${mcpRoot}/tool/${namespace_lower}/register_${tool_snake}.go"
+        symbols: ["${tool_pascal}ToolSpec"]
+        instruction: "Describe LLM-readable tool purpose, required parameter names, units, and enum constraints in InputSchema"
+      - id: SLOT-MCP-TOOL-HANDLER
+        path: "${mcpRoot}/tool/${namespace_lower}/${tool_snake}.go"
+        symbols: ["${tool_pascal}Args", "Handle${tool_pascal}"]
+        instruction: "Validate JSON arguments, enforce caller authorization, and return snake_case structured output without writing to os.Stdout"
+    protectedPlumbing:
+      paths:
+        - "${mcpRoot}/tool/${namespace_lower}/doc.go"
+      policy: "MCP stdio transports carry JSON-RPC frames over stdout; tool packages must never write fmt.Print* or os.Stdout"
+    wiringContract:
+      steps:
+        - "Register ${namespace_lower}.${tool_pascal}ToolSpec() into the MCP server tool registry (enforced by PACK-MCP-REACHABLE)"
+
+  invariants:
+    - id: PACK-MCP-STDOUT-PURE
+      kind: go.stdio-hygiene
+      match:
+        paths: ["${mcpRoot}/**/*.go"]
+      rationale: "Writing to os.Stdout or calling fmt.Print* inside an MCP server or tool handler corrupts newline-delimited JSON-RPC stdio frames."
+      remediation: "Use slog/stderr for diagnostic logs and return structured tool payloads via Handle."
+
+    - id: PACK-MCP-NO-PANIC
+      kind: go.no-panic
+      match:
+        paths: ["${mcpRoot}/tool/**/*.go"]
+      params:
+        allowInInitRegistration: true
+      rationale: "MCP tools must return descriptive errors (wrapped into CallToolResult{isError: true}) instead of crashing the MCP server."
+
+    - id: PACK-MCP-REACHABLE
+      kind: arch.reachability
+      targets: ["${mcpRoot}/tool/*"]
+      reachableFrom: "${mustBeReachableFrom}"
+      rationale: "Every MCP tool namespace package must be imported/registered by the MCP server composition root."

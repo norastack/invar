@@ -1,0 +1,44 @@
+package v1beta1
+{{ if eq .variant "shared" }}
+// SetDefaults_ControllerManagerConfiguration applies defaults to unset nil fields on ControllerManagerConfiguration.
+func SetDefaults_ControllerManagerConfiguration(obj *ControllerManagerConfiguration) {
+	if obj == nil {
+		return
+	}
+	RecommendedDefaultGenericControllerManagerConfiguration(&obj.Generic)
+}
+
+// RecommendedDefaultGenericControllerManagerConfiguration populates nil optional fields without overwriting explicit zeros.
+func RecommendedDefaultGenericControllerManagerConfiguration(obj *GenericControllerManagerConfiguration) {
+	if obj.BindAddress == "" {
+		obj.BindAddress = "0.0.0.0"
+	}
+	if obj.Parallelism == nil {
+		v := int32(16)
+		obj.Parallelism = &v
+	}
+	if len(obj.Controllers) == 0 {
+		obj.Controllers = []string{"*"}
+	}
+}
+{{ else }}
+// SetDefaults_{{ .group_pascal }}ControllerConfiguration applies defaults to unset nil fields without clobbering explicit zeros.
+func SetDefaults_{{ .group_pascal }}ControllerConfiguration(obj *{{ .group_pascal }}ControllerConfiguration) {
+	if obj == nil {
+		return
+	}
+	RecommendedDefault{{ .group_pascal }}ControllerConfiguration(obj)
+}
+
+// RecommendedDefault{{ .group_pascal }}ControllerConfiguration sets recommended defaults on nil pointers only.
+func RecommendedDefault{{ .group_pascal }}ControllerConfiguration(obj *{{ .group_pascal }}ControllerConfiguration) {
+	if obj.Concurrency == nil {
+		v := int32(1)
+		obj.Concurrency = &v
+	}
+	if obj.DryRun == nil {
+		v := false
+		obj.DryRun = &v
+	}
+}
+{{ end }}

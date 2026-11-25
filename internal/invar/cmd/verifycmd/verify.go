@@ -1,0 +1,59 @@
+// Package verifycmd implements `invar verify`, executing T3 completion static
+// invariants + behavioral verifiers (`codegen.verify`, builds, tests, FeatureMap)
+// and sealing a cryptographic `evidenceDigest`.
+package verifycmd
+
+import (
+	"fmt"
+
+	"github.com/spf13/cobra"
+
+	cmdutil "github.com/LiangNing7/invar/internal/invar/cmd/util"
+	"github.com/LiangNing7/invar/pkg/engine"
+	"github.com/LiangNing7/invar/pkg/report"
+)
+
+func init() {
+	cmdutil.Register(cmdutil.GroupGovernance, NewCommand)
+}
+
+// NewCommand constructs `invar verify`.
+func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
+	var profile string
+	var scope string
+	var baseRef string
+	var trustedRef string
+	var lockPolicy bool
+	var output string
+
+	cmd := &cobra.Command{
+		Use:   "verify",
+		Short: "Execute T3 completion invariants + behavioral verifiers (build, test, codegen, FeatureMap)",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			rep := f.Engine().Check(cmd.Context(), engine.CheckRequest{
+				WorkspaceDir:     f.WorkDir(),
+				Profile:          profile,
+				Scope:            scope,
+				BaseRef:          baseRef,
+				TrustedPolicyRef: trustedRef,
+				LockPolicy:       lockPolicy,
+				RunVerifiers:     true,
+			})
+			if err := report.Write(ioStreams.Out, rep, output); err != nil {
+				return &cmdutil.ExitError{Code: report.ExitIncomplete, Msg: fmt.Sprintf("format output: %v", err)}
+			}
+			if rep.ExitCode != report.ExitPass {
+				return &cmdutil.ExitError{Code: rep.ExitCode}
+			}
+			return nil
+		},
+	}
+
+	cmd.Flags().StringVar(&profile, "profile", "task", "Verification profile (task | ci | release)")
+	cmd.Flags().StringVar(&scope, "scope", "diff", "Evaluation scope (diff | full)")
+	cmd.Flags().StringVar(&baseRef, "base", "", "Base Git ref for diff scoping and arch diff")
+	cmd.Flags().StringVar(&trustedRef, "trusted-policy-ref", "", "Load .invar/ contracts from a trusted Git ref")
+	cmd.Flags().BoolVar(&lockPolicy, "lock-policy", false, "Fail if .invar/ was modified in working tree")
+	cmd.Flags().StringVarP(&output, "output", "o", "text", "Output format (text | json | sarif)")
+	return cmd
+}

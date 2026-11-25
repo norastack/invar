@@ -1,0 +1,38 @@
+package {{ .namespace_lower }}
+
+import (
+	"context"
+	"encoding/json"
+)
+
+// ToolDefinition describes an MCP tool and its JSON Schema contract for AI clients.
+type ToolDefinition struct {
+	Namespace   string
+	Name        string
+	Qualified   string
+	Description string
+	InputSchema map[string]any
+	Execute     func(ctx context.Context, rawArgs json.RawMessage) CallResult
+}
+
+// {{ .tool_pascal }}ToolSpec returns the MCP registration descriptor for `{{ .namespace_snake }}_{{ .tool_snake }}`.
+// SLOT(SLOT-MCP-TOOL-SCHEMA): Provide clear field descriptions, units, and required constraints for LLM callers.
+func {{ .tool_pascal }}ToolSpec() ToolDefinition {
+	return ToolDefinition{
+		Namespace:   "{{ .namespace_snake }}",
+		Name:        "{{ .tool_snake }}",
+		Qualified:   "{{ .namespace_snake }}_{{ .tool_snake }}",
+		Description: "Execute {{ .tool_snake }} within the {{ .namespace_snake }} namespace.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"target": map[string]any{
+					"type":        "string",
+					"description": "Non-empty target resource identifier.",
+				},
+			},
+			"required": []string{"target"},
+		},
+		Execute: Execute{{ .tool_pascal }},
+	}
+}

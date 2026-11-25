@@ -1,0 +1,13 @@
+package main
+
+import (
+	"os"
+
+	"{{ .modulePath }}/{{ .cmdRoot }}/{{ .binary }}/app"
+)
+
+func main() {
+	if err := app.NewApp().Run(); err != nil {
+		os.Exit(1)
+	}
+}

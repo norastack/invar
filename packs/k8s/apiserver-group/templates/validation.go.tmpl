@@ -1,0 +1,40 @@
+// Package validation validates internal {{ .group_lower }} API objects.
+package validation
+
+import (
+	"errors"
+
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}"
+)
+
+// Validate{{ .kind_pascal }} validates a newly created internal {{ .kind_pascal }}.
+// SLOT(SLOT-DEFAULTS-AND-VALIDATION): Replace or extend with field.ErrorList rules in k8s.io/apimachinery repos.
+func Validate{{ .kind_pascal }}(obj *{{ .group_lower }}.{{ .kind_pascal }}) error {
+	if obj == nil || obj.Name == "" {
+		return errors.New("metadata.name is required")
+	}
+	return Validate{{ .kind_pascal }}Spec(&obj.Spec)
+}
+
+// Validate{{ .kind_pascal }}Spec validates desired fields on {{ .kind_pascal }}Spec.
+func Validate{{ .kind_pascal }}Spec(spec *{{ .group_lower }}.{{ .kind_pascal }}Spec) error {
+	if spec == nil {
+		return errors.New("spec is required")
+	}
+	return nil
+}
+
+// Validate{{ .kind_pascal }}Update validates spec and metadata transitions on {{ .kind_pascal }}.
+func Validate{{ .kind_pascal }}Update(obj, old *{{ .group_lower }}.{{ .kind_pascal }}) error {
+	_ = old
+	return Validate{{ .kind_pascal }}(obj)
+}
+
+// Validate{{ .kind_pascal }}StatusUpdate validates status subresource transitions on {{ .kind_pascal }}.
+func Validate{{ .kind_pascal }}StatusUpdate(obj, old *{{ .group_lower }}.{{ .kind_pascal }}) error {
+	_ = old
+	if obj.Status.ObservedGeneration < 0 || obj.Status.ObservedGeneration > obj.Generation {
+		return errors.New("status.observedGeneration must be within [0, metadata.generation]")
+	}
+	return nil
+}

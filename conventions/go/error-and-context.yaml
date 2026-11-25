@@ -1,0 +1,53 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata:
+  name: go/error-and-context
+  title: "Go Error Chains, Context Lifecycle & Defensive Return Discipline"
+  language: go
+  summary: "Preserve error chains with %w, pass context.Context as first argument only, and eliminate typed-nil interface traps."
+spec:
+  triggers:
+    paths: ["cmd/**/*.go", "internal/**/*.go", "pkg/**/*.go"]
+    imports: ["context", "errors", "fmt"]
+  rules:
+    - id: GO-ERR-001
+      level: mandatory
+      summary: "Wrap returned error values with fmt.Errorf(\"...: %w\", err) so errors.Is and errors.As continue to work across layers."
+      remediation: "Replace %v or %s with %w whenever passing an error value to fmt.Errorf."
+      goodExample: |
+        if err := store.Save(ctx, item); err != nil {
+            return fmt.Errorf("save item %s: %w", item.ID, err)
+        }
+      badExample: |
+        if err := store.Save(ctx, item); err != nil {
+            return fmt.Errorf("save item %s: %v", item.ID, err)
+        }
+      check:
+        analyzer: go.error-wrap
+        phase: per-edit
+        match:
+          excludePaths: ["**/*_test.go"]
+
+    - id: GO-CTX-001
+      level: mandatory
+      summary: "Pass context.Context as the first parameter of I/O or blocking functions; never store context.Context inside a struct."
+      remediation: "Move ctx to parameter index 0 and remove context.Context fields from structs."
+      check:
+        analyzer: go.context-usage
+        phase: per-edit
+        match:
+          excludePaths: ["**/*_test.go"]
+
+    - id: GO-SAFE-001
+      level: mandatory
+      summary: "Never return a typed-nil concrete pointer variable directly as an error or interface value."
+      remediation: "Return an explicit untyped nil when no error occurred instead of returning a nil concrete pointer."
+      check:
+        analyzer: go.typed-nil-return
+        phase: per-edit
+        match:
+          excludePaths: ["**/*_test.go"]
+
+    - id: GO-ERR-002
+      level: recommended
+      summary: "Handle every error exactly once: either log it at the boundary OR wrap and return it — never both."

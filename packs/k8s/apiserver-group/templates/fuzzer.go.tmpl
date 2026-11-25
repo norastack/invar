@@ -1,0 +1,20 @@
+package fuzzer
+
+import (
+	"math/rand"
+
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}"
+)
+
+// Fuzz{{ .kind_pascal }} populates deterministic Hub fields for Hub-and-Spoke roundtrip verification.
+func Fuzz{{ .kind_pascal }}(r *rand.Rand, obj *{{ .group_lower }}.{{ .kind_pascal }}) {
+	if obj == nil {
+		return
+	}
+	obj.Name = "fuzz-{{ .kind_lower }}"
+	obj.Namespace = "default"
+	obj.Generation = r.Int63n(100) + 1
+	obj.Spec.Description = "fuzzed-spec"
+	obj.Status.ObservedGeneration = obj.Generation
+	obj.Status.Phase = "Ready"
+}

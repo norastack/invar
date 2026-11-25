@@ -1,0 +1,32 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata:
+  name: go/concurrency-and-safety
+  title: "Go Panic-Free Recovery, Goroutine Lifecycle & Concurrency Safety"
+  language: go
+  summary: "Ban non-main panics/exits, bound every goroutine lifetime with context cancellation, and guard shared state."
+spec:
+  triggers:
+    paths: ["internal/**/*.go", "pkg/**/*.go"]
+    imports: ["sync", "golang.org/x/sync/errgroup", "os"]
+  rules:
+    - id: GO-PANIC-001
+      level: mandatory
+      summary: "Never call panic(), os.Exit(), or log.Fatal*() inside internal/ or pkg/ library and service packages."
+      remediation: "Return a descriptive error up to the caller; reserve process exit codes strictly for cmd/*/main.go."
+      check:
+        analyzer: go.no-panic
+        phase: per-edit
+        match:
+          paths: ["internal/**/*.go", "pkg/**/*.go"]
+          excludePaths: ["**/*_test.go"]
+        params:
+          allowInInitRegistration: true
+
+    - id: GO-CONC-001
+      level: mandatory
+      summary: "Every spawned goroutine must have a deterministic exit condition tied to context.Context or a closed channel."
+
+    - id: GO-CONC-002
+      level: recommended
+      summary: "Prefer golang.org/x/sync/errgroup.WithContext over ad-hoc WaitGroup + error channel plumbing for parallel subtasks."

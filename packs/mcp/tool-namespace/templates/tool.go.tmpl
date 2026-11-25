@@ -1,0 +1,53 @@
+package {{ .namespace_lower }}
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// {{ .tool_pascal }}Args defines validated JSON arguments for `{{ .namespace_snake }}_{{ .tool_snake }}`.
+// SLOT(SLOT-MCP-TOOL-HANDLER): Add typed snake_case fields matching InputSchema and enforce caller RBAC.
+type {{ .tool_pascal }}Args struct {
+	Target string `json:"target"`
+}
+
+// CallResult wraps MCP tool output so business errors return isError=true instead of JSON-RPC protocol faults.
+type CallResult struct {
+	IsError bool   `json:"isError"`
+	Text    string `json:"text"`
+}
+
+// Execute{{ .tool_pascal }} invokes Handle{{ .tool_pascal }} and formats the result into an MCP CallResult.
+func Execute{{ .tool_pascal }}(ctx context.Context, rawArgs json.RawMessage) CallResult {
+	out, err := Handle{{ .tool_pascal }}(ctx, rawArgs)
+	if err != nil {
+		return CallResult{IsError: true, Text: err.Error()}
+	}
+	b, marshalErr := json.Marshal(out)
+	if marshalErr != nil {
+		return CallResult{IsError: true, Text: marshalErr.Error()}
+	}
+	return CallResult{IsError: false, Text: string(b)}
+}
+
+// Handle{{ .tool_pascal }} validates rawArgs and executes `{{ .namespace_snake }}_{{ .tool_snake }}`.
+func Handle{{ .tool_pascal }}(ctx context.Context, rawArgs json.RawMessage) (map[string]any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var in {{ .tool_pascal }}Args
+	if err := json.Unmarshal(rawArgs, &in); err != nil {
+		return nil, fmt.Errorf("{{ .namespace_snake }}_{{ .tool_snake }}: invalid JSON arguments: %w", err)
+	}
+	if strings.TrimSpace(in.Target) == "" {
+		return nil, errors.New("{{ .namespace_snake }}_{{ .tool_snake }}: 'target' is required")
+	}
+	return map[string]any{
+		"tool":   "{{ .namespace_snake }}_{{ .tool_snake }}",
+		"target": in.Target,
+		"status": "ok",
+	}, nil
+}

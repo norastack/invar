@@ -1,0 +1,14 @@
+package {{ .kind_lower }}
+
+import (
+	{{ .group_lower }}{{ .version }} "{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}"
+)
+
+// SLOT(SLOT-STATUS-CONDITIONS): Derive Phase and status conditions from observed state.
+func deriveStatus(obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) {
+	if obj.Status.ReadyReplicas >= obj.Spec.Replicas {
+		obj.Status.Phase = "Ready"
+		return
+	}
+	obj.Status.Phase = "Pending"
+}

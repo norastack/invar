@@ -1,0 +1,51 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/model"
+)
+
+// Err{{ .kind_pascal }}NotFound is the origin sentinel error when a {{ .kind_pascal }} record does not exist.
+var Err{{ .kind_pascal }}NotFound = errors.New("{{ .kind_lower }} not found")
+
+// {{ .kind_pascal }}Store persists {{ .kind_pascal }} entities.
+// SLOT(SLOT-RESOURCE-STORE): Replace in-memory map with SQL/PostgreSQL implementation as needed.
+type {{ .kind_pascal }}Store struct {
+	mu    sync.RWMutex
+	items map[string]*model.{{ .kind_pascal }}
+}
+
+// New{{ .kind_pascal }}Store creates an initialized {{ .kind_pascal }}Store.
+func New{{ .kind_pascal }}Store() *{{ .kind_pascal }}Store {
+	return &{{ .kind_pascal }}Store{items: make(map[string]*model.{{ .kind_pascal }})}
+}
+
+// Save upserts item in storage.
+func (s *{{ .kind_pascal }}Store) Save(ctx context.Context, item *model.{{ .kind_pascal }}) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := *item
+	s.items[item.ID] = &cp
+	return nil
+}
+
+// Get retrieves a {{ .kind_pascal }} by id.
+func (s *{{ .kind_pascal }}Store) Get(ctx context.Context, id string) (*model.{{ .kind_pascal }}, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	item, ok := s.items[id]
+	if !ok {
+		return nil, Err{{ .kind_pascal }}NotFound
+	}
+	cp := *item
+	return &cp, nil
+}

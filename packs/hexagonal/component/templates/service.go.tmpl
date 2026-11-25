@@ -1,0 +1,31 @@
+// Package service implements application use-cases for {{ .component_lower }}.
+package service
+
+import (
+	"context"
+	"fmt"
+
+	"{{ .modulePath }}/{{ .internalRoot }}/{{ .component_lower }}"
+)
+
+// Service orchestrates {{ .component_lower }} use-cases through domain ports.
+type Service struct {
+	repo {{ .component_lower }}.Repository
+}
+
+// New constructs a Service wired with its outbound Repository port.
+func New(repo {{ .component_lower }}.Repository) *Service {
+	return &Service{repo: repo}
+}
+
+// Create validates and persists a {{ .entity_pascal }}.
+// SLOT(SLOT-APP-SERVICE): Implement business orchestration logic.
+func (s *Service) Create(ctx context.Context, item {{ .component_lower }}.{{ .entity_pascal }}) error {
+	if err := item.Validate(); err != nil {
+		return fmt.Errorf("validate {{ .entity_lower }}: %w", err)
+	}
+	if err := s.repo.Save(ctx, item); err != nil {
+		return fmt.Errorf("save {{ .entity_lower }}: %w", err)
+	}
+	return nil
+}

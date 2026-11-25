@@ -1,0 +1,57 @@
+package {{ .kind_lower }}_test
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"{{ .modulePath }}/{{ .mqRoot }}/consumer/{{ .kind_lower }}"
+)
+
+type memIdem struct{ seen map[string]bool }
+
+func (m *memIdem) AlreadyProcessed(_ context.Context, id string) (bool, error) { return m.seen[id], nil }
+func (m *memIdem) MarkProcessed(_ context.Context, id string) error {
+	m.seen[id] = true
+	return nil
+}
+
+type memDLQ struct{ reasons []string }
+
+func (d *memDLQ) PublishDeadLetter(_ context.Context, _ {{ .kind_lower }}.Record, reason string) error {
+	d.reasons = append(d.reasons, reason)
+	return nil
+}
+
+func TestConsumerIdempotencyAndDeadLetter(t *testing.T) {
+	ctx := context.Background()
+	idem := &memIdem{seen: make(map[string]bool)}
+	dlq := &memDLQ{}
+	c := {{ .kind_lower }}.NewConsumer(idem, dlq)
+
+	raw, _ := json.Marshal({{ .kind_lower }}.EventEnvelope{
+		EventID:   "evt-1",
+		Timestamp: 1700000000,
+		Type:      {{ .kind_lower }}.EventCreated,
+		Payload:   {{ .kind_lower }}.{{ .kind_pascal }}Payload{EntityID: "ent-1", Version: 1},
+	})
+	rec := {{ .kind_lower }}.Record{Topic: {{ .kind_lower }}.TopicName, Value: raw}
+
+	if err := c.HandleRecord(ctx, rec); err != nil {
+		t.Fatalf("first HandleRecord failed: %v", err)
+	}
+	if !idem.seen["evt-1"] {
+		t.Fatal("expected evt-1 marked processed")
+	}
+	// Duplicate redelivery must succeed idempotently
+	if err := c.HandleRecord(ctx, rec); err != nil {
+		t.Fatalf("duplicate HandleRecord failed: %v", err)
+	}
+	// Malformed payload must route to DLQ
+	if err := c.HandleRecord(ctx, {{ .kind_lower }}.Record{Value: []byte("{bad")}); err != nil {
+		t.Fatalf("DLQ publish failed: %v", err)
+	}
+	if len(dlq.reasons) != 1 {
+		t.Fatalf("expected 1 DLQ record, got %v", dlq.reasons)
+	}
+}

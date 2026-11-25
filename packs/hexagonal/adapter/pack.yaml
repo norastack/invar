@@ -1,0 +1,86 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: hexagonal/adapter
+  version: 2.0.0
+  summary: "Single-package hexagonal adapter with explicit factory registration (no init()), compile-time Port assertion, and composition-root reachability"
+  languages: [go]
+  cardFile: card.md
+spec:
+  params:
+    adapterDirs:         { type: path_list, required: true }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  decisionContract:
+    summary: "Evaluate contract placement and package boundaries before creating a new adapter."
+    requiredFacts:
+      - id: contract_placement
+        askWhenMissing: "Does the Port contract stay in the consumer package, or require a dedicated adapter contract subpackage?"
+        purpose: "Separate contract packages are justified ONLY when vendor vocabulary would pollute the host or release cadences differ — never merely because N > 1 implementations exist"
+        default: "consumer-owned port in domain/host package"
+      - id: package_granularity
+        askWhenMissing: "Does this adapter require subpackages (independent registration ID, wire protocol version, or independent lifecycle)?"
+        purpose: "Keep concrete adapters in a single Go package split by role/lifecycle files (factory.go, connection.go, protocol.go, errors.go); line count alone never justifies subpackages"
+        default: "single package split by role"
+
+  references:
+    - id: adapter-and-package-layout
+      title: "Adapter Contract Layering, Explicit Factory Maps & Single-Package Organization Playbook"
+      whenToRead: "Read before splitting adapter subpackages, designing plugin registries, or adding capability/extension fields to a Port"
+      file: references/adapter-and-package-layout.md
+
+  scaffold:
+    params:
+      component:    { type: string, required: true }
+      provider:     { type: string, required: true }
+      internalRoot: { type: path, default: "internal" }
+      modulePath:   { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/doc.go.tmpl
+        to: "${internalRoot}/${component_lower}/adapter/${provider_lower}/doc.go"
+        role: plumbing
+        skipIfExists: true
+      - template: templates/adapter.go.tmpl
+        to: "${internalRoot}/${component_lower}/adapter/${provider_lower}/adapter.go"
+        role: slot
+      - template: templates/adapter_test.go.tmpl
+        to: "${internalRoot}/${component_lower}/adapter/${provider_lower}/adapter_test.go"
+        role: slot
+    editableSlots:
+      - id: SLOT-ADAPTER-IMPL
+        path: "${internalRoot}/${component_lower}/adapter/${provider_lower}/adapter.go"
+        symbols: ["Adapter", "New"]
+        instruction: "Implement the domain Port with `var _ Port = (*Adapter)(nil)`, expose Kind via Describe(), and translate vendor SDK errors into domain errors without func init()"
+      - id: SLOT-ADAPTER-TEST
+        path: "${internalRoot}/${component_lower}/adapter/${provider_lower}/adapter_test.go"
+        symbols: ["TestAdapter"]
+        instruction: "Add deterministic contract tests covering Describe().Kind, error wrapping, and context cancellation"
+    protectedPlumbing:
+      paths:
+        - "${internalRoot}/${component_lower}/adapter/${provider_lower}/doc.go"
+      policy: "Sibling adapters remain isolated, free of init() global registration, asserted at compile time, and wired via explicit factory maps in composition roots"
+    wiringContract:
+      steps:
+        - "If introducing a new external SDK, register it under externalDependencies.confined in .invar/architecture.yaml"
+        - "Register ${provider_lower}.New in the explicit factory map in cmd/<binary> (validate kind BEFORE opening stateful journals/stores, and verify Describe().Kind after construction)"
+
+  invariants:
+    - id: PACK-HEX-ADAPTER-NO-INIT
+      kind: go.no-init-func
+      match:
+        paths: ["{dir:in(adapterDirs)}/**/*.go"]
+        excludePaths: ["**/*_test.go"]
+      rationale: "Concrete adapters must be registered in explicit factory maps rather than implicit blank-import func init() global state."
+
+    - id: PACK-HEX-ADAPTER-IFACE-ASSERT
+      kind: go.interface-assertion
+      match:
+        paths: ["{dir:in(adapterDirs)}/**/*.go"]
+        excludePaths: ["**/*_test.go"]
+      rationale: "Every adapter package must declare a compile-time interface assertion (`var _ Port = (*Adapter)(nil)`) so contract drift fails at compile time."
+
+    - id: PACK-HEX-ADAPTER-REACHABLE
+      kind: arch.reachability
+      targets: ["{dir:in(adapterDirs)}"]
+      reachableFrom: "${mustBeReachableFrom}"
+      rationale: "Every concrete adapter must be reachable from its declared composition root (prevents orphan write-and-forget adapters)."

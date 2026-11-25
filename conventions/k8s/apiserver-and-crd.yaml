@@ -1,0 +1,56 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata:
+  name: k8s/apiserver-and-crd
+  title: "Declarative APIServer Storage, Hub-Spoke Conversion, Defaults & CRD Boundaries"
+  language: go
+  summary: "Enforce Spec/Status/ObjectMeta isolation in REST Strategy, Hub-and-Spoke multi-version fidelity, codegen integrity, and DeepCopyJSONValue table safety."
+spec:
+  triggers:
+    paths: ["pkg/apis/**/*.go", "internal/apiserver/**/*.go", "manifests/crd/**"]
+    imports: ["k8s.io/apiserver/**", "k8s.io/apimachinery/pkg/runtime"]
+  playbooks:
+    - id: hub-spoke-and-rest
+      title: "Hub-and-Spoke API, Pointerized Defaults, Validation & APIServer REST Wiring"
+      whenToRead: "Read before adding or modifying API types, defaults.go, validation/, REST Strategy/StatusStrategy, storage/storage.go, or RESTStorageProvider"
+      file: playbooks/apiserver-hub-spoke.md
+  rules:
+    - id: K8S-API-001
+      level: mandatory
+      summary: "Isolate main REST writes from /status subresource writes: reset Status and set Generation=1 in PrepareForCreate, preserve old Status and bump Generation on Spec change in main PrepareForUpdate, and preserve Spec plus call ResetObjectMetaForStatus in StatusStrategy.PrepareForUpdate."
+      remediation: "Implement explicit Status/Spec preservation and metav1.ResetObjectMetaForStatus(&newObj.ObjectMeta, &oldObj.ObjectMeta) in StatusStrategy."
+      check:
+        analyzer: go.k8s-strategy
+        phase: per-edit
+        match:
+          paths: ["internal/apiserver/registry/**/strategy.go"]
+          excludePaths: ["**/*_test.go"]
+
+    - id: K8S-API-002
+      level: mandatory
+      summary: "Never use metadata.resourceVersion as a business optimistic lock or domain version; resourceVersion is an internal etcd revision invalidated across compaction/migration. Use metadata.generation and status.observedGeneration instead."
+
+    - id: K8S-API-003
+      level: mandatory
+      summary: "Keep Aggregated APIServer internal Hub types completely free of json/protobuf tags while requiring explicit json tags, pointerized optional scalars, and a permanent <version>/defaults.go on external Spoke packages."
+
+    - id: K8S-API-004
+      level: mandatory
+      summary: "Never hand-write or hand-edit zz_generated.deepcopy.go, zz_generated.conversion.go, zz_generated.defaults.go, generated.pb.go, or types_swagger_doc_generated.go; always invoke repository codegen."
+      remediation: "Run codegen scripts so generated files carry authentic '// Code generated ... DO NOT EDIT.' headers."
+      check:
+        analyzer: go.generated-header
+        phase: per-edit
+        match:
+          paths: ["pkg/apis/**/*.go", "internal/controller/**/apis/config/**/*.go"]
+
+    - id: K8S-API-005
+      level: mandatory
+      summary: "Pass only runtime.DeepCopyJSONValue-safe types (string, int64, bool, float64, json.Number, []any, map[string]any, nil) into metav1.TableRow.Cells; never pass int, int32, or uncast custom string types."
+      remediation: "Cast integer counts to int64(...) and custom string/enum types to string(...) before populating TableRow.Cells."
+      check:
+        analyzer: go.k8s-table-cells
+        phase: per-edit
+        match:
+          paths: ["internal/apiserver/**/*.go"]
+          excludePaths: ["**/*_test.go"]

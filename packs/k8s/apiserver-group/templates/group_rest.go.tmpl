@@ -1,0 +1,46 @@
+// Package rest exposes the RESTStorageProvider for the {{ .group_lower }} API group.
+package rest
+
+import (
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}"
+	{{ .group_lower }}{{ .version }} "{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}"
+	{{ .kind_lower }}store "{{ .modulePath }}/{{ .registryRoot }}/{{ .group_lower }}/{{ .kind_lower }}/storage"
+)
+
+// ResourceEnablementGate abstracts serverstorage.APIResourceConfigSource enablement checks.
+type ResourceEnablementGate interface {
+	ResourceEnabled(version, resource string) bool
+}
+
+// RESTStorageProvider wires versioned REST storage maps for {{ .group_lower }}.
+type RESTStorageProvider struct{}
+
+// GroupName returns the canonical API group name.
+func (RESTStorageProvider) GroupName() string {
+	return {{ .group_lower }}.GroupName
+}
+
+// NewRESTStorage constructs the versioned storage map gated by ResourceEnabled.
+func (p RESTStorageProvider) NewRESTStorage(gate ResourceEnablementGate) (map[string]map[string]any, error) {
+	vMap, err := p.vStorage(gate)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]map[string]any{
+		{{ .group_lower }}{{ .version }}.Version: vMap,
+	}, nil
+}
+
+func (RESTStorageProvider) vStorage(gate ResourceEnablementGate) (map[string]any, error) {
+	storageMap := make(map[string]any)
+	const resource = "{{ .kind_plural }}"
+	if gate == nil || gate.ResourceEnabled({{ .group_lower }}{{ .version }}.Version, resource) {
+		s, err := {{ .kind_lower }}store.NewStorage()
+		if err != nil {
+			return nil, err
+		}
+		storageMap[resource] = s.{{ .kind_pascal }}
+		storageMap[resource+"/status"] = s.Status
+	}
+	return storageMap, nil
+}

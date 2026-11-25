@@ -1,0 +1,51 @@
+package validation_test
+
+import (
+	"testing"
+
+{{- if eq .variant "shared" }}
+	"{{ .modulePath }}/{{ .controllerRoot }}/apis/config"
+	"{{ .modulePath }}/{{ .controllerRoot }}/apis/config/latest"
+	"{{ .modulePath }}/{{ .controllerRoot }}/apis/config/v1beta1"
+	"{{ .modulePath }}/{{ .controllerRoot }}/apis/config/validation"
+{{- else }}
+	"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/apis/config"
+	"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/apis/config/latest"
+	"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/apis/config/v1beta1"
+	"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/apis/config/validation"
+{{- end }}
+)
+
+func TestDefaultsPreserveExplicitZeroAndValidate(t *testing.T) {
+	cfg, err := latest.Default()
+	if err != nil {
+		t.Fatalf("latest.Default() failed: %v", err)
+	}
+{{- if eq .variant "shared" }}
+	if err := validation.ValidateControllerManagerConfiguration(cfg); err != nil {
+		t.Fatalf("default config failed validation: %v", err)
+	}
+	zero := int32(0)
+	ext := &v1beta1.ControllerManagerConfiguration{
+		Generic: v1beta1.GenericControllerManagerConfiguration{Parallelism: &zero},
+	}
+	v1beta1.SetDefaults_ControllerManagerConfiguration(ext)
+	var internalCfg config.ControllerManagerConfiguration
+	_ = v1beta1.Convert_v1beta1_ControllerManagerConfiguration_To_config_ControllerManagerConfiguration(ext, &internalCfg)
+	if err := validation.ValidateControllerManagerConfiguration(&internalCfg); err == nil {
+		t.Fatal("expected explicit Parallelism=0 to survive defaulting and fail validation")
+	}
+{{- else }}
+	if err := validation.Validate{{ .group_pascal }}ControllerConfiguration(cfg); err != nil {
+		t.Fatalf("default config failed validation: %v", err)
+	}
+	zero := int32(0)
+	ext := &v1beta1.{{ .group_pascal }}ControllerConfiguration{Concurrency: &zero}
+	v1beta1.SetDefaults_{{ .group_pascal }}ControllerConfiguration(ext)
+	var internalCfg config.{{ .group_pascal }}ControllerConfiguration
+	_ = v1beta1.Convert_v1beta1_{{ .group_pascal }}ControllerConfiguration_To_config_{{ .group_pascal }}ControllerConfiguration(ext, &internalCfg)
+	if err := validation.Validate{{ .group_pascal }}ControllerConfiguration(&internalCfg); err == nil {
+		t.Fatal("expected explicit Concurrency=0 to survive defaulting and fail validation")
+	}
+{{- end }}
+}

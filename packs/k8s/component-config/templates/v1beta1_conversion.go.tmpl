@@ -1,0 +1,31 @@
+package v1beta1
+
+import (
+{{- if eq .variant "shared" }}
+	"{{ .modulePath }}/{{ .controllerRoot }}/apis/config"
+{{- else }}
+	"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/apis/config"
+{{- end }}
+)
+{{ if eq .variant "shared" }}
+// Convert_v1beta1_ControllerManagerConfiguration_To_config_ControllerManagerConfiguration converts defaulted v1beta1 to internal config.
+func Convert_v1beta1_ControllerManagerConfiguration_To_config_ControllerManagerConfiguration(in *ControllerManagerConfiguration, out *config.ControllerManagerConfiguration) error {
+	out.Generic.BindAddress = in.Generic.BindAddress
+	if in.Generic.Parallelism != nil {
+		out.Generic.Parallelism = *in.Generic.Parallelism
+	}
+	out.Generic.Controllers = append([]string(nil), in.Generic.Controllers...)
+	return nil
+}
+{{ else }}
+// Convert_v1beta1_{{ .group_pascal }}ControllerConfiguration_To_config_{{ .group_pascal }}ControllerConfiguration converts defaulted v1beta1 to internal config.
+func Convert_v1beta1_{{ .group_pascal }}ControllerConfiguration_To_config_{{ .group_pascal }}ControllerConfiguration(in *{{ .group_pascal }}ControllerConfiguration, out *config.{{ .group_pascal }}ControllerConfiguration) error {
+	if in.Concurrency != nil {
+		out.Concurrency = *in.Concurrency
+	}
+	if in.DryRun != nil {
+		out.DryRun = *in.DryRun
+	}
+	return nil
+}
+{{ end }}

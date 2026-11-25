@@ -1,0 +1,697 @@
+// Package pack implements three-tier PatternPack discovery (built-in, ~/.invar/packs,
+// .invar/packs), slot-based scaffolding (`invar new`), custom pack initialization,
+// and Generator-Gate Isomorphism testing (`invar pack test`).
+package pack
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/LiangNing7/invar/internal/invar/compiler"
+	"github.com/LiangNing7/invar/internal/invar/fsx"
+	"github.com/LiangNing7/invar/internal/invar/tpl"
+	"github.com/LiangNing7/invar/internal/invar/verifier"
+	"github.com/LiangNing7/invar/packs"
+	"github.com/LiangNing7/invar/pkg/engine"
+	"github.com/LiangNing7/invar/pkg/report"
+)
+
+// Entry binds a compiled PatternPack to its origin tier and backing template FS.
+type Entry struct {
+	Name   string                `json:"name"`
+	Tier   string                `json:"tier"` // builtin | global | repo
+	Pack   *compiler.PatternPack `json:"pack"`
+	PackFS fsx.FS                `json:"-"`
+}
+
+// ResolveCatalog loads PatternPacks across builtin -> ~/.invar/packs -> .invar/packs.
+func ResolveCatalog(workDir string) ([]Entry, map[string]Entry, error) {
+	merged := make(map[string]Entry)
+
+	builtinPacks, builtinFS, err := packs.LoadBuiltin()
+	if err != nil {
+		return nil, nil, fmt.Errorf("load builtin packs: %w", err)
+	}
+	for name, p := range builtinPacks {
+		p.Tier = "builtin"
+		merged[name] = Entry{Name: name, Tier: "builtin", Pack: p, PackFS: builtinFS}
+	}
+
+	if globalRoot := fsx.GlobalHomeDir(); globalRoot != "" {
+		if st, statErr := os.Stat(globalRoot); statErr == nil && st.IsDir() {
+			gFS, fsErr := fsx.NewOsFS(globalRoot)
+			if fsErr != nil {
+				return nil, nil, fsErr
+			}
+			gPacks, loadErr := compiler.LoadPacksFromFS(gFS, "packs")
+			if loadErr != nil {
+				return nil, nil, fmt.Errorf("load global packs (%s): %w", globalRoot, loadErr)
+			}
+			for name, p := range gPacks {
+				p.Tier = "global"
+				merged[name] = Entry{Name: name, Tier: "global", Pack: p, PackFS: gFS}
+			}
+		}
+	}
+
+	if workDir != "" {
+		if st, statErr := os.Stat(workDir); statErr == nil && st.IsDir() {
+			wsFS, fsErr := fsx.NewOsFS(workDir)
+			if fsErr != nil {
+				return nil, nil, fsErr
+			}
+			rPacks, loadErr := compiler.LoadPacksFromFS(wsFS, ".invar/packs")
+			if loadErr != nil {
+				return nil, nil, fmt.Errorf("load repo packs (%s): %w", workDir, loadErr)
+			}
+			for name, p := range rPacks {
+				p.Tier = "repo"
+				merged[name] = Entry{Name: name, Tier: "repo", Pack: p, PackFS: wsFS}
+			}
+		}
+	}
+
+	names := make([]string, 0, len(merged))
+	for n := range merged {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	list := make([]Entry, 0, len(names))
+	for _, n := range names {
+		list = append(list, merged[n])
+	}
+	return list, merged, nil
+}
+
+// ScaffoldOptions parameterizes variant-aware and action-aware PatternPack scaffolding.
+type ScaffoldOptions struct {
+	Variant string
+	Action  string
+	Params  map[string]any
+	Force   bool
+	DryRun  bool
+}
+
+// Scaffold renders a PatternPack's templates into workDir using default variant/action.
+func Scaffold(workDir, packName string, providedParams map[string]any, force, dryRun bool) (*report.ScaffoldResult, error) {
+	return ScaffoldWithOptions(workDir, packName, ScaffoldOptions{
+		Params: providedParams,
+		Force:  force,
+		DryRun: dryRun,
+	})
+}
+
+// ScaffoldWithOptions renders a PatternPack's templates for a specific variant and lifecycle action
+// into workDir (or an in-memory overlay on dryRun) and returns structured Slot/Plumbing/Wiring instructions.
+func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*report.ScaffoldResult, error) {
+	_, catalog, err := ResolveCatalog(workDir)
+	if err != nil {
+		return nil, err
+	}
+	entry, ok := catalog[packName]
+	if !ok {
+		return nil, fmt.Errorf("unknown PatternPack %q (run `invar pack list` to inspect available packs)", packName)
+	}
+	p := entry.Pack
+	if p.Spec.Scaffold == nil {
+		return nil, fmt.Errorf("PatternPack %q is invariant-only and does not define a scaffold section", packName)
+	}
+
+	variant, err := p.Spec.Scaffold.ResolveVariant(opts.Variant)
+	if err != nil {
+		return nil, fmt.Errorf("pack %q: %w", packName, err)
+	}
+	action, err := p.Spec.Scaffold.ResolveAction(opts.Action)
+	if err != nil {
+		return nil, fmt.Errorf("pack %q: %w", packName, err)
+	}
+
+	wsFS, err := fsx.NewOsFS(workDir)
+	if err != nil {
+		return nil, err
+	}
+
+	// Auto-populate modulePath from workspace go.mod when accepted by scaffold params and omitted by caller
+	mergedInput := make(map[string]any, len(opts.Params)+4)
+	if _, acceptsMod := p.Spec.Scaffold.Params["modulePath"]; acceptsMod {
+		if modPath := detectGoModulePath(wsFS); modPath != "" {
+			mergedInput["modulePath"] = modPath
+		}
+	}
+	for k, v := range opts.Params {
+		mergedInput[k] = v
+	}
+
+	params, err := compiler.ResolvePackParams(p.Spec.Scaffold.Params, mergedInput)
+	if err != nil {
+		return nil, fmt.Errorf("pack %q scaffold parameters: %w", packName, err)
+	}
+	if variant != "" {
+		params["variant"] = variant
+	}
+	if action != "" {
+		params["action"] = action
+	}
+
+	fm := fsx.NewFileManager(wsFS, opts.Force, opts.DryRun)
+	var created, skipped []string
+
+	for _, out := range p.Spec.Scaffold.ActiveOutputs(variant, action) {
+		tplRel := out.Template
+		if p.SourceDir != "" {
+			tplRel = path.Join(p.SourceDir, out.Template)
+		}
+		tplBytes, err := entry.PackFS.ReadFile(tplRel)
+		if err != nil {
+			return nil, fmt.Errorf("read pack template %q: %w", tplRel, err)
+		}
+		rendered, err := tpl.Render(tplRel, string(tplBytes), params)
+		if err != nil {
+			return nil, err
+		}
+		destRel := tpl.ExpandPlaceholders(out.To, params)
+		op, err := fm.WriteManaged(destRel, rendered, out.SkipIfExists)
+		if err != nil {
+			return nil, err
+		}
+		switch op {
+		case fsx.OpCreated, fsx.OpUpdated:
+			created = append(created, destRel)
+		case fsx.OpSkipped, fsx.OpUnchanged:
+			skipped = append(skipped, destRel)
+		}
+	}
+
+	res := &report.ScaffoldResult{
+		Pack:         packName,
+		Variant:      variant,
+		Action:       action,
+		DryRun:       opts.DryRun,
+		CreatedFiles: nonNilSlice(created),
+		SkippedFiles: skipped,
+	}
+	for _, slot := range p.Spec.Scaffold.ActiveSlots(variant, action) {
+		var syms []string
+		for _, s := range slot.Symbols {
+			syms = append(syms, tpl.ExpandPlaceholders(s, params))
+		}
+		res.FillSlots = append(res.FillSlots, report.SlotInstruction{
+			ID:          slot.ID,
+			Path:        tpl.ExpandPlaceholders(slot.Path, params),
+			Symbols:     syms,
+			Instruction: tpl.ExpandPlaceholders(slot.Instruction, params),
+		})
+	}
+	if p.Spec.Scaffold.ProtectedPlumbing != nil {
+		for _, pp := range p.Spec.Scaffold.ProtectedPlumbing.Paths {
+			res.ProtectedPlumbing = append(res.ProtectedPlumbing, tpl.ExpandPlaceholders(pp, params))
+		}
+	}
+	for _, st := range p.Spec.Scaffold.ActiveWiringSteps(action) {
+		res.WiringChecklist = append(res.WiringChecklist, tpl.ExpandPlaceholders(st, params))
+	}
+	return res, nil
+}
+
+// InitCustomPack creates a starter custom PatternPack under .invar/packs/<name>/.
+func InitCustomPack(workDir, packName string, force, dryRun bool) ([]fsx.FileOp, error) {
+	return InitCustomPackAt(workDir, packName, false, force, dryRun)
+}
+
+// InitCustomPackAt creates a starter custom PatternPack under .invar/packs/<name>/ or ~/.invar/packs/<name>/ when global is true.
+func InitCustomPackAt(workDir, packName string, global, force, dryRun bool) ([]fsx.FileOp, error) {
+	var rootDir, base string
+	if global {
+		rootDir = fsx.GlobalHomeDir()
+		if rootDir == "" {
+			return nil, fmt.Errorf("unable to resolve global Invar home directory")
+		}
+		if err := os.MkdirAll(rootDir, 0o755); err != nil && !dryRun {
+			return nil, fmt.Errorf("mkdir global home %s: %w", rootDir, err)
+		}
+		base = path.Join("packs", packName)
+	} else {
+		rootDir = workDir
+		base = path.Join(".invar/packs", packName)
+	}
+	wsFS, err := fsx.NewOsFS(rootDir)
+	if err != nil {
+		return nil, err
+	}
+	fm := fsx.NewFileManager(wsFS, force, dryRun)
+
+	packYAML := fmt.Sprintf(`apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: %s
+  version: 0.1.0
+  summary: "Custom repository PatternPack for %s"
+  languages: [go]
+  cardFile: card.md
+spec:
+  params:
+    targetRoot: { type: path, default: "internal/custom" }
+  scaffold:
+    params:
+      name:       { type: string, required: true }
+      targetRoot: { type: path, default: "internal/custom" }
+    outputs:
+      - template: templates/module.go.tmpl
+        to: "${targetRoot}/${name_lower}/${name_snake}.go"
+        role: slot
+    editableSlots:
+      - id: SLOT-MAIN
+        path: "${targetRoot}/${name_lower}/${name_snake}.go"
+        symbols: ["Handler"]
+        instruction: "Implement custom module logic inside Handler"
+  invariants: []
+`, packName, packName)
+
+	cardMD := fmt.Sprintf("# PatternPack: `%s`\n\nDescribe when Agents should select `%s` and what invariants apply.\n", packName, packName)
+	tmplBody := "package {{ .name_lower }}\n\n// Handler implements {{ .name_pascal }}.\ntype Handler struct{}\n"
+
+	if _, err := fm.WriteManaged(path.Join(base, "pack.yaml"), []byte(packYAML), false); err != nil {
+		return nil, err
+	}
+	if _, err := fm.WriteManaged(path.Join(base, "card.md"), []byte(cardMD), false); err != nil {
+		return nil, err
+	}
+	if _, err := fm.WriteManaged(path.Join(base, "templates/module.go.tmpl"), []byte(tmplBody), false); err != nil {
+		return nil, err
+	}
+	return fm.Ops(), nil
+}
+
+// TestResult records the Generator-Gate Isomorphism test outcome for one PatternPack.
+type TestResult struct {
+	Pack         string   `json:"pack"`
+	Tier         string   `json:"tier"`
+	Status       string   `json:"status"`
+	CreatedFiles []string `json:"createdFiles,omitempty"`
+	Error        string   `json:"error,omitempty"`
+}
+
+// TestPack verifies Generator-Gate Isomorphism: scaffolding `entry` (across every declared variant)
+// into a clean temporary Go module and running `Engine.Check` against the pack's own invariants
+// MUST pass with 0 errors.
+func TestPack(ctx context.Context, entry Entry) TestResult {
+	if entry.Pack.Spec.Scaffold != nil && len(entry.Pack.Spec.Scaffold.Variants) > 0 {
+		var allCreated []string
+		seen := make(map[string]bool)
+		for _, v := range entry.Pack.Spec.Scaffold.Variants {
+			res := testPackVariant(ctx, entry, v.Name)
+			if res.Status != "PASS" {
+				res.Error = fmt.Sprintf("variant %q failed:\n%s", v.Name, res.Error)
+				return res
+			}
+			for _, cf := range res.CreatedFiles {
+				if !seen[cf] {
+					seen[cf] = true
+					allCreated = append(allCreated, cf)
+				}
+			}
+		}
+		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "PASS", CreatedFiles: allCreated}
+	}
+	return testPackVariant(ctx, entry, "")
+}
+
+func testPackVariant(ctx context.Context, entry Entry, variant string) TestResult {
+	tmpDir, err := os.MkdirTemp("", "invar-pack-test-*")
+	if err != nil {
+		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: err.Error()}
+	}
+	defer os.RemoveAll(tmpDir)
+
+	modPath := "example.com/packtest"
+	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte("module "+modPath+"\n\ngo 1.24\n"), 0o644); err != nil {
+		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: err.Error()}
+	}
+
+	// Copy repo-local/global pack into tmpDir/.invar/packs if not builtin so Scaffold & Engine both see it
+	builtinMap := map[string]*compiler.PatternPack{entry.Name: entry.Pack}
+	scaffoldParams, bindingWith, rootImports := syntheticFixtureForPack(entry.Pack, variant, modPath)
+
+	var created []string
+	if entry.Pack.Spec.Scaffold != nil {
+		// Materialize pack files into tmpDir/.invar/packs/<name> so Scaffold resolves identical templates
+		if err := copyPackIntoTemp(entry, tmpDir); err != nil {
+			return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: err.Error()}
+		}
+		scafRes, scafErr := ScaffoldWithOptions(tmpDir, entry.Name, ScaffoldOptions{
+			Variant: variant,
+			Params:  scaffoldParams,
+			Force:   true,
+		})
+		if scafErr != nil {
+			return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: fmt.Sprintf("scaffold failed: %v", scafErr)}
+		}
+		created = scafRes.CreatedFiles
+	}
+
+	// Write synthetic composition root cmd/testroot/main.go wiring generated packages so reachability passes
+	var mainBuf bytes.Buffer
+	mainBuf.WriteString("package main\n\n")
+	for _, imp := range rootImports {
+		fmt.Fprintf(&mainBuf, "import _ %q\n", imp)
+	}
+	mainBuf.WriteString("\nfunc main() {}\n")
+	if err := os.MkdirAll(filepath.Join(tmpDir, "cmd/testroot"), 0o755); err != nil {
+		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: err.Error()}
+	}
+	if err := os.WriteFile(filepath.Join(tmpDir, "cmd/testroot/main.go"), mainBuf.Bytes(), 0o644); err != nil {
+		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: err.Error()}
+	}
+
+	cfgYAML := `apiVersion: invar.dev/v1alpha1
+kind: Config
+metadata:
+  project: packtest
+spec:
+  drivers:
+    - language: go
+      include: ["./..."]
+    - language: manifest
+      include: ["manifests/**"]
+  governance:
+    forbidInlineSuppressions: true
+`
+	archYAML := buildSyntheticArchYAML(entry.Name, bindingWith)
+	if err := os.MkdirAll(filepath.Join(tmpDir, ".invar"), 0o755); err != nil {
+		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: err.Error()}
+	}
+	_ = os.WriteFile(filepath.Join(tmpDir, ".invar/config.yaml"), []byte(cfgYAML), 0o644)
+	_ = os.WriteFile(filepath.Join(tmpDir, ".invar/architecture.yaml"), []byte(archYAML), 0o644)
+
+	eng := engine.New(engine.Options{
+		BuiltinPacks: builtinMap,
+		RunVerifiers: verifier.Run,
+	})
+	rep := eng.Check(ctx, engine.CheckRequest{
+		WorkspaceDir: tmpDir,
+		Profile:      "ci",
+		Scope:        "full",
+		RunVerifiers: true,
+	})
+	if rep.ExitCode != report.ExitPass {
+		return TestResult{
+			Pack:         entry.Name,
+			Tier:         entry.Tier,
+			Status:       "FAIL",
+			CreatedFiles: created,
+			Error:        report.FormatText(rep),
+		}
+	}
+	return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "PASS", CreatedFiles: created}
+}
+
+func copyPackIntoTemp(entry Entry, tmpDir string) error {
+	prefix := entry.Pack.SourceDir
+	return entry.PackFS.WalkFiles(prefix, func(relPath string, data []byte) error {
+		sub := relPath
+		if prefix != "" && strings.HasPrefix(relPath, prefix+"/") {
+			sub = strings.TrimPrefix(relPath, prefix+"/")
+		}
+		target := filepath.Join(tmpDir, ".invar/packs", filepath.FromSlash(entry.Name), filepath.FromSlash(sub))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0o644)
+	})
+}
+
+func syntheticFixtureForPack(p *compiler.PatternPack, variant, modPath string) (map[string]any, map[string]any, []string) {
+	switch p.Metadata.Name {
+	case "hexagonal/component":
+		return map[string]any{
+			"component":  "billing",
+			"entity":     "Invoice",
+			"modulePath": modPath,
+		}, map[string]any{
+			"components":          []string{"billing"},
+			"internalRoot":        "internal",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{modPath + "/internal/billing/service"}
+
+	case "hexagonal/adapter":
+		return map[string]any{
+			"component":  "channel",
+			"provider":   "telegram",
+			"modulePath": modPath,
+		}, map[string]any{
+			"adapterDirs":         []string{"internal/channel/adapter/*"},
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{modPath + "/internal/channel/adapter/telegram"}
+
+	case "go/cmd-app":
+		return map[string]any{
+			"binary":       "demo-server",
+			"service":      "demo",
+			"cmdRoot":      "cmd",
+			"internalRoot": "internal",
+			"modulePath":   modPath,
+		}, map[string]any{
+			"cmdRoot":             "cmd",
+			"internalRoot":        "internal",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/cmd/demo-server/app",
+			modPath + "/internal/demo",
+		}
+
+	case "k8s/apiserver-group":
+		return map[string]any{
+			"group":      "agent",
+			"version":    "v1alpha1",
+			"kind":       "AgentSession",
+			"domain":     "nora.io",
+			"modulePath": modPath,
+		}, map[string]any{
+			"groups":              []string{"agent"},
+			"apisRoot":            "pkg/apis",
+			"registryRoot":        "internal/apiserver/registry",
+			"groupDomainPattern":  `[a-z0-9]+\.nora\.io`,
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/pkg/apis/agent/install",
+			modPath + "/pkg/apis/agent/v1alpha1",
+			modPath + "/internal/apiserver/registry/agent/rest",
+		}
+
+	case "k8s/component-config":
+		imp := modPath + "/internal/controller/agent/apis/config/latest"
+		if variant == "shared" {
+			imp = modPath + "/internal/controller/apis/config/latest"
+		}
+		return map[string]any{
+			"group":          "agent",
+			"domain":         "nora.io",
+			"controllerRoot": "internal/controller",
+			"modulePath":     modPath,
+		}, map[string]any{
+			"groups":              []string{"agent"},
+			"controllerRoot":      "internal/controller",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{imp}
+
+	case "k8s/e2e-spec":
+		return map[string]any{
+			"group":      "agent",
+			"kind":       "AgentSession",
+			"e2eRoot":    "test/e2e",
+			"modulePath": modPath,
+		}, map[string]any{
+			"e2eRoot": "test/e2e",
+		}, []string{
+			modPath + "/test/e2e",
+		}
+
+	case "k8s/native-crd-group":
+		return map[string]any{
+			"group":      "sandbox",
+			"version":    "v1alpha1",
+			"kind":       "WarmPool",
+			"domain":     "k8s.nora.io",
+			"modulePath": modPath,
+		}, map[string]any{
+			"groups":              []string{"sandbox"},
+			"apisRoot":            "pkg/apis",
+			"crdManifestDir":      "manifests/crd",
+			"rbacManifestDir":     "manifests/rbac",
+			"groupDomainPattern":  `[a-z0-9]+\.k8s\.nora\.io`,
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/pkg/apis/sandbox/v1alpha1",
+			modPath + "/internal/controller/sandbox/warmpool",
+		}
+
+	case "k8s/controller":
+		return map[string]any{
+			"group":          "agent",
+			"kind":           "Sandbox",
+			"domain":         "nora.io",
+			"controllerRoot": "internal/controller",
+			"modulePath":     modPath,
+		}, map[string]any{
+			"groups":              []string{"agent"},
+			"controllerRoot":      "internal/controller",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/internal/controller/agent/sandbox",
+		}
+
+	case "service/http-resource":
+		return map[string]any{
+			"kind":        "Article",
+			"serviceRoot": "internal/apiserver",
+			"modulePath":  modPath,
+		}, map[string]any{
+			"serviceRoot":         "internal/apiserver",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/internal/apiserver/handler",
+			modPath + "/internal/apiserver/store",
+		}
+
+	case "worker/async-job":
+		return map[string]any{
+			"kind":       "SyncRepo",
+			"workerRoot": "internal/jobserver",
+			"modulePath": modPath,
+		}, map[string]any{
+			"workerRoot":          "internal/jobserver",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/internal/jobserver/watcher/syncrepo",
+		}
+
+	case "event/mq-consumer":
+		return map[string]any{
+			"kind":       "Comment",
+			"mqRoot":     "internal/mqserver",
+			"modulePath": modPath,
+		}, map[string]any{
+			"mqRoot":              "internal/mqserver",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/internal/mqserver/consumer/comment",
+		}
+
+	case "cli/kubectl-command":
+		return map[string]any{
+			"name":       "get-profile",
+			"cliRoot":    "internal/cli/cmd",
+			"modulePath": modPath,
+		}, map[string]any{
+			"cliRoot":             "internal/cli/cmd",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/internal/cli/cmd/get-profile",
+		}
+
+	case "mcp/tool-namespace":
+		return map[string]any{
+			"namespace":  "release",
+			"tool":       "get_status",
+			"mcpRoot":    "internal/mcp",
+			"modulePath": modPath,
+		}, map[string]any{
+			"mcpRoot":             "internal/mcp",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/internal/mcp/tool/release",
+		}
+	}
+
+	// Generic fallback for custom user-authored packs
+	scafParams := make(map[string]any)
+	if p.Spec.Scaffold != nil {
+		for k, sch := range p.Spec.Scaffold.Params {
+			if sch.Default != nil {
+				scafParams[k] = sch.Default
+			} else if sch.Required {
+				scafParams[k] = "sample"
+			}
+		}
+	}
+	bindWith := make(map[string]any)
+	for k, sch := range p.Spec.Params {
+		if sch.Default != nil {
+			bindWith[k] = sch.Default
+		} else if sch.Required {
+			if strings.Contains(sch.Type, "list") {
+				bindWith[k] = []string{"sample"}
+			} else {
+				bindWith[k] = ".*"
+			}
+		}
+	}
+	return scafParams, bindWith, nil
+}
+
+func buildSyntheticArchYAML(packName string, with map[string]any) string {
+	var b bytes.Buffer
+	b.WriteString(`apiVersion: invar.dev/v1alpha1
+kind: ArchitectureMap
+metadata:
+  name: packtest-arch
+spec:
+  globalInvariants:
+    noDependencyCycles: true
+    requireFullUnitOwnership: false
+    compositionRoots: ["cmd/**"]
+  archetypeBindings:
+    - id: test-binding
+      uses: ` + packName + "\n")
+	if len(with) > 0 {
+		b.WriteString("      with:\n")
+		keys := make([]string, 0, len(with))
+		for k := range with {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			switch v := with[k].(type) {
+			case string:
+				fmt.Fprintf(&b, "        %s: %q\n", k, v)
+			case []string:
+				fmt.Fprintf(&b, "        %s: [", k)
+				for i, item := range v {
+					if i > 0 {
+						b.WriteString(", ")
+					}
+					fmt.Fprintf(&b, "%q", item)
+				}
+				b.WriteString("]\n")
+			}
+		}
+	}
+	return b.String()
+}
+
+func detectGoModulePath(wsFS fsx.FS) string {
+	data, err := wsFS.ReadFile("go.mod")
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "module ") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "module "))
+		}
+	}
+	return ""
+}
+
+func nonNilSlice(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}

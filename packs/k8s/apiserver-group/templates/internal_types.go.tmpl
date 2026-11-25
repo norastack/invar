@@ -1,0 +1,54 @@
+package {{ .group_lower }}
+
+// ObjectMeta holds canonical object identity and metadata protected across /status updates.
+type ObjectMeta struct {
+	// Name is the resource name within Namespace.
+	Name string
+	// Namespace is the resource namespace when namespace-scoped.
+	Namespace string
+	// Generation increments whenever Spec changes.
+	Generation int64
+	// Labels stores user/controller key-value labels protected from /status writes.
+	Labels map[string]string
+	// Finalizers lists pre-deletion obligations protected from /status writes.
+	Finalizers []string
+}
+
+// ResetObjectMetaForStatus resets user-owned metadata fields from oldMeta during /status updates.
+func ResetObjectMetaForStatus(meta, oldMeta *ObjectMeta) {
+	meta.Name = oldMeta.Name
+	meta.Namespace = oldMeta.Namespace
+	meta.Generation = oldMeta.Generation
+	meta.Labels = oldMeta.Labels
+	meta.Finalizers = oldMeta.Finalizers
+}
+
+// {{ .kind_pascal }} is the unversioned internal Hub representation.
+// SLOT(SLOT-INTERNAL-HUB-TYPES): Add internal Hub fields WITHOUT json: struct tags.
+type {{ .kind_pascal }} struct {
+	ObjectMeta
+	// Spec defines the desired state of {{ .kind_pascal }}.
+	Spec {{ .kind_pascal }}Spec
+	// Status defines the observed state of {{ .kind_pascal }}.
+	Status {{ .kind_pascal }}Status
+}
+
+// {{ .kind_pascal }}List is a collection of internal {{ .kind_pascal }} objects.
+type {{ .kind_pascal }}List struct {
+	// Items contains the listed {{ .kind_pascal }} objects.
+	Items []{{ .kind_pascal }}
+}
+
+// {{ .kind_pascal }}Spec defines desired state in canonical internal form.
+type {{ .kind_pascal }}Spec struct {
+	// Description summarizes the desired {{ .kind_pascal }} intent.
+	Description string
+}
+
+// {{ .kind_pascal }}Status defines observed state in canonical internal form.
+type {{ .kind_pascal }}Status struct {
+	// ObservedGeneration records the latest Generation observed by the controller.
+	ObservedGeneration int64
+	// Phase summarizes the high-level lifecycle state.
+	Phase string
+}

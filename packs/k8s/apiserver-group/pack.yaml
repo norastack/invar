@@ -1,0 +1,276 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: k8s/apiserver-group
+  version: 2.0.0
+  summary: "Kubernetes Aggregated APIServer resource group (Hub-and-Spoke API, defaults/validation, /status Strategy + ResetObjectMetaForStatus, storage subpackage, and RESTStorageProvider)"
+  languages: [go, manifest]
+  cardFile: card.md
+spec:
+  params:
+    groups:              { type: string_list, required: true }
+    apisRoot:            { type: path, default: "pkg/apis" }
+    registryRoot:        { type: path, default: "internal/apiserver/registry" }
+    groupDomainPattern:  { type: regex, required: true }
+    forbidClientsIn:     { type: path_list, default: [] }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  decisionContract:
+    summary: "Check workspace facts before scaffolding. Ask ONE question at a time only when a safety or wire-compatibility fact is missing."
+    requiredFacts:
+      - id: action
+        askWhenMissing: "Is this a brand-new API group (bootstrap-group) or a new Kind inside an existing group (add-kind)?"
+        purpose: "Prevents overwriting existing group-level register.go, install/, fuzzer/, and rest/storage_<group>.go"
+        default: "bootstrap-group"
+        options: ["bootstrap-group", "add-kind"]
+      - id: scope_and_gc
+        askWhenMissing: "Is the resource namespace-scoped, and does it own GC-collected dependents (DeleteDependents vs OrphanDependents)?"
+        purpose: "Determines NamespaceScoped(), DefaultGarbageCollectionPolicy(), and ValidateObjectMeta(namespace=true/false)"
+        default: "namespaced + OrphanDependents"
+      - id: optional_scalars
+        askWhenMissing: "Which optional scalar fields have meaningful zero values (0, false, '') and must be pointerized in the versioned Spoke?"
+        purpose: "Guarantees unset fields receive defaults in defaults.go while explicit user zero values survive round-trip"
+        default: "pointerize optional scalars with defaults"
+    selectionTable:
+      - condition: "pkg/apis/<group>/register.go does not exist yet"
+        variant: "default"
+        notes: "Use --action=bootstrap-group to create Hub/Spoke group plumbing, validation, roundtrip test, storage subpackage, and RESTStorageProvider."
+      - condition: "pkg/apis/<group>/register.go already exists"
+        variant: "default"
+        notes: "Use --action=add-kind to scaffold only the new Kind's types, validation, strategy, and storage subpackage, then append to existing register.go and storage_<group>.go."
+
+  references:
+    - id: crd-api-design
+      title: "Hub-and-Spoke API Types, Pointerized Defaults, Validation & Exported Docs"
+      whenToRead: "Read when defining Spec/Status fields, Conditions/Phases, defaults.go, or internal validation rules"
+      file: references/crd-api-design.md
+    - id: apiserver-rest-wiring
+      title: "Native k8s.io/apiserver Strategy, ResetObjectMetaForStatus, Storage & OpenAPI Wiring"
+      whenToRead: "Read when implementing production k8s.io/apiserver etcd storage, RESTStorageProvider, ResourceEnabled gating, or client/OpenAPI codegen"
+      file: references/apiserver-rest-wiring.md
+
+  scaffold:
+    defaultAction: bootstrap-group
+    actions:
+      - name: bootstrap-group
+        summary: "Create a new API group with its first Kind, validation, roundtrip test, storage subpackage, and RESTStorageProvider"
+      - name: add-kind
+        summary: "Add a new Kind to an existing API group without recreating group-level register/install/fuzzer/rest files"
+    params:
+      group:        { type: string, required: true }
+      version:      { type: string, default: "v1alpha1" }
+      kind:         { type: pascal_ident, required: true }
+      domain:       { type: string, default: "nora.io" }
+      apisRoot:     { type: path, default: "pkg/apis" }
+      registryRoot: { type: path, default: "internal/apiserver/registry" }
+      modulePath:   { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/internal_doc.go.tmpl
+        to: "${apisRoot}/${group_lower}/doc.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-group]
+      - template: templates/internal_register.go.tmpl
+        to: "${apisRoot}/${group_lower}/register.go"
+        role: wiring
+        skipIfExists: true
+        onlyActions: [bootstrap-group]
+      - template: templates/internal_types.go.tmpl
+        to: "${apisRoot}/${group_lower}/${kind_snake}_types.go"
+        role: slot
+      - template: templates/validation.go.tmpl
+        to: "${apisRoot}/${group_lower}/validation/validation_${kind_snake}.go"
+        role: slot
+      - template: templates/validation_test.go.tmpl
+        to: "${apisRoot}/${group_lower}/validation/validation_${kind_snake}_test.go"
+        role: slot
+      - template: templates/version_doc.go.tmpl
+        to: "${apisRoot}/${group_lower}/${version}/doc.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-group]
+      - template: templates/version_register.go.tmpl
+        to: "${apisRoot}/${group_lower}/${version}/register.go"
+        role: wiring
+        skipIfExists: true
+        onlyActions: [bootstrap-group]
+      - template: templates/version_types.go.tmpl
+        to: "${apisRoot}/${group_lower}/${version}/${kind_snake}_types.go"
+        role: slot
+      - template: templates/defaults.go.tmpl
+        to: "${apisRoot}/${group_lower}/${version}/defaults.go"
+        role: slot
+        skipIfExists: true
+      - template: templates/conversion.go.tmpl
+        to: "${apisRoot}/${group_lower}/${version}/${kind_snake}_conversion.go"
+        role: slot
+      - template: templates/fuzzer.go.tmpl
+        to: "${apisRoot}/${group_lower}/fuzzer/fuzzer.go"
+        role: slot
+        skipIfExists: true
+        onlyActions: [bootstrap-group]
+      - template: templates/install.go.tmpl
+        to: "${apisRoot}/${group_lower}/install/install.go"
+        role: wiring
+        skipIfExists: true
+        onlyActions: [bootstrap-group]
+      - template: templates/roundtrip_test.go.tmpl
+        to: "${apisRoot}/${group_lower}/install/roundtrip_test.go"
+        role: slot
+        skipIfExists: true
+        onlyActions: [bootstrap-group]
+      - template: templates/kind_doc.go.tmpl
+        to: "${registryRoot}/${group_lower}/${kind_lower}/doc.go"
+        role: plumbing
+        skipIfExists: true
+      - template: templates/strategy.go.tmpl
+        to: "${registryRoot}/${group_lower}/${kind_lower}/strategy.go"
+        role: slot
+      - template: templates/strategy_test.go.tmpl
+        to: "${registryRoot}/${group_lower}/${kind_lower}/strategy_test.go"
+        role: slot
+      - template: templates/storage.go.tmpl
+        to: "${registryRoot}/${group_lower}/${kind_lower}/storage/storage.go"
+        role: slot
+      - template: templates/group_rest.go.tmpl
+        to: "${registryRoot}/${group_lower}/rest/storage_${group_lower}.go"
+        role: wiring
+        skipIfExists: true
+        onlyActions: [bootstrap-group]
+    editableSlots:
+      - id: SLOT-INTERNAL-HUB-TYPES
+        path: "${apisRoot}/${group_lower}/${kind_snake}_types.go"
+        symbols: ["${kind_pascal}", "${kind_pascal}Spec", "${kind_pascal}Status"]
+        instruction: "Define unversioned internal Hub struct fields WITHOUT json/protobuf tags and document every exported symbol/field"
+      - id: SLOT-VERSIONED-SPOKE-TYPES
+        path: "${apisRoot}/${group_lower}/${version}/${kind_snake}_types.go"
+        symbols: ["${kind_pascal}", "${kind_pascal}Spec", "${kind_pascal}Status"]
+        instruction: "Define external ${version} Spoke struct fields WITH explicit json: tags and pointerize optional scalars that have defaults"
+      - id: SLOT-DEFAULTS-AND-VALIDATION
+        path: "${apisRoot}/${group_lower}/validation/validation_${kind_snake}.go"
+        symbols: ["Validate${kind_pascal}", "Validate${kind_pascal}Update", "Validate${kind_pascal}StatusUpdate"]
+        instruction: "Enforce runtime spec/status/immutability rules on internal Hub types and pair wire defaults in ${version}/defaults.go"
+      - id: SLOT-HUB-CONVERSION
+        path: "${apisRoot}/${group_lower}/${version}/${kind_snake}_conversion.go"
+        symbols: ["Convert_${version}_${kind_pascal}_To_${group_lower}_${kind_pascal}", "Convert_${group_lower}_${kind_pascal}_To_${version}_${kind_pascal}"]
+        instruction: "Implement lossless conversion between ${version} Spoke and internal Hub"
+      - id: SLOT-REST-STRATEGY
+        path: "${registryRoot}/${group_lower}/${kind_lower}/strategy.go"
+        symbols: ["Strategy.Validate", "Strategy.ValidateUpdate", "StatusStrategy.PrepareForUpdate"]
+        instruction: "Preserve Status/Spec isolation and ResetObjectMetaForStatus(&newObj.ObjectMeta, &oldObj.ObjectMeta) on /status updates"
+      - id: SLOT-REST-STORAGE
+        path: "${registryRoot}/${group_lower}/${kind_lower}/storage/storage.go"
+        symbols: ["NewStorage", "NewREST"]
+        instruction: "Bind main REST and StatusREST (sharing underlying store with no-op StatusREST.Destroy) and wire into rest/storage_${group_lower}.go"
+    protectedPlumbing:
+      paths:
+        - "${apisRoot}/${group_lower}/doc.go"
+        - "${apisRoot}/${group_lower}/${version}/doc.go"
+        - "${registryRoot}/${group_lower}/${kind_lower}/doc.go"
+      policy: "Group marker headers, Hub-and-Spoke separation, and /status ResetObjectMetaForStatus isolation are immutable architectural plumbing"
+    wiringContract:
+      steps:
+        - "Register ${kind_pascal} and ${kind_pascal}List in ${apisRoot}/${group_lower}/register.go and ${apisRoot}/${group_lower}/${version}/register.go"
+        - "Import _ \"${modulePath}/${apisRoot}/${group_lower}/install\" in internal/apiserver/import_known_versions.go"
+        - "Append ${group_lower}rest.RESTStorageProvider{} to WithRESTStorageProviders(...) and enable ${group_lower}/${version} in APIResourceConfigSource"
+        - "Run codegen (deepcopy, conversion, defaults, clientset, listers, informers, openapi) and wire GetOpenAPIDefinitions"
+      actionSteps:
+        add-kind:
+          - "Append &${kind_pascal}{} and &${kind_pascal}List{} to addKnownTypes in existing ${apisRoot}/${group_lower}/register.go and ${apisRoot}/${group_lower}/${version}/register.go"
+          - "Add SetDefaults_${kind_pascal} in ${apisRoot}/${group_lower}/${version}/defaults.go and fuzzer normalization in ${apisRoot}/${group_lower}/fuzzer/fuzzer.go if needed"
+          - "Extend existing ${registryRoot}/${group_lower}/rest/storage_${group_lower}.go storage map with \"${kind_plural}\" and \"${kind_plural}/status\" under ResourceEnabled"
+          - "Re-run codegen (deepcopy, conversion, defaults, clientset, listers, informers, openapi) — never hand-write zz_generated.* files"
+
+  invariants:
+    - id: PACK-APISERVER-GROUP-MARKER
+      kind: go.comment-marker
+      match:
+        paths: ["${apisRoot}/{group:in(groups)}/{version:v*}/doc.go"]
+        excludePaths: ["**/validation/**"]
+      requireMarkerRegex: "^// \\+groupName=${groupDomainPattern}$"
+      rationale: "Aggregated APIServer versioned packages must declare // +groupName=<group>.<domain>."
+
+    - id: PACK-APISERVER-INTERNAL-NO-JSON
+      kind: go.struct-tags
+      match:
+        paths: ["${apisRoot}/{group:in(groups)}/*_types.go"]
+      forbidTags: ["json", "protobuf"]
+      rationale: "Internal Hub types represent in-memory canonical objects and must NEVER carry wire serialization tags (json/protobuf)."
+
+    - id: PACK-APISERVER-VERSIONED-JSON
+      kind: go.struct-tags
+      match:
+        paths: ["${apisRoot}/{group:in(groups)}/{version:v*}/*_types.go"]
+        excludePaths: ["**/validation/**"]
+      requireTags: ["json"]
+      rationale: "External versioned Spoke types are serialized over the Kubernetes wire protocol and require explicit json: struct tags on exported fields."
+
+    - id: PACK-APISERVER-GENERATED-HEADER
+      kind: go.generated-header
+      match:
+        paths: ["${apisRoot}/{group:in(groups)}/**/*.go"]
+      rationale: "zz_generated.*, generated.pb.go, and types_swagger_doc_generated.go must be produced by codegen and carry '// Code generated ... DO NOT EDIT.' headers."
+
+    - id: PACK-APISERVER-EXPORTED-DOCS
+      kind: go.exported-doc
+      severity: warn
+      match:
+        paths: ["${apisRoot}/{group:in(groups)}/**/*.go"]
+        excludePaths: ["**/*_test.go"]
+      rationale: "Exported API types, constants, functions, and struct fields power OpenAPI/Swagger discovery and require identifier-first doc comments."
+
+    - id: PACK-APISERVER-STRATEGY-ISOLATION
+      kind: go.k8s-strategy
+      match:
+        paths: ["${registryRoot}/{group:in(groups)}/*/strategy.go"]
+      rationale: "Aggregated APIServer REST Strategy must clear/preserve Status on main writes, preserve Spec on /status writes, and call ResetObjectMetaForStatus to protect metadata boundaries."
+      remediation: "Reset obj.Status in PrepareForCreate, assign newObj.Status = oldObj.Status in main PrepareForUpdate, and assign newObj.Spec = oldObj.Spec plus ResetObjectMetaForStatus(&newObj.ObjectMeta, &oldObj.ObjectMeta) in StatusStrategy.PrepareForUpdate."
+
+    - id: PACK-APISERVER-TABLE-CELLS
+      kind: go.k8s-table-cells
+      match:
+        paths:
+          - "${registryRoot}/{group:in(groups)}/**/*.go"
+          - "internal/apiserver/printers/**/*.go"
+      rationale: "metav1.TableRow.Cells elements are deep-copied via runtime.DeepCopyJSONValue and panic at runtime if given int/int32/named-enum types."
+      remediation: "Convert integer cells to int64(...) and custom string/enum types to string(...) before appending to TableRow.Cells."
+
+    - id: PACK-APISERVER-NO-CRD-MANIFEST
+      kind: archetype.forbid-files
+      globs: ["manifests/crd/*{group:in(groups)}*.yaml"]
+      rationale: "Aggregated APIServer API groups are served by custom REST storage and must not emit native CRD YAML manifests."
+
+    - id: PACK-APISERVER-COMPANION-HUB
+      kind: archetype.companion-files
+      forEach:
+        glob: "${apisRoot}/{group:in(groups)}/{version:v*}/{kind}_types.go"
+        excludeNames: ["common_types.go", "condition_types.go", "well_known.go", "well_known_annotations.go", "well_known_labels.go"]
+      requireFiles:
+        - "${apisRoot}/${group}/${kind}_types.go"
+        - "${apisRoot}/${group}/${version}/defaults.go"
+      rationale: "Every external Spoke *_types.go requires a matching internal Hub *_types.go and a permanent <version>/defaults.go."
+
+    - id: PACK-APISERVER-GROUP-COMPANIONS
+      kind: archetype.companion-files
+      forEach:
+        glob: "${apisRoot}/{group:in(groups)}/register.go"
+      requireFiles:
+        - "${apisRoot}/${group}/fuzzer/fuzzer.go"
+        - "${apisRoot}/${group}/install/roundtrip_test.go"
+        - "${apisRoot}/${group}/validation/*.go"
+        - "${registryRoot}/${group}/rest/storage_${group}.go"
+      rationale: "Every Aggregated APIServer group requires fuzzer, install/roundtrip_test.go, internal validation/, and a group-level rest/storage_<group>.go provider."
+
+    - id: PACK-APISERVER-STORAGE-SUBPACKAGE
+      kind: archetype.companion-files
+      forEach:
+        glob: "${registryRoot}/{group:in(groups)}/{kind}/strategy.go"
+      requireFiles:
+        - "${registryRoot}/${group}/${kind}/storage/storage.go"
+      rationale: "Every REST strategy package requires a dedicated storage/storage.go subpackage binding genericregistry.Store and StatusREST."
+
+    - id: PACK-APISERVER-REACHABLE
+      kind: arch.reachability
+      targets: ["${apisRoot}/{group:in(groups)}/{version:v*}"]
+      reachableFrom: "${mustBeReachableFrom}"
+      rationale: "Every APIServer API version package must be wired into the APIServer composition root."

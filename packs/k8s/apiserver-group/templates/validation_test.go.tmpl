@@ -1,0 +1,27 @@
+package validation_test
+
+import (
+	"testing"
+
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}"
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/validation"
+)
+
+func TestValidate{{ .kind_pascal }}(t *testing.T) {
+	valid := &{{ .group_lower }}.{{ .kind_pascal }}{
+		ObjectMeta: {{ .group_lower }}.ObjectMeta{Name: "demo", Generation: 2},
+		Spec:       {{ .group_lower }}.{{ .kind_pascal }}Spec{Description: "ok"},
+		Status:     {{ .group_lower }}.{{ .kind_pascal }}Status{ObservedGeneration: 2},
+	}
+	if err := validation.Validate{{ .kind_pascal }}(valid); err != nil {
+		t.Fatalf("expected valid object, got: %v", err)
+	}
+	if err := validation.Validate{{ .kind_pascal }}StatusUpdate(valid, valid); err != nil {
+		t.Fatalf("expected valid status update, got: %v", err)
+	}
+
+	invalid := &{{ .group_lower }}.{{ .kind_pascal }}{}
+	if err := validation.Validate{{ .kind_pascal }}(invalid); err == nil {
+		t.Fatal("expected error for empty metadata.name")
+	}
+}

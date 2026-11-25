@@ -1,0 +1,12 @@
+package model
+
+import "time"
+
+// {{ .kind_pascal }} represents the canonical {{ .kind_pascal }} entity.
+// SLOT(SLOT-RESOURCE-MODEL): Add domain attributes and persistence tags.
+type {{ .kind_pascal }} struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}

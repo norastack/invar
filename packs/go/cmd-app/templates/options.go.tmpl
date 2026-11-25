@@ -1,0 +1,60 @@
+// Package options composes resource-free CLI/config inputs for {{ .binary }}.
+package options
+
+import (
+	"errors"
+	"time"
+
+	"{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
+)
+
+// FlagOptionsContract defines the Complete/Validate lifecycle satisfied by ServerOptions
+// (replace with goutils app.NamedFlagSetOptions in goutils repositories).
+type FlagOptionsContract interface {
+	Complete() error
+	Validate() error
+}
+
+// ServerOptions combines capability inputs for {{ .binary }} without acquiring runtime resources.
+// SLOT(SLOT-SERVER-OPTIONS): Compose pkg/options capability groups and validate cross-group rules.
+type ServerOptions struct {
+	// BindAddress is the listen address passed into internal Config.
+	BindAddress string `json:"bindAddress" mapstructure:"bindAddress"`
+	// ShutdownTimeout bounds graceful resource cleanup on exit.
+	ShutdownTimeout time.Duration `json:"shutdownTimeout" mapstructure:"shutdownTimeout"`
+}
+
+var _ FlagOptionsContract = (*ServerOptions)(nil)
+
+// NewServerOptions initializes default option values before flag/config decoding.
+func NewServerOptions() *ServerOptions {
+	o := &ServerOptions{
+		BindAddress:     "127.0.0.1:8080",
+		ShutdownTimeout: 15 * time.Second,
+	}
+	return o
+}
+
+// Complete resolves derived inputs without opening network listeners or background goroutines.
+func (o *ServerOptions) Complete() error {
+	return nil
+}
+
+// Validate checks configuration constraints before startup.
+func (o *ServerOptions) Validate() error {
+	if o.BindAddress == "" {
+		return errors.New("bindAddress is required")
+	}
+	if o.ShutdownTimeout <= 0 {
+		return errors.New("shutdownTimeout must be positive")
+	}
+	return nil
+}
+
+// Config maps validated options into the internal {{ .service_lower }}.Config.
+func (o *ServerOptions) Config() *{{ .service_lower }}.Config {
+	return &{{ .service_lower }}.Config{
+		BindAddress:     o.BindAddress,
+		ShutdownTimeout: o.ShutdownTimeout,
+	}
+}

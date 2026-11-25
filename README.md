@@ -1,0 +1,90 @@
+# Invar
+
+> **Code evolves. Architecture holds.**  
+> 代码高频演进，架构边界恒定。
+
+**Invar**（取自 *Invariant* 架构不变量，亦指热膨胀系数近乎为零的殷钢合金）是一个面向高吞吐 AI Coding Agent 时代的**跨项目可执行架构记忆、范式同源生成与确定性门禁引擎**。
+
+大模型会把现有代码库当作真正的“长期记忆”——一旦仓库混入跨层捷径、缝合怪设计、悬空死代码或 `// nolint` 逃生舱，后续 Agent 就会将其视作惯例成倍复制。Invar 不靠维护零散易腐烂的外部提示词或手工脚本，而是用三层架构目录（`builtin` → `~/.invar/` 个人跨项目架构记忆库 → `.invar/` 单仓库契约）将**分层拓扑、架构范式包（PatternPack）、渐进式深潜指南（Playbooks / References）、外部依赖台账与功能验证地图（FeatureMap）**编译为不可绕过的确定性门禁，让业务实现极速演进，同时让底层架构稳如磐石。
+
+---
+
+## 工程架构：参考 `harness` 成熟子系统划分，100% 极简纯净自研
+
+Invar 吸收本地 `harness` CLI 已验证成熟的六大架构与交互设计，同时融合渐进式披露的架构记忆体系，**零 CGO、不耦合重型脚手架或外部框架**，全仓仅保留 `cobra`、`doublestar/v4`、`golang.org/x/tools`、`golang.org/x/mod`、`yaml.v3` 5 个直接依赖：
+
+| 借鉴自 `harness` 与 Skills 的成熟设计 | Invar 的纯净自研实现与硬约束升维 |
+|---|---|
+| 分组命令自注册表 + `$PATH` `<bin>-<subcmd>` 插件机制 | 零重型依赖自研实现，原生承载 `invar-lang-ts` / `python` 跨语言驱动插件，严格落地 `0/1/2/3` 门禁退出码 |
+| 抽象文件系统管理器（`fsx`）+ `embed.FS` 模板渲染管线 | 自带磁盘与内存双实现 `FS`：支撑 `invar new <pack>` 多变体/动作生成、`--dry-run` 及全变体 `pack test` 同构性校验 |
+| 多传输层 MCP（`stdio`/`streamable-http`/`sse`）+ 确定性工具表 | 100% 标准库 `net/http` + JSON-RPC 2.0 自研实现，字典序暴露 **9 个**高信噪比架构记忆、生成与门禁工具 |
+| `ide init`（`.mcp.json` 无损合并 + Skill + `AGENTS.md` HTML 锚点） | 在软引导之上**新增全生命周期四段式拦截 Hooks**（`T0 立轨 → T1 PreToolUse 写前预拦 → T2 PostToolUse 单步秒查 → T3 Stop/Git 收尾合龙`），写中实时纠偏 |
+| 三层架构记忆目录 + 渐进式深潜（`ConventionCard` + `Playbooks`） | 打通 `builtin` → `~/.invar/`（个人跨项目记忆）→ `.invar/` 三层覆盖：`T0` 仅返回轻量摘要与触发目录省 Token，按需展开两段式装配、有状态退出、Hub-Spoke、控制器契约等深潜 Playbook |
+| Slot-Based `PatternPack`（`DecisionContract` + 固定基建 + 槽位填空） | **升级为多变体/多动作 Slot-Based Fill-in-the-Blank + Plumbing Lock**（详见[实测拆解](docs/harness-scaffold-anatomy.md)）：生成 90% 确定性基建与 `fillSlots` 清单，`invar check` 在 Day-2~N 永久锁死外围 `Protected Plumbing` |
+
+---
+
+## 九大核心机制
+
+1. **三层可执行架构记忆（`builtin` → `~/.invar` → `.invar`）**：一次提炼好架构（`Card + Playbook + Pack + Rule`），通过 `~/.invar/` 自动跨项目、跨 Agent（Claude Code / Codex / Cursor / Antigravity）永久生效，彻底替代零散的工程类 Skills。
+2. **语言无关架构 IR + 可插拔驱动**：内核在统一的 `ProjectGraph IR` 上求值拓扑与范式不变量；内置 **Go（`go/packages` + `go/types` + 领域语义分析器）** 与 **K8s/CRD/Manifest 驱动**，并通过 `invar-lang-*` JSON-over-stdio 协议扩展多语言。
+3. **13 个内置 `PatternPack` 与同源生成门禁同构（Generator-Gate Isomorphism）**：内置 Go 应用两段式装配与四层有状态退出（`go/cmd-app`）、单包显式注册六边形适配器（`hexagonal/adapter`）、Kubernetes 聚合层 APIServer（`k8s/apiserver-group`）、版本化 `ComponentConfig`（`k8s/component-config`）、四变体控制器（`k8s/controller`）、黑盒收敛 E2E（`k8s/e2e-spec`）等 13 套生产级范式包；`invar pack test` 对每个变体做真实编译与门禁闭环验证。
+4. **100% 包归属铁律（`INV-ARCH-UNCLAIMED`）**：`cmd/*`、`internal/*`、`pkg/*` 拒绝任何未被契约认领的“法外之地”，倒逼“先立架构，再写业务”。
+5. **组合根图可达性防漏接（`INV-ARCH-ORPHAN`）**：新建 Adapter / API / Controller 子包若只写了实现与单测、却漏注册进对应 `cmd/<binary>` 组合根，静态图可达性分析直接拦截死代码。
+6. **核心层白名单纯净度 + 新依赖强制报备（`INV-ARCH-UNDECLARED-DEP`）**：核心领域层仅放行标准库与基础白名单；`go.mod` 每新增一个第三方直接依赖都必须明确声明其圈定目录。
+7. **封死行内逃生舱（`INV-NO-ESCAPE-HATCH`）**：绝不提供 `// invar:ignore` 源码注释豁免，默认拦截未登记的 `//nolint` / `@ts-ignore` / `# type: ignore`；唯一合法豁免通道是受保护且必填到期时间的 `.invar/exceptions.yaml`。
+8. **变速验证与 `FeatureMap` 行为地图**：`edit` / `fast` 模式毫秒级静态秒查；`task` / `ci` 模式执行 `codegen.verify`、`go test -race` 并按 `.invar/features.yaml` 反向依赖图触发受影响特性验证，产出可密码学核验的 `evidenceDigest`。
+9. **策略锁与 `invar arch diff` 架构增量审批**：日常迭代锁死 `.invar/`（配合 `--trusted-policy-ref` 防 Agent 篡改契约）；合法架构演进时输出高信噪比的架构增量摘要供人类或协作平台审批。
+
+---
+
+## 内置架构记忆目录速览（`v0.1.0`）
+
+| 领域 | 内置 `PatternPack`（共 13 个） | 内置 `ConventionCard`（共 10 张）与深潜 `Playbooks` | 代表性机器强检分析器 |
+|---|---|---|---|
+| **Go 应用装配与六边形架构** | `go/cmd-app`（`daemon-two-phase` / `oneshot-command`）、`hexagonal/component`、`hexagonal/adapter`、`service/http-resource` | `go/architecture-and-assembly`（含 `two-phase-assembly`、`stateful-shutdown`、`adapter-and-package-layout`）、`go/error-and-context`、`go/concurrency-and-safety`、`go/interfaces-and-testing`、`go/logging-and-security` | `go.automaxprocs-import`、`go.options-hygiene`、`go.no-init-func`、`go.interface-assertion`、`go.error-wrap`、`go.no-panic`、`go.typed-nil`、`go.slog-kv` |
+| **Kubernetes 全栈控制面** | `k8s/apiserver-group`（`bootstrap-group` / `add-kind`）、`k8s/component-config`（`domain` / `shared`）、`k8s/controller`（`observer` / `owned-resource` / `external-lifecycle` / `aggregate`）、`k8s/native-crd-group`、`k8s/e2e-spec` | `k8s/apiserver-and-crd`（含 `hub-spoke-and-rest`）、`k8s/controller-and-operator`（含 `reconcile-contract`） | `go.k8s-strategy`（含 `ResetObjectMetaForStatus`）、`go.k8s-table-cells`、`go.k8s-reconciler`、`go.exported-doc`、`go.generated-header`、`go.e2e-hygiene`、`manifest.k8s-rbac-binding` |
+| **CLI、MCP 与异步事件** | `cli/kubectl-command`、`mcp/tool-namespace`、`worker/async-job`、`event/mq-consumer` | `go/cli-and-mcp`、`go/async-and-mq`、`common/git-and-refactoring` | `go.stdio-hygiene`、`arch.*` 全套图拓扑与伴生文件门禁 |
+
+---
+
+## CLI 快速预览
+
+```bash
+# 1. 初始化 .invar/ 契约目录（或从 blueprint 一键生成受治多服务骨架）并注入 AI IDE Hooks
+invar init --preset hexagonal-go
+invar ide init --ide all --hooks --git-hooks
+
+# 2. 按需查阅三层架构记忆卡片/深潜 Playbook，或沉淀个人全局架构记忆 (~/.invar/)
+invar convention list
+invar convention read go/architecture-and-assembly --playbook two-phase-assembly
+invar convention init custom/team-rpc --global
+invar convention lint
+
+# 3. 查阅范式包决策契约，按变体/动作同源生成骨架并执行全变体同构性验证
+invar pack explain k8s/controller --section reconcile-and-testing
+invar new k8s/controller --variant external-lifecycle -p group=agent -p kind=Sandbox
+invar new go/cmd-app --variant daemon-two-phase -p binary=na-runner -p service=runner
+invar pack test
+
+# 4. 四段式写中介入与提交前完整行为验证 (T1 -> T2 -> T3 -> CI)
+invar guard --pre-write internal/audit/svc.go
+invar check --profile edit --file internal/channel/engine/dispatcher.go
+invar verify --profile task
+invar verify --profile ci --trusted-policy-ref origin/main -o json
+```
+
+---
+
+## 文档导航
+
+完整设计基线与协议规范见 [`docs/`](docs/README.md)：
+
+- **[Invar 总体架构设计 (`v1.0`)](docs/invar-architecture.md)**：设计哲学、`harness` 吸收边界、语言无关 IR、核心约束机制、CLI/MCP 与演进路线图。
+- **[Harness 填空式代码架构深度拆解](docs/harness-scaffold-anatomy.md)**：实测拆解 `harness create` 六大原型、`PROJECT` 状态机、两类接线方式、90% 固定基建 vs 10% LLM 填空槽位及 Day-2 闭环升级方案。
+- **[架构契约、范式包、行为地图与报告规范 (`v1alpha1`)](docs/contracts-and-schemas.md)**：`.invar/` 与 `~/.invar/` 全套 Schema、`PatternPack`、`ConventionCard`、`ArchDiffReport` 与 `Report` 协议。
+- **[Nora × Invar 双场景全景规范](docs/dogfooding-nora.md)**：当下“用 Invar 完善 Nora”与未来“在 Nora Agent 中驱动 Invar 写需求”的双场景完整闭环及自举验收矩阵。
+
+## License
+
+[MIT](LICENSE)

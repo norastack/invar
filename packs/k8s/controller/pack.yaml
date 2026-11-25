@@ -1,0 +1,130 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: k8s/controller
+  version: 2.0.0
+  summary: "Kubernetes level-triggered Controller across 4 behavioral variants (observer, owned-resource, external-lifecycle, aggregate) with Status().Patch isolation and finalizer contract"
+  languages: [go]
+  cardFile: card.md
+spec:
+  params:
+    groups:              { type: string_list, required: true }
+    controllerRoot:      { type: path, default: "internal/controller" }
+    controllerTargets:   { type: path_list, default: [] }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  decisionContract:
+    summary: "There is NO universal controller skeleton. Select the smallest variant matching source of truth, identity, and pre-deletion obligations."
+    requiredFacts:
+      - id: variant
+        askWhenMissing: "What is the primary reconciliation pattern (observer, owned-resource, external-lifecycle, or aggregate)?"
+        purpose: "Prevents adding unneeded finalizers, polling, or Provider registries onto simple read-only/owned controllers"
+        default: "external-lifecycle"
+        options: ["observer", "owned-resource", "external-lifecycle", "aggregate"]
+      - id: finalizer_obligation
+        askWhenMissing: "Does deletion require a pre-disappearance obligation (confirmed-absence external cleanup, Job-style completion accounting, accepted-delete, or none/GC)?"
+        purpose: "Finalizers protect concrete pre-deletion obligations (cleanup or durable accounting), never pure ownerReference GC"
+        default: "confirmed-absence for external-lifecycle; none for observer/owned-resource"
+      - id: observed_generation_contract
+        askWhenMissing: "When does Status.ObservedGeneration advance for this API?"
+        purpose: "ObservedGeneration records spec observation/processing per API contract — separate from Ready or full convergence"
+        default: "advance when current spec generation is evaluated"
+    selectionTable:
+      - condition: "Only synthesize Ready/Status from referenced Kubernetes objects (e.g. Secret/Member readiness)"
+        variant: "observer"
+        notes: "No finalizer, no child writes, reverse-lookup FieldIndexer + Watches."
+      - condition: "Create/update a bounded fixed set of Kubernetes child objects"
+        variant: "owned-resource"
+        notes: "Controller ownerReferences + Owns() + deterministic child naming; GC handles deletion unless extra accounting exists."
+      - condition: "Manage external/cross-plane runtime or cloud resources outside watch graph"
+        variant: "external-lifecycle"
+        notes: "Two-step durable finalizer BEFORE external create, observe-first, outcome-unknown marker recovery, ProviderRegistry, RequeueAfter polling."
+      - condition: "Maintain variable child sets (count, rollout budget, stateful ordinal, or batch completion accounting)"
+        variant: "aggregate"
+        notes: "Whole-set indexed snapshot -> deterministic bounded plan -> expectations or child-tracking finalizer accounting."
+
+  references:
+    - id: controller-patterns
+      title: "Seven Controller Entry Patterns, Four Aggregate Subtypes & 11 Upstream Lessons"
+      whenToRead: "Read when choosing between observer, owned-resource, aggregate (count/rollout/stateful/batch), scheduled, external-lifecycle, projection-sink, and cross-cluster patterns"
+      file: references/controller-patterns.md
+    - id: reconcile-and-testing
+      title: "Reconcile Contract, ObservedGeneration vs Ready, Outcome-Unknown Recovery & Test Matrix"
+      whenToRead: "Read before implementing finalizers, secondary Watches + FieldIndexer, status condition ownership, or controller behavioral tests"
+      file: references/reconcile-and-testing.md
+
+  scaffold:
+    defaultVariant: external-lifecycle
+    variants:
+      - name: observer
+        summary: "Read-only dependency synthesis without finalizer or child/external mutations"
+      - name: owned-resource
+        summary: "Fixed Kubernetes child reconciliation with ownerReferences and deterministic naming"
+      - name: external-lifecycle
+        summary: "Two-step finalizer + observe-first external/cross-plane lifecycle with ProviderRegistry"
+      - name: aggregate
+        summary: "Indexed whole-set planner for count, rollout, stateful ordinal, or batch completion"
+    params:
+      group:          { type: string, required: true }
+      kind:           { type: pascal_ident, required: true }
+      domain:         { type: string, default: "nora.io" }
+      controllerRoot: { type: path, default: "internal/controller" }
+      modulePath:     { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/doc.go.tmpl
+        to: "${controllerRoot}/${group_lower}/${kind_lower}/doc.go"
+        role: plumbing
+        skipIfExists: true
+      - template: templates/controller.go.tmpl
+        to: "${controllerRoot}/${group_lower}/${kind_lower}/controller.go"
+        role: slot
+      - template: templates/status.go.tmpl
+        to: "${controllerRoot}/${group_lower}/${kind_lower}/status.go"
+        role: slot
+      - template: templates/provider.go.tmpl
+        to: "${controllerRoot}/${group_lower}/${kind_lower}/provider.go"
+        role: slot
+        onlyVariants: [external-lifecycle]
+      - template: templates/controller_test.go.tmpl
+        to: "${controllerRoot}/${group_lower}/${kind_lower}/controller_test.go"
+        role: slot
+    editableSlots:
+      - id: SLOT-RECONCILE-STATE-MACHINE
+        path: "${controllerRoot}/${group_lower}/${kind_lower}/controller.go"
+        symbols: ["Controller.Reconcile", "Controller.reconcile"]
+        instruction: "Implement level-triggered convergence for the selected variant (never mutate primary Spec, never call time.Sleep, persist status exclusively via Status().Patch)"
+      - id: SLOT-PROVIDER-BACKENDS
+        path: "${controllerRoot}/${group_lower}/${kind_lower}/provider.go"
+        symbols: ["Provider", "NewDefaultProviders"]
+        instruction: "Register observe-first external execution providers and handle outcome-unknown creation safely"
+        onlyVariants: [external-lifecycle]
+      - id: SLOT-STATUS-DERIVATION
+        path: "${controllerRoot}/${group_lower}/${kind_lower}/status.go"
+        symbols: ["deriveStatus"]
+        instruction: "Derive owned Conditions and Phase deterministically; advance ObservedGeneration per API observation contract independently of Ready"
+    protectedPlumbing:
+      paths:
+        - "${controllerRoot}/${group_lower}/${kind_lower}/doc.go"
+      policy: "Controllers must remain isolated from sibling domains and wired into the controller-manager composition root"
+    wiringContract:
+      steps:
+        - "Add ControllerName constant to cmd/<controller-manager>/names or descriptor registry"
+        - "Install required FieldIndexers BEFORE manager start for any secondary Watches map functions"
+        - "Register ControllerDescriptor / SetupWithManager and Scheme in cmd/<controller-manager> (enforced by PACK-CTRL-REACHABLE)"
+        - "Verify ServiceAccount/ClusterRole RBAC grants least-privilege get/list/watch/update/patch on ${kind_plural} and ${kind_plural}/status"
+
+  invariants:
+    - id: PACK-CTRL-RECONCILER-SAFETY
+      kind: go.k8s-reconciler
+      match:
+        paths: ["${controllerRoot}/{group:in(groups)}/**/*.go"]
+        excludePaths: ["**/apis/config/**"]
+      rationale: "Controllers must be level-triggered: never call time.Sleep, never mutate primary Spec, always write Status via Status(), avoid duplicate Owns+Watches or global WithEventFilter traps, and index secondary Watch List lookups."
+      remediation: "Use RequeueAfter instead of time.Sleep, keep Spec read-only, call client.Status().Patch/Update, use builder.WithPredicates per input, and pass client.MatchingFields in Watch map functions."
+
+    - id: PACK-CTRL-REACHABLE
+      kind: arch.reachability
+      targets: ["${controllerRoot}/{group:in(groups)}/*"]
+      reachableFrom: "${mustBeReachableFrom}"
+      rationale: "Every controller package under ${controllerRoot} must be registered into a controller-manager or operator composition root so no orphan controller silently sits idle."
+      remediation: "Wire the controller's ControllerDescriptor / SetupWithManager into cmd/<controller-manager>."

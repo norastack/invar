@@ -1,0 +1,65 @@
+package {{ .kind_lower }}
+
+import (
+	"context"
+	"sync"
+)
+
+// Observation reports backend runtime state without coupling Controller to backend SDKs.
+type Observation struct {
+	Ready   bool
+	Message string
+}
+
+// Provider abstracts workload lifecycle operations across execution backends.
+// SLOT(SLOT-PROVIDER-BACKENDS): Extend or register concrete Providers without adding if/else branches to Reconcile.
+type Provider interface {
+	Ensure(ctx context.Context, obj *{{ .kind_pascal }}) (Observation, error)
+	Cleanup(ctx context.Context, obj *{{ .kind_pascal }}) error
+}
+
+// ProviderRegistry stores named Provider implementations safely for concurrent reads.
+type ProviderRegistry struct {
+	mu    sync.RWMutex
+	items map[string]Provider
+}
+
+// NewProviderRegistry creates an empty ProviderRegistry.
+func NewProviderRegistry() *ProviderRegistry {
+	return &ProviderRegistry{items: make(map[string]Provider)}
+}
+
+// Register binds providerType to p.
+func (r *ProviderRegistry) Register(providerType string, p Provider) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.items[providerType] = p
+}
+
+// Get resolves the Provider for providerType (defaulting empty string to "default").
+func (r *ProviderRegistry) Get(providerType string) (Provider, bool) {
+	if providerType == "" {
+		providerType = "default"
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	p, ok := r.items[providerType]
+	return p, ok
+}
+
+type noopProvider struct{}
+
+func (noopProvider) Ensure(_ context.Context, _ *{{ .kind_pascal }}) (Observation, error) {
+	return Observation{Ready: true, Message: "provisioned"}, nil
+}
+
+func (noopProvider) Cleanup(_ context.Context, _ *{{ .kind_pascal }}) error {
+	return nil
+}
+
+// NewDefaultProviders constructs the built-in ProviderRegistry.
+func NewDefaultProviders() *ProviderRegistry {
+	reg := NewProviderRegistry()
+	reg.Register("default", noopProvider{})
+	return reg
+}

@@ -1,0 +1,7 @@
+// +k8s:deepcopy-gen=package
+// +k8s:conversion-gen=true
+// +k8s:defaulter-gen=TypeMeta
+{{ if eq .variant "shared" }}// +groupName=controllermanager.config.{{ .domain }}{{ else }}// +groupName={{ .group_lower }}controller.config.{{ .domain }}{{ end }}
+
+// Package v1beta1 defines the external v1beta1 component configuration wire schema.
+package v1beta1

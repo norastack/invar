@@ -1,0 +1,21 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata:
+  name: common/git-and-refactoring
+  title: "Architectural Integrity, Slot Discipline & Change Hygiene"
+  summary: "Keep plumbing invariant, evolve business logic inside slots, wire every new adapter at composition roots, and surface contract changes via arch diff."
+spec:
+  triggers:
+    paths: ["**/*"]
+  rules:
+    - id: ARCH-WORKFLOW-001
+      level: mandatory
+      summary: "Before creating a new package or API group, run invar_arch_map or invar new <pack> so unit ownership and plumbing are established upfront."
+
+    - id: ARCH-WORKFLOW-002
+      level: mandatory
+      summary: "Never silence diagnostics with inline //nolint or @ts-ignore comments; fix the root cause or propose a time-bounded .invar/exceptions.yaml entry."
+
+    - id: ARCH-WORKFLOW-003
+      level: recommended
+      summary: "When a task legitimately requires a new external SDK or new component, update .invar/architecture.yaml and include invar arch diff in the review summary."

@@ -1,0 +1,37 @@
+package install_test
+
+import (
+	"math/rand"
+	"reflect"
+	"testing"
+
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}"
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/fuzzer"
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/install"
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}"
+)
+
+func TestRoundTripTypes(t *testing.T) {
+	if install.GroupName == "" {
+		t.Fatal("expected non-empty GroupName")
+	}
+	rng := rand.New(rand.NewSource(42))
+	for i := 0; i < 20; i++ {
+		var orig {{ .group_lower }}.{{ .kind_pascal }}
+		fuzzer.Fuzz{{ .kind_pascal }}(rng, &orig)
+
+		var spoke {{ .version }}.{{ .kind_pascal }}
+		if err := {{ .version }}.Convert_{{ .group_lower }}_{{ .kind_pascal }}_To_{{ .version }}_{{ .kind_pascal }}(&orig, &spoke); err != nil {
+			t.Fatalf("Hub -> Spoke conversion failed: %v", err)
+		}
+
+		var roundtripped {{ .group_lower }}.{{ .kind_pascal }}
+		if err := {{ .version }}.Convert_{{ .version }}_{{ .kind_pascal }}_To_{{ .group_lower }}_{{ .kind_pascal }}(&spoke, &roundtripped); err != nil {
+			t.Fatalf("Spoke -> Hub conversion failed: %v", err)
+		}
+
+		if !reflect.DeepEqual(orig, roundtripped) {
+			t.Fatalf("Hub-Spoke-Hub roundtrip mismatch:\norig=%+v\ngot =%+v", orig, roundtripped)
+		}
+	}
+}

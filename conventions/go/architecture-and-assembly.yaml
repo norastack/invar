@@ -1,0 +1,73 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata:
+  name: go/architecture-and-assembly
+  title: "Go Two-Phase Server Assembly, Stateful Shutdown & Adapter Package Discipline"
+  language: go
+  summary: "Enforce automaxprocs root import, resource-free Options, two-phase LIFO rollback assembly, 4-layer stateful shutdown, and explicit init()-free adapter registries."
+spec:
+  triggers:
+    paths:
+      - "cmd/**/*.go"
+      - "pkg/options/**/*.go"
+      - "internal/**/adapter/**/*.go"
+      - "internal/**/adapters/**/*.go"
+      - "internal/**/provider/**/*.go"
+      - "internal/**/driver/**/*.go"
+    imports:
+      - "go.uber.org/automaxprocs/**"
+      - "github.com/LiangNing7/goutils/pkg/app"
+  playbooks:
+    - id: two-phase-assembly
+      title: "Two-Phase Server Assembly: CompletedOptions + etcd/Wire LIFO Unwind"
+      whenToRead: "Read before writing or refactoring cmd/<bin>/app, Options.Config(), or internal NewServer resource initialization"
+      file: playbooks/two-phase-assembly.md
+    - id: stateful-shutdown
+      title: "Four-Layer Stateful Supervisor Shutdown, ExitProof & Fencing Handover"
+      whenToRead: "Read before implementing Server.Close on services managing SSE streams, child processes, file-locked journals, or lease ownership"
+      file: playbooks/stateful-shutdown.md
+    - id: adapter-and-package-layout
+      title: "Port Contract Placement, Explicit Factory Maps & Single-Package File Layout"
+      whenToRead: "Read before splitting packages, adding a new adapter/provider, or designing plugin capability sets"
+      file: playbooks/adapter-and-package-layout.md
+  rules:
+    - id: GO-ASM-001
+      level: mandatory
+      summary: "Blank-import the root `_ \"go.uber.org/automaxprocs\"` package in service main.go; NEVER blank-import the subpackage `_ \"go.uber.org/automaxprocs/maxprocs\"` (which has no init() and silently leaves GOMAXPROCS unconfigured)."
+      remediation: "Replace `_ \"go.uber.org/automaxprocs/maxprocs\"` with `_ \"go.uber.org/automaxprocs\"`."
+      goodExample: |
+        import _ "go.uber.org/automaxprocs"
+      badExample: |
+        import _ "go.uber.org/automaxprocs/maxprocs"
+      check:
+        analyzer: go.automaxprocs-import
+        phase: per-edit
+        match:
+          paths: ["cmd/**/*.go", "internal/**/*.go", "pkg/**/*.go"]
+          excludePaths: ["**/*_test.go"]
+
+    - id: GO-ASM-002
+      level: mandatory
+      summary: "Keep cmd/**/options and pkg/options strictly in the resource-free phase: AddFlags, Complete, Validate, and Config may decode files and check rules, but must never spawn goroutines, bind network listeners, or launch subprocesses."
+      remediation: "Move listener, DB/journal, and subprocess creation into internal NewServer/Run guarded by LIFO cleanup."
+      check:
+        analyzer: go.options-hygiene
+        phase: per-edit
+        match:
+          paths: ["cmd/**/options/**/*.go", "pkg/options/**/*.go"]
+          excludePaths: ["**/*_test.go"]
+
+    - id: GO-ADP-001
+      level: mandatory
+      summary: "Register concrete adapters, drivers, and providers via explicit composition-root factory maps (`map[string]Factory`) rather than implicit `func init()` + blank imports, and include compile-time `var _ Port = (*Impl)(nil)` assertions."
+      remediation: "Remove func init() from adapter/provider packages, expose an explicit New(...) constructor returning (*Adapter, error), and validate requested kind names before opening stateful stores."
+      check:
+        analyzer: go.no-init-func
+        phase: per-edit
+        match:
+          paths:
+            - "internal/**/adapter/**/*.go"
+            - "internal/**/adapters/**/*.go"
+            - "internal/**/provider/**/*.go"
+            - "internal/**/driver/**/*.go"
+          excludePaths: ["**/*_test.go"]

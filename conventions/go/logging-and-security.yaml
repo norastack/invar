@@ -1,0 +1,37 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata:
+  name: go/logging-and-security
+  title: "Structured Logging, Secret Hygiene & Outbound I/O Boundaries"
+  language: go
+  summary: "Use structured logging with balanced snake_case keys, redact credentials/tokens before logging, and enforce timeouts on external calls."
+spec:
+  triggers:
+    paths: ["internal/**/*.go", "pkg/**/*.go"]
+    imports: ["log", "log/slog", "k8s.io/klog/v2", "net/http", "os/exec"]
+  rules:
+    - id: GO-LOG-001
+      level: mandatory
+      summary: "Forbid stdlib log.Print*/Fatal*/Panic* in service and library packages; use structured logging (log/slog or klog) or return errors."
+      remediation: "Replace stdlib log calls with structured logger fields or return structured errors."
+      check:
+        analyzer: go.structured-logging
+        phase: per-edit
+        match:
+          paths: ["internal/**/*.go", "pkg/**/*.go"]
+          excludePaths: ["**/*_test.go"]
+
+    - id: GO-SEC-001
+      level: mandatory
+      summary: "Keep structured log key-value pairs balanced, use snake_case keys in slog, and never log raw passwords, tokens, API keys, or secrets without a redaction/truncation helper."
+      remediation: "Use snake_case keys (e.g. access_token) and wrap sensitive values with a redaction/masking helper before logging."
+      check:
+        analyzer: go.slog-kv
+        phase: per-edit
+        match:
+          paths: ["internal/**/*.go", "pkg/**/*.go"]
+          excludePaths: ["**/*_test.go"]
+
+    - id: GO-IO-001
+      level: recommended
+      summary: "Pass exec.CommandContext / http.NewRequestWithContext with bounded deadlines rather than unbounded background calls."

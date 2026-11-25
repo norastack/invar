@@ -1,0 +1,63 @@
+package handler
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/biz/{{ .kind_lower }}"
+	"{{ .modulePath }}/{{ .serviceRoot }}/model"
+)
+
+// {{ .kind_pascal }}Handler translates HTTP requests into {{ .kind_pascal }} Biz use-cases.
+// SLOT(SLOT-RESOURCE-HANDLER): Map transport routes and HTTP status codes without importing store directly.
+type {{ .kind_pascal }}Handler struct {
+	biz *{{ .kind_lower }}.Service
+}
+
+// New{{ .kind_pascal }}Handler constructs a {{ .kind_pascal }}Handler backed by Biz.
+func New{{ .kind_pascal }}Handler(biz *{{ .kind_lower }}.Service) *{{ .kind_pascal }}Handler {
+	return &{{ .kind_pascal }}Handler{biz: biz}
+}
+
+// RegisterRoutes mounts REST endpoints onto mux.
+func (h *{{ .kind_pascal }}Handler) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/{{ .kind_plural }}", h.handleCreate)
+	mux.HandleFunc("GET /v1/{{ .kind_plural }}/{id}", h.handleGet)
+}
+
+func (h *{{ .kind_pascal }}Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
+	var in model.{{ .kind_pascal }}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "InvalidArgument", "invalid request body")
+		return
+	}
+	created, err := h.biz.Create(r.Context(), &in)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "ValidationFailed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func (h *{{ .kind_pascal }}Handler) handleGet(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	item, err := h.biz.Get(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "NotFound", "{{ .kind_lower }} not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, map[string]string{
+		"code":    code,
+		"message": message,
+	})
+}

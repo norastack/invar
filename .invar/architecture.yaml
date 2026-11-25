@@ -1,0 +1,100 @@
+apiVersion: invar.dev/v1alpha1
+kind: ArchitectureMap
+metadata:
+  name: invar-self-architecture
+spec:
+  globalInvariants:
+    noDependencyCycles: true
+    requireFullUnitOwnership: true
+    requireDirectDepRegistry: true
+    compositionRoots: ["cmd/invar"]
+    claimedPaths: ["pkg/engine", "packs", "conventions"]
+    publicUnits:
+      paths: ["pkg/ir", "pkg/report"]
+      forbidImports: ["cmd/**", "internal/**", "pkg/engine/**"]
+
+  externalDependencies:
+    foundationalAllowlist:
+      - gopkg.in/yaml.v3
+      - github.com/bmatcuk/doublestar/v4
+      - golang.org/x/sync/**
+    confined:
+      - id: INV-SELF-COBRA-CONFINED
+        packages: ["github.com/spf13/cobra"]
+        allowIn: ["internal/invar/cmd/**"]
+        rationale: "CLI flag/command parsing must stay strictly inside internal/invar/cmd/**."
+      - id: INV-SELF-GO-AST-CONFINED
+        packages:
+          - "go/ast"
+          - "go/types"
+          - "go/token"
+          - "golang.org/x/tools/**"
+          - "golang.org/x/mod/**"
+        allowIn: ["internal/invar/driver/golang/**"]
+        rationale: "Language-agnostic core (compiler, fsx, tpl, check/graph, check/archetype) must never couple to Go AST/compiler packages."
+      - id: INV-SELF-EXEC-CONFINED
+        packages: ["os/exec"]
+        allowIn:
+          - "internal/invar/cmd/**"
+          - "internal/invar/workspace/**"
+          - "internal/invar/driver/external/**"
+          - "internal/invar/verifier/**"
+        rationale: "Subprocess execution is confined to workspace Git snapshots, external language drivers, CLI plugin delegation, and verifiers."
+
+  components:
+    - name: public-contracts
+      root: pkg
+      composedBy: ["cmd/invar"]
+      pattern: hexagonal
+      rings:
+        contracts:
+          paths: ["pkg/ir", "pkg/report"]
+          purity: stdlib-only
+        engine:
+          paths: ["pkg/engine"]
+          allowRings: ["contracts"]
+
+    - name: invar-core
+      root: internal/invar
+      composedBy: ["cmd/invar"]
+      pattern: hexagonal
+      rings:
+        foundation:
+          paths:
+            - "internal/invar/version"
+            - "internal/invar/fsx"
+            - "internal/invar/tpl"
+            - "internal/invar/workspace"
+          purity: stdlib-only
+        compiler:
+          paths: ["internal/invar/compiler"]
+          allowRings: ["foundation"]
+          purity: foundational-only
+        checks:
+          paths:
+            - "internal/invar/convention/check"
+            - "internal/invar/convention/check/graph"
+            - "internal/invar/convention/check/archetype"
+            - "internal/invar/convention/card"
+            - "internal/invar/feature"
+          allowRings: ["foundation", "compiler"]
+          purity: foundational-only
+        drivers:
+          paths:
+            - "internal/invar/driver/golang"
+            - "internal/invar/driver/manifest"
+            - "internal/invar/driver/external"
+          allowRings: ["foundation", "compiler", "checks"]
+          isolateSiblings: true
+          requireReachableFromComposedBy: true
+        delivery:
+          paths:
+            - "internal/invar/pack"
+            - "internal/invar/blueprint"
+            - "internal/invar/verifier"
+            - "internal/invar/ide"
+            - "internal/invar/mcpserver"
+            - "internal/invar/runtimebundle"
+            - "internal/invar/cmd/**"
+          allowRings: ["foundation", "compiler", "checks", "drivers"]
+          requireReachableFromComposedBy: true

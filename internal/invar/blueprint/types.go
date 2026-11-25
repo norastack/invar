@@ -1,0 +1,75 @@
+// Package blueprint implements born-governed multi-service project and service
+// scaffolding from a declarative `.invar/blueprint.yaml` specification.
+//
+// Unlike traditional one-shot project generators that leave behind a static ledger,
+// `blueprint.Apply` atomically scaffolds clean stdlib Go service entrypoints,
+// build/container/deployment plumbing, AND synchronizes `.invar/architecture.yaml`
+// (composition roots, hexagonal/layered rings, and PatternPack bindings) so every
+// service is governed from its very first commit.
+package blueprint
+
+const (
+	ArchetypeWebServer         = "webserver"
+	ArchetypeJobServer         = "jobserver"
+	ArchetypeMQServer          = "mqserver"
+	ArchetypeMCPServer         = "mcpserver"
+	ArchetypeCLITool           = "clitool"
+	ArchetypeAPIServer         = "apiserver"
+	ArchetypeControllerManager = "controller-manager"
+	ArchetypeOperator          = "operator"
+)
+
+// Blueprint models `.invar/blueprint.yaml`.
+type Blueprint struct {
+	APIVersion string            `yaml:"apiVersion" json:"apiVersion"`
+	Kind       string            `yaml:"kind" json:"kind"`
+	Metadata   BlueprintMetadata `yaml:"metadata" json:"metadata"`
+	Spec       BlueprintSpec     `yaml:"spec" json:"spec"`
+}
+
+// BlueprintMetadata defines workspace-wide module, container, build, and deployment settings.
+type BlueprintMetadata struct {
+	Name             string      `yaml:"name" json:"name"`
+	ModulePath       string      `yaml:"modulePath" json:"modulePath"`
+	ShortDescription string      `yaml:"shortDescription,omitempty" json:"shortDescription,omitempty"`
+	LongMessage      string      `yaml:"longMessage,omitempty" json:"longMessage,omitempty"`
+	Author           string      `yaml:"author,omitempty" json:"author,omitempty"`
+	Email            string      `yaml:"email,omitempty" json:"email,omitempty"`
+	Image            ImageConfig `yaml:"image,omitempty" json:"image,omitempty"`
+	DeploymentMethod string      `yaml:"deploymentMethod,omitempty" json:"deploymentMethod,omitempty"` // none | docker | kubernetes | systemd
+	MakefileMode     string      `yaml:"makefileMode,omitempty" json:"makefileMode,omitempty"`         // none | unstructured | structured
+}
+
+// ImageConfig controls Dockerfile layout and base runtime image hardening.
+type ImageConfig struct {
+	RegistryPrefix string `yaml:"registryPrefix,omitempty" json:"registryPrefix,omitempty"`
+	DockerfileMode string `yaml:"dockerfileMode,omitempty" json:"dockerfileMode,omitempty"` // none | runtime-only | multi-stage | combined
+	DistrolessMode string `yaml:"distrolessMode,omitempty" json:"distrolessMode,omitempty"` // always | never | auto
+}
+
+// BlueprintSpec lists the services belonging to the workspace topology.
+type BlueprintSpec struct {
+	Services []ServiceSpec `yaml:"services" json:"services"`
+}
+
+// ServiceSpec declares a single binary service and its architectural archetype.
+type ServiceSpec struct {
+	Name        string   `yaml:"name" json:"name"`
+	BinaryName  string   `yaml:"binaryName" json:"binaryName"`
+	Archetype   string   `yaml:"archetype" json:"archetype"`
+	Domain      string   `yaml:"domain,omitempty" json:"domain,omitempty"`
+	APIVersion  string   `yaml:"apiVersion,omitempty" json:"apiVersion,omitempty"`
+	Groups      []string `yaml:"groups,omitempty" json:"groups,omitempty"`
+	StarterKind string   `yaml:"starterKind,omitempty" json:"starterKind,omitempty"`
+}
+
+// ApplyResult summarizes files and governance contracts created/updated by Apply.
+type ApplyResult struct {
+	BlueprintPath    string   `json:"blueprintPath"`
+	DryRun           bool     `json:"dryRun"`
+	ServicesApplied  []string `json:"servicesApplied"`
+	CreatedOrUpdated []string `json:"createdOrUpdated"`
+	SkippedExisting  []string `json:"skippedExisting,omitempty"`
+	SynchronizedArch bool     `json:"synchronizedArch"`
+	NextSteps        []string `json:"nextSteps,omitempty"`
+}

@@ -1,0 +1,62 @@
+// Package storage binds {{ .kind_pascal }} REST and StatusREST endpoints for {{ .group_lower }}.
+package storage
+
+import (
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}"
+	"{{ .modulePath }}/{{ .registryRoot }}/{{ .group_lower }}/{{ .kind_lower }}"
+)
+
+// TableRow represents a single row rendered for kubectl get {{ .kind_plural }}.
+type TableRow struct {
+	// Cells holds DeepCopyJSONValue-safe column values (string, int64, bool, float64).
+	Cells []any
+}
+
+// {{ .kind_pascal }}Storage bundles the main REST endpoint and /status subresource endpoint.
+// SLOT(SLOT-REST-STORAGE): Bind genericregistry.Store + StatusREST in k8s.io/apiserver repositories.
+type {{ .kind_pascal }}Storage struct {
+	// {{ .kind_pascal }} serves the primary resource collection.
+	{{ .kind_pascal }} *REST
+	// Status serves the /status subresource sharing the underlying store.
+	Status *StatusREST
+}
+
+// NewStorage constructs {{ .kind_pascal }}Storage with main and /status endpoints.
+func NewStorage() ({{ .kind_pascal }}Storage, error) {
+	mainREST, statusREST := NewREST()
+	return {{ .kind_pascal }}Storage{
+		{{ .kind_pascal }}: mainREST,
+		Status:             statusREST,
+	}, nil
+}
+
+// REST serves primary {{ .kind_pascal }} CRUD operations.
+type REST struct {
+	// Strategy enforces main-endpoint create/update invariants.
+	Strategy *{{ .kind_lower }}.Strategy
+}
+
+// StatusREST serves {{ .kind_pascal }} /status Get and Update/Patch operations.
+type StatusREST struct {
+	// Strategy enforces /status subresource invariants.
+	Strategy *{{ .kind_lower }}.StatusStrategy
+}
+
+// Destroy is a no-op because StatusREST shares the underlying store owned by REST.
+func (r *StatusREST) Destroy() {}
+
+// NewREST constructs paired *REST and *StatusREST instances.
+func NewREST() (*REST, *StatusREST) {
+	return &REST{Strategy: {{ .kind_lower }}.NewStrategy()}, &StatusREST{Strategy: {{ .kind_lower }}.NewStatusStrategy()}
+}
+
+// ConvertToTable renders {{ .kind_pascal }} items into DeepCopyJSONValue-safe table rows.
+func (r *REST) ConvertToTable(items []{{ .group_lower }}.{{ .kind_pascal }}) []TableRow {
+	rows := make([]TableRow, 0, len(items))
+	for _, item := range items {
+		rows = append(rows, TableRow{
+			Cells: []any{item.Name, string(item.Status.Phase), int64(item.Generation)},
+		})
+	}
+	return rows
+}

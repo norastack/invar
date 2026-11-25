@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "invar": {
+      "args": [
+        "mcp",
+        "--transport",
+        "stdio"
+      ],
+      "command": "invar"
+    }
+  }
+}

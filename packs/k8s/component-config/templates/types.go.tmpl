@@ -1,0 +1,28 @@
+package config
+{{ if eq .variant "shared" }}
+// GenericControllerManagerConfiguration holds cross-cutting controller-manager runtime settings.
+type GenericControllerManagerConfiguration struct {
+	// BindAddress is the server bind IP address.
+	BindAddress string
+	// Parallelism defines maximum concurrent worker routines.
+	Parallelism int32
+	// Controllers lists enabled or disabled controller names.
+	Controllers []string
+}
+
+// ControllerManagerConfiguration holds overall controller-manager configuration without wire tags.
+// SLOT(SLOT-SHARED-CONFIG-TYPES): Add locally mirrored per-domain blocks WITHOUT importing domain config packages.
+type ControllerManagerConfiguration struct {
+	// Generic holds shared manager settings.
+	Generic GenericControllerManagerConfiguration
+}
+{{ else }}
+// {{ .group_pascal }}ControllerConfiguration holds internal configuration for {{ .group_lower }} domain controllers without wire tags.
+// SLOT(SLOT-CONFIG-TYPES): Add nested per-controller configuration structs WITHOUT json tags.
+type {{ .group_pascal }}ControllerConfiguration struct {
+	// Concurrency is the worker count for {{ .group_lower }} reconciliation.
+	Concurrency int32
+	// DryRun disables external writes when enabled.
+	DryRun bool
+}
+{{ end }}

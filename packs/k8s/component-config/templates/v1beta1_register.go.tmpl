@@ -1,0 +1,11 @@
+package v1beta1
+{{ if eq .variant "shared" }}
+// GroupName is the external group name for v1beta1 ControllerManagerConfiguration.
+const GroupName = "controllermanager.config.{{ .domain }}"
+{{ else }}
+// GroupName is the external group name for v1beta1 {{ .group_pascal }}ControllerConfiguration.
+const GroupName = "{{ .group_lower }}controller.config.{{ .domain }}"
+{{ end }}
+
+// Version is the external component-config schema version.
+const Version = "v1beta1"

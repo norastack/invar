@@ -1,0 +1,28 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata:
+  name: go/async-and-mq
+  title: "Async Job Watchers & Partition-Safe MQ Event Consumers"
+  language: go
+  summary: "Separate stateful JobServer queues from broadcast MQ event streams; enforce Pending-only polling, post-process offset commit, and event_id idempotency."
+spec:
+  triggers:
+    paths: ["internal/*job*/**/*.go", "internal/*mq*/**/*.go", "**/watcher/**/*.go", "**/consumer/**/*.go"]
+    imports: ["github.com/twmb/franz-go/**", "github.com/segmentio/kafka-go/**"]
+  rules:
+    - id: GO-MQ-001
+      level: mandatory
+      summary: "Commit MQ partition offsets ONLY after business handling succeeds synchronously for that partition; never spawn detached goroutines and batch-commit uncommitted offsets beforehand (which causes silent data loss on crash)."
+      remediation: "Process partition records sequentially (or commit contiguous completed offsets only) and route poison/unknown EventType records to a DeadLetterSink."
+
+    - id: GO-MQ-002
+      level: mandatory
+      summary: "Guarantee consumer idempotency using EventEnvelope.EventID deduplication or business unique-key upserts, and key producer messages by entity ID so per-entity Created/Updated/Deleted events land on the same partition."
+
+    - id: GO-JOB-001
+      level: mandatory
+      summary: "Filter async job polling strictly by Pending status and retry budget with bounded batch limits; persist retry_count and last_error on transient failures instead of scanning full tables or dropping errors."
+
+    - id: GO-ASYNC-001
+      level: recommended
+      summary: "Choose JobServer when callers track task completion/status by ID, and MQServer when broadcasting domain facts to decoupled downstream subscribers; drain in-flight work cleanly on context cancellation or consumer-group rebalance."

@@ -1,0 +1,8 @@
+package config
+{{ if eq .variant "shared" }}
+// GroupName is the internal component-config group name for the overall controller-manager.
+const GroupName = "controllermanager.config.{{ .domain }}"
+{{ else }}
+// GroupName is the internal component-config group name for the {{ .group_lower }} domain.
+const GroupName = "{{ .group_lower }}controller.config.{{ .domain }}"
+{{ end }}

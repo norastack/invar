@@ -1,0 +1,62 @@
+// Package app wires CLI flags/options to the internal {{ .service_lower }} runtime.
+package app
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"{{ .modulePath }}/{{ .cmdRoot }}/{{ .binary }}/app/options"
+	"{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
+)
+
+const commandDesc = "Run the {{ .binary }} application."
+
+// App wraps command options and context execution (replace with goutils/pkg/app.NewApp when using goutils).
+type App struct {
+	Name        string
+	Description string
+	opts        *options.ServerOptions
+	runFunc     func(ctx context.Context) error
+}
+
+// NewApp creates and returns a new App object with default parameters.
+func NewApp() *App {
+	opts := options.NewServerOptions()
+	application := &App{
+		Name:        {{ .service_lower }}.Name,
+		Description: commandDesc,
+		opts:        opts,
+		runFunc:     run(opts),
+	}
+	return application
+}
+
+// Run completes, validates, and executes the application with signal cancellation.
+func (a *App) Run() error {
+	if err := a.opts.Complete(); err != nil {
+		return fmt.Errorf("complete options: %w", err)
+	}
+	if err := a.opts.Validate(); err != nil {
+		return fmt.Errorf("validate options: %w", err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return a.runFunc(ctx)
+}
+
+func run(opts *options.ServerOptions) func(ctx context.Context) error {
+	return func(ctx context.Context) error {
+		cfg := opts.Config()
+		server, err := cfg.NewServer(ctx)
+		if err != nil {
+			return fmt.Errorf("create {{ .service_lower }} server: %w", err)
+		}
+		if err := server.Run(ctx); err != nil {
+			return fmt.Errorf("run {{ .service_lower }} server: %w", err)
+		}
+		return nil
+	}
+}

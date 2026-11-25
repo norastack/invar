@@ -1,0 +1,116 @@
+package {{ .kind_lower }}
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+)
+
+// Record represents one raw broker record delivered from a partition.
+type Record struct {
+	Topic     string
+	Partition int32
+	Offset    int64
+	Key       []byte
+	Value     []byte
+}
+
+// IdempotencyStore guards against duplicate redeliveries under at-least-once consumption.
+type IdempotencyStore interface {
+	AlreadyProcessed(ctx context.Context, eventID string) (bool, error)
+	MarkProcessed(ctx context.Context, eventID string) error
+}
+
+// DeadLetterSink captures poison or unknown-schema records so partition consumption neither blocks forever nor drops silently.
+type DeadLetterSink interface {
+	PublishDeadLetter(ctx context.Context, rec Record, reason string) error
+}
+
+// Consumer processes {{ .kind_pascal }} events synchronously before partition offset commit.
+type Consumer struct {
+	idem IdempotencyStore
+	dlq  DeadLetterSink
+}
+
+// NewConsumer constructs a {{ .kind_pascal }} event Consumer.
+func NewConsumer(idem IdempotencyStore, dlq DeadLetterSink) *Consumer {
+	return &Consumer{idem: idem, dlq: dlq}
+}
+
+// HandleRecord decodes, deduplicates, and dispatches one Record.
+// IMPORTANT: The partition runner MUST commit Record.Offset only when HandleRecord returns nil.
+func (c *Consumer) HandleRecord(ctx context.Context, rec Record) error {
+	var env EventEnvelope
+	if err := json.Unmarshal(rec.Value, &env); err != nil {
+		if c.dlq != nil {
+			return c.dlq.PublishDeadLetter(ctx, rec, "unmarshal_failed: "+err.Error())
+		}
+		return fmt.Errorf("unmarshal {{ .kind_lower }} envelope: %w", err)
+	}
+	if err := env.Validate(); err != nil {
+		if c.dlq != nil {
+			return c.dlq.PublishDeadLetter(ctx, rec, "invalid_envelope: "+err.Error())
+		}
+		return fmt.Errorf("validate {{ .kind_lower }} envelope: %w", err)
+	}
+
+	if c.idem != nil {
+		dup, err := c.idem.AlreadyProcessed(ctx, env.EventID)
+		if err != nil {
+			return fmt.Errorf("check idempotency %s: %w", env.EventID, err)
+		}
+		if dup {
+			return nil
+		}
+	}
+
+	var err error
+	switch env.Type {
+	case EventCreated:
+		err = c.onCreated(ctx, env)
+	case EventUpdated:
+		err = c.onUpdated(ctx, env)
+	case EventDeleted:
+		err = c.onDeleted(ctx, env)
+	default:
+		if c.dlq != nil {
+			return c.dlq.PublishDeadLetter(ctx, rec, "unknown_event_type: "+string(env.Type))
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("handle {{ .kind_lower }} event %s (%s): %w", env.EventID, env.Type, err)
+	}
+
+	if c.idem != nil {
+		if err := c.idem.MarkProcessed(ctx, env.EventID); err != nil {
+			return fmt.Errorf("mark processed %s: %w", env.EventID, err)
+		}
+	}
+	return nil
+}
+
+// SLOT(SLOT-EVENT-HANDLER): Implement idempotent domain side effects for Created/Updated/Deleted events.
+func (c *Consumer) onCreated(ctx context.Context, env EventEnvelope) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_ = env
+	return nil
+}
+
+func (c *Consumer) onUpdated(ctx context.Context, env EventEnvelope) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_ = env
+	return nil
+}
+
+func (c *Consumer) onDeleted(ctx context.Context, env EventEnvelope) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_ = env
+	return nil
+}

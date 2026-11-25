@@ -1,0 +1,40 @@
+// Package latest constructs a defaulted internal ComponentConfig from the latest external version.
+package latest
+
+import (
+{{- if eq .variant "shared" }}
+	"{{ .modulePath }}/{{ .controllerRoot }}/apis/config"
+	"{{ .modulePath }}/{{ .controllerRoot }}/apis/config/scheme"
+	"{{ .modulePath }}/{{ .controllerRoot }}/apis/config/v1beta1"
+{{- else }}
+	"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/apis/config"
+	"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/apis/config/scheme"
+	"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/apis/config/v1beta1"
+{{- end }}
+)
+
+// Version is the latest external ComponentConfig version.
+const Version = scheme.ExternalVersion
+{{ if eq .variant "shared" }}
+// Default returns a defaulted internal ControllerManagerConfiguration.
+func Default() (*config.ControllerManagerConfiguration, error) {
+	ext := &v1beta1.ControllerManagerConfiguration{}
+	v1beta1.SetDefaults_ControllerManagerConfiguration(ext)
+	out := &config.ControllerManagerConfiguration{}
+	if err := v1beta1.Convert_v1beta1_ControllerManagerConfiguration_To_config_ControllerManagerConfiguration(ext, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+{{ else }}
+// Default returns a defaulted internal {{ .group_pascal }}ControllerConfiguration.
+func Default() (*config.{{ .group_pascal }}ControllerConfiguration, error) {
+	ext := &v1beta1.{{ .group_pascal }}ControllerConfiguration{}
+	v1beta1.SetDefaults_{{ .group_pascal }}ControllerConfiguration(ext)
+	out := &config.{{ .group_pascal }}ControllerConfiguration{}
+	if err := v1beta1.Convert_v1beta1_{{ .group_pascal }}ControllerConfiguration_To_config_{{ .group_pascal }}ControllerConfiguration(ext, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+{{ end }}

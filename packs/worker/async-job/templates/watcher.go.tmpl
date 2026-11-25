@@ -1,0 +1,97 @@
+package {{ .kind_lower }}
+
+import (
+	"context"
+	"fmt"
+	"sync"
+)
+
+const (
+	StatusPending   = "Pending"
+	StatusSucceeded = "Succeeded"
+	StatusFailed    = "Failed"
+)
+
+// JobRecord represents a persisted {{ .kind_pascal }} task row.
+type JobRecord struct {
+	ID         string
+	Payload    string
+	Status     string
+	RetryCount int
+	LastError  string
+}
+
+// JobStore persists state-driven {{ .kind_pascal }} task transitions.
+type JobStore interface {
+	ListPending(ctx context.Context, limit int, maxRetries int) ([]JobRecord, error)
+	MarkSucceeded(ctx context.Context, id string) error
+	MarkFailed(ctx context.Context, id string, retryCount int, lastError string, terminal bool) error
+}
+
+// Config tunes concurrency, batch polling size, and retry budget.
+type Config struct {
+	Concurrency int
+	BatchSize   int
+	MaxRetries  int
+}
+
+// Watcher polls Pending {{ .kind_pascal }} jobs with bounded concurrency and idempotent transitions.
+type Watcher struct {
+	store JobStore
+	cfg   Config
+}
+
+// NewWatcher constructs a {{ .kind_pascal }} Watcher with safe defaults.
+func NewWatcher(store JobStore, cfg Config) *Watcher {
+	if cfg.Concurrency <= 0 {
+		cfg.Concurrency = 4
+	}
+	if cfg.BatchSize <= 0 {
+		cfg.BatchSize = 50
+	}
+	if cfg.MaxRetries <= 0 {
+		cfg.MaxRetries = 3
+	}
+	return &Watcher{store: store, cfg: cfg}
+}
+
+// RunOnce executes one bounded polling cycle over Pending {{ .kind_pascal }} jobs.
+func (w *Watcher) RunOnce(ctx context.Context) error {
+	jobs, err := w.store.ListPending(ctx, w.cfg.BatchSize, w.cfg.MaxRetries)
+	if err != nil {
+		return fmt.Errorf("list pending {{ .kind_plural }}: %w", err)
+	}
+	if len(jobs) == 0 {
+		return nil
+	}
+
+	sem := make(chan struct{}, w.cfg.Concurrency)
+	var wg sync.WaitGroup
+	for _, job := range jobs {
+		job := job
+		sem <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			if procErr := w.processJob(ctx, job); procErr != nil {
+				nextRetry := job.RetryCount + 1
+				terminal := nextRetry >= w.cfg.MaxRetries
+				_ = w.store.MarkFailed(ctx, job.ID, nextRetry, procErr.Error(), terminal)
+				return
+			}
+			_ = w.store.MarkSucceeded(ctx, job.ID)
+		}()
+	}
+	wg.Wait()
+	return nil
+}
+
+// SLOT(SLOT-JOB-PROCESSOR): Implement idempotent {{ .kind_pascal }} execution logic.
+func (w *Watcher) processJob(ctx context.Context, job JobRecord) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_ = job
+	return nil
+}

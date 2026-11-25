@@ -1,0 +1,72 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: k8s/e2e-spec
+  version: 1.0.0
+  summary: "Kubernetes black-box control-plane E2E test suite (clientset + namespace isolation + Eventually convergence + idempotent cleanup)"
+  languages: [go]
+  cardFile: card.md
+spec:
+  params:
+    e2eRoot: { type: path, default: "test/e2e" }
+
+  decisionContract:
+    summary: "E2E specs exercise the live control-plane loop (served API -> persistence -> controller reconcile -> status convergence) as a black box."
+    requiredFacts:
+      - id: target_resource
+        askWhenMissing: "Which served Kind is under test, and is it namespace-scoped or cluster-scoped?"
+        default: "namespaced"
+      - id: convergence_expectation
+        askWhenMissing: "What terminal status condition/phase + observedGeneration proves convergence, and within what timeout budget?"
+        default: "Ready=True && ObservedGeneration >= Generation within 30s"
+
+  references:
+    - id: e2e-convergence
+      title: "Kubernetes E2E Suite Isolation, Eventually Assertions & Teardown Playbook"
+      whenToRead: "Read before writing ginkgo/testing E2E specs or debugging flaky cluster assertions"
+      file: references/e2e-convergence.md
+
+  scaffold:
+    params:
+      group:      { type: string, required: true }
+      kind:       { type: pascal_ident, required: true }
+      e2eRoot:    { type: path, default: "test/e2e" }
+      modulePath: { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/suite_helper.go.tmpl
+        to: "${e2eRoot}/suite_helper.go"
+        role: plumbing
+        skipIfExists: true
+      - template: templates/spec_test.go.tmpl
+        to: "${e2eRoot}/${kind_snake}_e2e_test.go"
+        role: slot
+    editableSlots:
+      - id: SLOT-E2E-CONVERGENCE-SPEC
+        path: "${e2eRoot}/${kind_snake}_e2e_test.go"
+        symbols: ["TestE2E${kind_pascal}Convergence"]
+        instruction: "Create resource in an isolated namespace, poll observed status via PollUntilConverged/Eventually (never time.Sleep), and register idempotent cleanup"
+    protectedPlumbing:
+      paths:
+        - "${e2eRoot}/suite_helper.go"
+      policy: "E2E tests must interact strictly through public clientsets/API schemas and never import internal/apiserver or internal/controller packages"
+    wiringContract:
+      steps:
+        - "Wire generated clientset from pkg/generated/clientset in TestE2E${kind_pascal}Convergence"
+        - "Verify against a provisioned local cluster (kind/minikube) via make test-e2e"
+
+  invariants:
+    - id: PACK-E2E-NO-INTERNAL-IMPORT
+      kind: go.forbidden-import
+      match:
+        paths: ["${e2eRoot}/**/*.go"]
+      params:
+        packages:
+          - "*/internal/apiserver/**"
+          - "*/internal/controller/**"
+      rationale: "Control-plane E2E tests must exercise the served API as an external black box via generated clientsets, never importing internal apiserver or controller packages."
+
+    - id: PACK-E2E-NO-SLEEP
+      kind: go.e2e-hygiene
+      match:
+        paths: ["${e2eRoot}/**/*.go"]
+      rationale: "Controllers reconcile asynchronously; E2E assertions must poll convergence (Eventually / PollUntilContextTimeout) rather than calling time.Sleep."

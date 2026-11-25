@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PATH="$HOME/.local/bin:$HOME/go/bin:$HOME/.g/go/bin:/usr/local/go/bin:$PATH"
+exec invar check --profile fast --scope diff

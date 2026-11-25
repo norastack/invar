@@ -1,0 +1,69 @@
+package {{ .name_lower }}
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"text/tabwriter"
+)
+
+// IOStreams bundles standard input, output, and error streams for testable CLI execution.
+type IOStreams struct {
+	In     io.Reader
+	Out    io.Writer
+	ErrOut io.Writer
+}
+
+// {{ .name_pascal }}Options holds flags and injected dependencies for `{{ .name_kebab }}`.
+// SLOT(SLOT-CLI-OPTIONS-RUN): Populate Complete, Validate, and Run without calling fmt.Print* or os.Exit.
+type {{ .name_pascal }}Options struct {
+	Streams IOStreams
+	Output  string
+}
+
+// New{{ .name_pascal }}Options constructs default {{ .name_pascal }}Options.
+func New{{ .name_pascal }}Options(streams IOStreams) *{{ .name_pascal }}Options {
+	return &{{ .name_pascal }}Options{
+		Streams: streams,
+		Output:  "table",
+	}
+}
+
+// Complete resolves defaults prior to validation.
+func (o *{{ .name_pascal }}Options) Complete(_ []string) error {
+	if o.Output == "" {
+		o.Output = "table"
+	}
+	return nil
+}
+
+// Validate checks flag combinations without performing side effects.
+func (o *{{ .name_pascal }}Options) Validate() error {
+	switch o.Output {
+	case "table", "json":
+		return nil
+	default:
+		return fmt.Errorf("unsupported --output %q (expected table or json)", o.Output)
+	}
+}
+
+// Run executes `{{ .name_kebab }}` and writes structured output to o.Streams.Out.
+func (o *{{ .name_pascal }}Options) Run(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	result := map[string]string{
+		"command": "{{ .name_kebab }}",
+		"status":  "ok",
+	}
+	if o.Output == "json" {
+		enc := json.NewEncoder(o.Streams.Out)
+		enc.SetIndent("", "  ")
+		return enc.Encode(result)
+	}
+	tw := tabwriter.NewWriter(o.Streams.Out, 0, 4, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "COMMAND\tSTATUS")
+	_, _ = fmt.Fprintf(tw, "%s\t%s\n", result["command"], result["status"])
+	return tw.Flush()
+}

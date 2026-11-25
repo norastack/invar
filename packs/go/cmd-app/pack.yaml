@@ -1,0 +1,113 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: go/cmd-app
+  version: 1.0.0
+  summary: "Go CLI/Daemon application entrypoint (cmd/<bin>/app + resource-free Options + two-phase LIFO cleanup Server + stateful shutdown)"
+  languages: [go]
+  cardFile: card.md
+spec:
+  params:
+    cmdRoot:             { type: path, default: "cmd" }
+    internalRoot:        { type: path, default: "internal" }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  decisionContract:
+    summary: "Keep cmd/<binary> thin (Options -> Complete -> Validate -> Config -> internal Server) and separate resource-free completion from stateful resource acquisition."
+    requiredFacts:
+      - id: variant
+        askWhenMissing: "Is this a long-running daemon/supervisor (daemon-two-phase) or a single-run diagnostic/probe command (oneshot-command)?"
+        purpose: "Daemons wait on signal cancellation and execute bounded Close; oneshot commands run once, write to stdout, and exit naturally"
+        default: "daemon-two-phase"
+        options: ["daemon-two-phase", "oneshot-command"]
+      - id: framework_integration
+        askWhenMissing: "Does the target repository use github.com/LiangNing7/goutils/pkg/app.NewApp + pkg/options?"
+        purpose: "Reuse goutils NewApp + NamedFlagSetOptions + root _ \"go.uber.org/automaxprocs\" when present in go.mod (see goutils-app-wiring reference)"
+        default: "auto-detect goutils in go.mod"
+    selectionTable:
+      - condition: "Long-running HTTP/gRPC/supervisor daemon owning DB locks, listeners, or child processes"
+        variant: "daemon-two-phase"
+        notes: "Uses two-phase assembly (resolveInputs resource-free -> newServer with named-return LIFO cleanups unwind guard) + ordered Close."
+      - condition: "Single-shot probe, inventory, or migration CLI command"
+        variant: "oneshot-command"
+        notes: "Executes once via Run(ctx), emits output to injected writer, and returns without blocking on signal context."
+
+  references:
+    - id: goutils-app-wiring
+      title: "LiangNing7/goutils App, NamedFlagSets, pkg/options & automaxprocs Wiring Playbook"
+      whenToRead: "Read when wiring cmd/<binary> against github.com/LiangNing7/goutils/pkg/app, reusing pkg/options, or preserving flat YAML/env compatibility"
+      file: references/goutils-app-wiring.md
+    - id: two-phase-assembly-and-shutdown
+      title: "Two-Phase Server Assembly (CompletedOptions + etcd LIFO Unwind) & Stateful 4-Layer Shutdown"
+      whenToRead: "Read before implementing NewServer resource initialization, rollback cleanups, or stateful Server.Close (SSE, child processes, journals, fencing)"
+      file: references/two-phase-assembly-and-shutdown.md
+
+  scaffold:
+    defaultVariant: daemon-two-phase
+    variants:
+      - name: daemon-two-phase
+        summary: "Daemon entrypoint + two-phase internal Server with named-return LIFO cleanup unwind and idempotent Close"
+      - name: oneshot-command
+        summary: "Single-run CLI entrypoint + internal Runner that executes once and exits cleanly"
+    params:
+      binary:       { type: string, required: true }
+      service:      { type: string, required: true }
+      cmdRoot:      { type: path, default: "cmd" }
+      internalRoot: { type: path, default: "internal" }
+      modulePath:   { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/main.go.tmpl
+        to: "${cmdRoot}/${binary}/main.go"
+        role: plumbing
+        skipIfExists: true
+      - template: templates/app_server.go.tmpl
+        to: "${cmdRoot}/${binary}/app/server.go"
+        role: wiring
+      - template: templates/options.go.tmpl
+        to: "${cmdRoot}/${binary}/app/options/options.go"
+        role: slot
+      - template: templates/internal_server.go.tmpl
+        to: "${internalRoot}/${service_lower}/server.go"
+        role: slot
+      - template: templates/internal_server_test.go.tmpl
+        to: "${internalRoot}/${service_lower}/server_test.go"
+        role: slot
+    editableSlots:
+      - id: SLOT-SERVER-OPTIONS
+        path: "${cmdRoot}/${binary}/app/options/options.go"
+        symbols: ["ServerOptions", "ServerOptions.Complete", "ServerOptions.Validate", "ServerOptions.Config"]
+        instruction: "Compose capability option groups, validate cross-group constraints without opening resources, and map cleanly into internal Config"
+      - id: SLOT-TWO-PHASE-SERVER
+        path: "${internalRoot}/${service_lower}/server.go"
+        symbols: ["resolveInputs", "newServer", "Server.Run", "Server.Close"]
+        instruction: "Keep file/digest/config decoding in resource-free resolveInputs; register every owned resource in newServer's LIFO cleanups slice before acquisition"
+    protectedPlumbing:
+      paths:
+        - "${cmdRoot}/${binary}/main.go"
+      policy: "cmd entrypoints remain thin wrappers delegating to app.NewApp() and internal two-phase Server lifecycle"
+    wiringContract:
+      steps:
+        - "If go.mod uses goutils + automaxprocs, add `_ \"go.uber.org/automaxprocs\"` (root package, NEVER `/maxprocs`) in ${cmdRoot}/${binary}/main.go and wire `goutils/pkg/app.NewApp` in app/server.go"
+        - "Place shared capability option groups in pkg/options/<capability>.go without importing cmd or internal packages"
+        - "Verify startup failure LIFO rollback, cancellation exit, and idempotent Close()"
+
+  invariants:
+    - id: PACK-CMD-AUTOMAXPROCS
+      kind: go.automaxprocs-import
+      match:
+        paths: ["${cmdRoot}/**/*.go"]
+      rationale: "Blank-importing `go.uber.org/automaxprocs/maxprocs` is a silent no-op; container CPU quota matching requires blank-importing the root `go.uber.org/automaxprocs` package."
+
+    - id: PACK-CMD-OPTIONS-PURE
+      kind: go.options-hygiene
+      match:
+        paths: ["${cmdRoot}/**/options/**/*.go", "pkg/options/**/*.go"]
+        excludePaths: ["**/*_test.go"]
+      rationale: "Options (Flags/Complete/Validate/Config) belong to the resource-free phase and must never spawn goroutines, open network listeners, or start subprocesses."
+
+    - id: PACK-CMD-OPTIONS-ASSERT
+      kind: go.interface-assertion
+      match:
+        paths: ["${cmdRoot}/**/options/**/*.go"]
+        excludePaths: ["**/*_test.go"]
+      rationale: "ServerOptions packages must include a compile-time interface assertion (e.g. `var _ app.NamedFlagSetOptions = (*ServerOptions)(nil)`)."

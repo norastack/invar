@@ -1,0 +1,39 @@
+apiVersion: invar.dev/v1alpha1
+kind: Config
+metadata:
+  project: invar
+spec:
+  drivers:
+    - language: go
+      include: ["./..."]
+  governance:
+    trustedBaseRef: HEAD
+    lockPolicyByDefault: false
+    forbidInlineSuppressions: true
+    enableBuiltinCardChecks: true
+    failOnWarn: false
+    maxAutoRepairRounds: 3
+  profiles:
+    pre-write:
+      timeout: 500ms
+      phase: pre-write
+      analyzers: [arch.unclaimed, archetype.forbid-files, policy.lock]
+    edit:
+      timeout: 5s
+      phase: per-edit
+      analyzers: [arch.*, suppression.*, go.*]
+    fast:
+      timeout: 15s
+      phase: completion
+      analyzers: [arch.*, archetype.*, suppression.*, go.*]
+    task:
+      timeout: 3m
+      phase: completion
+      analyzers: ["@fast"]
+      verifiers: [go.build-affected, go.test-affected, feature.affected-fast]
+    ci:
+      timeout: 10m
+      scope: full
+      phase: completion
+      analyzers: ["@fast"]
+      verifiers: [go.build-all, go.test-race, feature.affected-ci]

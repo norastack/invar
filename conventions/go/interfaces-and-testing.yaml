@@ -1,0 +1,19 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata:
+  name: go/interfaces-and-testing
+  title: "Consumer-Owned Interfaces & Deterministic Testing"
+  language: go
+  summary: "Define narrow 1-3 method interfaces at the consumer boundary and write fast, race-clean tests using real temp dirs or in-memory fakes."
+spec:
+  triggers:
+    paths: ["internal/**/*.go", "pkg/**/*.go", "**/*_test.go"]
+    imports: ["testing"]
+  rules:
+    - id: GO-IFACE-001
+      level: recommended
+      summary: "Define interfaces in the consuming domain/application package with 1-3 methods; return concrete structs from constructors."
+
+    - id: GO-TEST-001
+      level: recommended
+      summary: "Use table-driven tests with t.TempDir() and go test -race; prefer lightweight in-memory port implementations over reflection mocks."

@@ -1,0 +1,40 @@
+apiVersion: invar.dev/v1alpha1
+kind: FeatureMap
+metadata:
+  name: invar-features
+spec:
+  features:
+    - id: FEAT-PACK-ISOMORPHISM
+      title: Built-in PatternPack Generator-Gate Isomorphism
+      owners: ["packs/**", "internal/invar/pack/**"]
+      verifiers:
+        - profile: task
+          command: ["go", "test", "-count=1", "./internal/invar/pack/..."]
+        - profile: ci
+          command: ["./_output/invar", "pack", "test"]
+    - id: FEAT-MCP-AND-IDE
+      title: IDE Lossless Hooks & Multi-Transport MCP Server
+      owners: ["internal/invar/ide/**", "internal/invar/mcpserver/**"]
+      verifiers:
+        - profile: task
+          command: ["go", "test", "-count=1", "./internal/invar/ide/...", "./internal/invar/mcpserver/..."]
+    - id: FEAT-DOMAIN-SEMANTIC
+      title: Go & Kubernetes Domain Semantic Analyzers (APIServer, Controller, E2E, Assembly, Adapter)
+      owners: ["internal/invar/driver/golang/**"]
+      verifiers:
+        - profile: task
+          command: ["go", "test", "-race", "-count=1", "./internal/invar/driver/golang/..."]
+    - id: FEAT-BLUEPRINT
+      title: Born-Governed Multi-Service Blueprint Orchestrator
+      owners: ["internal/invar/blueprint/**", "internal/invar/cmd/blueprintcmd/**"]
+      verifiers:
+        - profile: task
+          command: ["go", "test", "-race", "-count=1", "./internal/invar/blueprint/..."]
+    - id: FEAT-ARCH-MEMORY
+      title: 3-Tier Architectural Memory & Progressive Playbooks
+      owners: ["conventions/**", "internal/invar/convention/card/**", "internal/invar/cmd/conventioncmd/**"]
+      verifiers:
+        - profile: task
+          command: ["go", "test", "-race", "-count=1", "./internal/invar/convention/card/..."]
+        - profile: ci
+          command: ["./_output/invar", "convention", "lint"]

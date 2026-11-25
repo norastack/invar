@@ -1,0 +1,29 @@
+package {{ .version }}
+
+import (
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}"
+)
+
+// SLOT(SLOT-HUB-CONVERSION): Implement lossless Hub <-> Spoke field mapping.
+
+// Convert_{{ .version }}_{{ .kind_pascal }}_To_{{ .group_lower }}_{{ .kind_pascal }} converts Spoke to internal Hub.
+func Convert_{{ .version }}_{{ .kind_pascal }}_To_{{ .group_lower }}_{{ .kind_pascal }}(in *{{ .kind_pascal }}, out *{{ .group_lower }}.{{ .kind_pascal }}) error {
+	out.Name = in.Name
+	out.Namespace = in.Namespace
+	out.Generation = in.Generation
+	out.Spec.Description = in.Spec.Description
+	out.Status.ObservedGeneration = in.Status.ObservedGeneration
+	out.Status.Phase = in.Status.Phase
+	return nil
+}
+
+// Convert_{{ .group_lower }}_{{ .kind_pascal }}_To_{{ .version }}_{{ .kind_pascal }} converts internal Hub to Spoke.
+func Convert_{{ .group_lower }}_{{ .kind_pascal }}_To_{{ .version }}_{{ .kind_pascal }}(in *{{ .group_lower }}.{{ .kind_pascal }}, out *{{ .kind_pascal }}) error {
+	out.Name = in.Name
+	out.Namespace = in.Namespace
+	out.Generation = in.Generation
+	out.Spec.Description = in.Spec.Description
+	out.Status.ObservedGeneration = in.Status.ObservedGeneration
+	out.Status.Phase = in.Status.Phase
+	return nil
+}

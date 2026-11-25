@@ -1,0 +1,36 @@
+// Package validation validates assembled internal ComponentConfig values before startup.
+package validation
+
+import (
+	"errors"
+
+{{- if eq .variant "shared" }}
+	"{{ .modulePath }}/{{ .controllerRoot }}/apis/config"
+{{- else }}
+	"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/apis/config"
+{{- end }}
+)
+{{ if eq .variant "shared" }}
+// ValidateControllerManagerConfiguration validates the overall ControllerManagerConfiguration.
+func ValidateControllerManagerConfiguration(cfg *config.ControllerManagerConfiguration) error {
+	if cfg == nil {
+		return errors.New("configuration is required")
+	}
+	if cfg.Generic.Parallelism <= 0 {
+		return errors.New("generic.parallelism must be greater than 0")
+	}
+	return nil
+}
+{{ else }}
+// Validate{{ .group_pascal }}ControllerConfiguration validates the internal {{ .group_pascal }}ControllerConfiguration.
+// SLOT(SLOT-CONFIG-VALIDATION): Enforce bounds on concurrency, endpoints, and timeouts.
+func Validate{{ .group_pascal }}ControllerConfiguration(cfg *config.{{ .group_pascal }}ControllerConfiguration) error {
+	if cfg == nil {
+		return errors.New("configuration is required")
+	}
+	if cfg.Concurrency <= 0 {
+		return errors.New("concurrency must be greater than 0")
+	}
+	return nil
+}
+{{ end }}

@@ -1,0 +1,423 @@
+// Package engine provides the unified deterministic governance engine shared by
+// the Invar CLI, IDE/Git Hooks, MCP server, and embedded platform callers.
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/LiangNing7/invar/internal/invar/compiler"
+	"github.com/LiangNing7/invar/internal/invar/convention/check"
+	"github.com/LiangNing7/invar/internal/invar/convention/check/archetype"
+	"github.com/LiangNing7/invar/internal/invar/convention/check/graph"
+	"github.com/LiangNing7/invar/internal/invar/driver/external"
+	"github.com/LiangNing7/invar/internal/invar/driver/golang"
+	"github.com/LiangNing7/invar/internal/invar/driver/manifest"
+	"github.com/LiangNing7/invar/internal/invar/fsx"
+	"github.com/LiangNing7/invar/internal/invar/version"
+	"github.com/LiangNing7/invar/internal/invar/workspace"
+	"github.com/LiangNing7/invar/pkg/ir"
+	"github.com/LiangNing7/invar/pkg/report"
+)
+
+// VerifierHook allows Phase 1 behavioral verifiers (build, test, codegen, feature drivers)
+// to execute within Check/Verify runs cleanly.
+type VerifierHook func(ctx context.Context, rootDir string, bundle *compiler.CompiledBundle, wsInfo *workspace.Info, profile string) ([]report.VerificationResult, []string, error)
+
+// Options configures built-in/global PatternPacks, ConventionCards, and Verifiers.
+type Options struct {
+	BuiltinPacks map[string]*compiler.PatternPack
+	BuiltinCards []compiler.ConventionCard
+	RunVerifiers VerifierHook
+}
+
+// Engine coordinates contract compilation, IR extraction, invariant evaluation, and verification.
+type Engine struct {
+	opts Options
+}
+
+// New constructs an Engine with optional built-in assets and verifier runner.
+func New(opts Options) *Engine {
+	return &Engine{opts: opts}
+}
+
+// CheckRequest parameterizes a single governance check or verification run.
+type CheckRequest struct {
+	WorkspaceDir     string
+	Profile          string   // pre-write | edit | fast | task | ci | release
+	Scope            string   // diff | full
+	BaseRef          string   // e.g. origin/main
+	TrustedPolicyRef string   // e.g. origin/main or HEAD
+	LockPolicy       bool     // Block if .invar/** was modified in working tree
+	PreWriteTarget   string   // Non-empty for T1 invar guard --pre-write <path>
+	TargetFiles      []string // Non-empty for T2 invar check --profile edit --file <path>
+	RunVerifiers     bool     // True for invar verify
+}
+
+// LoadBundle compiles .invar/ from workspace disk or from TrustedPolicyRef when specified.
+func (e *Engine) LoadBundle(ctx context.Context, rootDir, trustedPolicyRef string) (*compiler.CompiledBundle, fsx.FS, error) {
+	wsFS, err := fsx.NewOsFS(rootDir)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var contractFS fsx.FS = wsFS
+	if trustedPolicyRef != "" {
+		gitMemFS, gitErr := workspace.LoadGitSubtreeFS(ctx, rootDir, trustedPolicyRef, ".invar")
+		if gitErr != nil {
+			return nil, nil, fmt.Errorf("load trusted policy from %q: %w", trustedPolicyRef, gitErr)
+		}
+		contractFS = gitMemFS
+	}
+
+	globalPacks, globalCards, gErr := loadUserGlobalAssets()
+	if gErr != nil {
+		return nil, nil, fmt.Errorf("load global architecture memory (%s): %w", fsx.GlobalHomeDir(), gErr)
+	}
+	bundle, err := compiler.Compile(contractFS, compiler.CompileOptions{
+		BuiltinPacks: e.opts.BuiltinPacks,
+		GlobalPacks:  globalPacks,
+		BuiltinCards: e.opts.BuiltinCards,
+		GlobalCards:  globalCards,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return bundle, wsFS, nil
+}
+
+// Check executes static invariants (and behavioral verifiers when RunVerifiers is true),
+// always returning a finalized Report (even on incomplete/configuration errors, Fail-Closed).
+func (e *Engine) Check(ctx context.Context, req CheckRequest) *report.Report {
+	start := time.Now()
+	profile := nonEmpty(req.Profile, "fast")
+	scope := nonEmpty(req.Scope, "full")
+
+	rep := &report.Report{
+		SchemaVersion: report.SchemaVersionV1Alpha1,
+		Profile:       profile,
+		Scope:         scope,
+		Digests: report.Digests{
+			InvarVersion:     version.String(),
+			TrustedPolicyRef: req.TrustedPolicyRef,
+		},
+	}
+
+	wsInfo, err := workspace.Discover(ctx, nonEmpty(req.WorkspaceDir, "."), req.BaseRef)
+	if err != nil {
+		rep.Status = report.StatusIncomplete
+		rep.ExitCode = report.ExitIncomplete
+		rep.IncompleteReason = err.Error()
+		rep.Finalize(false, time.Since(start))
+		return rep
+	}
+	rep.Digests.WorkspaceSnapshot = wsInfo.SnapshotDigest
+
+	bundle, wsFS, err := e.LoadBundle(ctx, wsInfo.RootDir, req.TrustedPolicyRef)
+	if err != nil {
+		rep.Status = report.StatusIncomplete
+		rep.ExitCode = classifyErrExit(ctx, err)
+		rep.IncompleteReason = err.Error()
+		rep.Finalize(false, time.Since(start))
+		return rep
+	}
+	rep.Digests.ArchitectureDigest = bundle.ArchitectureDigest
+	rep.Digests.PacksDigest = bundle.PacksDigest
+	rep.Digests.PolicyDigest = bundle.PolicyDigest
+
+	profSpec, ok := bundle.Config.Spec.Profiles[profile]
+	if !ok {
+		rep.Status = report.StatusIncomplete
+		rep.ExitCode = report.ExitIncomplete
+		rep.IncompleteReason = fmt.Sprintf("unknown profile %q in .invar/config.yaml", profile)
+		rep.Finalize(bundle.Config.Spec.Governance.FailOnWarn, time.Since(start))
+		return rep
+	}
+	if profSpec.Timeout != "" {
+		if dur, parseErr := time.ParseDuration(profSpec.Timeout); parseErr == nil && dur > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, dur)
+			defer cancel()
+		}
+	}
+
+	// Fast path: T1 Pre-Write Guard (<10ms, zero compiler invocation)
+	if profile == "pre-write" || req.PreWriteTarget != "" {
+		relTarget := toRelPath(wsInfo.RootDir, req.PreWriteTarget)
+		rep.Diagnostics = check.EvaluatePreWrite(bundle, relTarget, req.LockPolicy)
+		rep.Finalize(bundle.Config.Spec.Governance.FailOnWarn, time.Since(start))
+		return rep
+	}
+
+	var allDiags []report.Diagnostic
+
+	// Policy Lock Check (--lock-policy)
+	if req.LockPolicy && wsInfo.InvarModified && req.TrustedPolicyRef == "" {
+		for _, modFile := range wsInfo.ModifiedInvarList {
+			allDiags = append(allDiags, report.Diagnostic{
+				RuleID:      "INV-POLICY-LOCKED",
+				Severity:    report.SeverityError,
+				Phase:       report.PhasePreWrite,
+				Path:        modFile,
+				Symbol:      modFile,
+				Message:     fmt.Sprintf("Contract file %q was modified while --lock-policy is active", modFile),
+				Rationale:   "锁策略模式禁止任务期间私自修改 .invar/ 规则、基线或例外。",
+				Remediation: "还原对 .invar/ 的改动；若属于合法架构演进，请取消 --lock-policy 并提交 invar arch diff 供审批。",
+			})
+		}
+	}
+
+	phase := profSpec.Phase
+	if phase == "" {
+		phase = report.PhaseCompletion
+	}
+
+	// Determine target files for incremental edit mode
+	var targetFiles []string
+	for _, tf := range req.TargetFiles {
+		targetFiles = append(targetFiles, toRelPath(wsInfo.RootDir, tf))
+	}
+
+	// Build unified ProjectGraph across configured drivers
+	combinedGraph := ir.NewProjectGraph("multi", wsInfo.RootDir)
+	for _, drvCfg := range bundle.Config.Spec.Drivers {
+		drv := resolveDriver(drvCfg)
+		pg, drvErr := drv.BuildGraph(ctx, ir.BuildOptions{
+			RootDir:     wsInfo.RootDir,
+			Include:     drvCfg.Include,
+			TargetFiles: targetFiles,
+			Options:     drvCfg.Options,
+		})
+		if drvErr != nil {
+			rep.Status = report.StatusIncomplete
+			rep.ExitCode = classifyErrExit(ctx, drvErr)
+			rep.IncompleteReason = fmt.Sprintf("driver %q failed: %v", drvCfg.Language, drvErr)
+			rep.Finalize(bundle.Config.Spec.Governance.FailOnWarn, time.Since(start))
+			return rep
+		}
+		if combinedGraph.Language == "multi" && len(bundle.Config.Spec.Drivers) == 1 {
+			combinedGraph.Language = pg.Language
+		}
+		combinedGraph.Merge(pg)
+
+		// Run language-specific semantic checks (e.g. Go types/AST rules)
+		semRules := bundle.CompileSemanticRules(drvCfg.Language, phase)
+		rep.Summary.RulesEvaluated += len(semRules)
+		if len(semRules) > 0 {
+			semDiags, semErr := drv.RunSemanticChecks(ctx, ir.SemanticCheckRequest{
+				RootDir:     wsInfo.RootDir,
+				Graph:       pg,
+				TargetFiles: targetFiles,
+				Rules:       semRules,
+			})
+			if semErr != nil {
+				rep.Status = report.StatusIncomplete
+				rep.ExitCode = classifyErrExit(ctx, semErr)
+				rep.IncompleteReason = fmt.Sprintf("semantic checks (%s) failed: %v", drvCfg.Language, semErr)
+				rep.Finalize(bundle.Config.Spec.Governance.FailOnWarn, time.Since(start))
+				return rep
+			}
+			allDiags = append(allDiags, semDiags...)
+		}
+	}
+	rep.Summary.UnitsAnalyzed = len(combinedGraph.Units)
+
+	// Evaluate universal graph invariants
+	graphDiags := graph.Evaluate(bundle, combinedGraph, phase)
+	allDiags = append(allDiags, graphDiags...)
+
+	// Evaluate archetype file invariants & inline escape-hatch bans
+	archDiags, archErr := archetype.Evaluate(bundle, wsFS, combinedGraph, phase)
+	if archErr != nil {
+		rep.Status = report.StatusIncomplete
+		rep.ExitCode = classifyErrExit(ctx, archErr)
+		rep.IncompleteReason = archErr.Error()
+		rep.Finalize(bundle.Config.Spec.Governance.FailOnWarn, time.Since(start))
+		return rep
+	}
+	allDiags = append(allDiags, archDiags...)
+
+	// Filter diff-scoped diagnostics if Scope == "diff" (while still keeping graph-wide structural breaks touching changed files)
+	if scope == "diff" && len(targetFiles) == 0 && len(wsInfo.ChangedFiles) > 0 && !wsInfo.InvarModified {
+		changedMap := make(map[string]bool, len(wsInfo.ChangedFiles))
+		changedDirs := make(map[string]bool, len(wsInfo.ChangedFiles))
+		for _, cf := range wsInfo.ChangedFiles {
+			changedMap[cf] = true
+			changedDirs[filepath.ToSlash(filepath.Dir(cf))] = true
+		}
+		var scoped []report.Diagnostic
+		for _, d := range allDiags {
+			if d.Path == "" || d.Path == "go.mod" || changedMap[d.Path] || changedDirs[filepath.ToSlash(filepath.Dir(d.Path))] {
+				scoped = append(scoped, d)
+			}
+		}
+		allDiags = scoped
+	}
+
+	// Apply active exceptions and frozen baseline
+	for _, d := range allDiags {
+		d.EnsureFingerprint()
+		if bundle.IsExempt(d) {
+			continue
+		}
+		if bundle.IsBaselined(d) {
+			d.Baselined = true
+		}
+		rep.Diagnostics = append(rep.Diagnostics, d)
+	}
+
+	// Run behavioral verifiers when requested (invar verify)
+	if req.RunVerifiers && e.opts.RunVerifiers != nil {
+		vResults, affectedFeats, vErr := e.opts.RunVerifiers(ctx, wsInfo.RootDir, bundle, wsInfo, profile)
+		rep.Verifications = vResults
+		rep.AffectedFeatures = affectedFeats
+		if vErr != nil {
+			rep.Status = report.StatusIncomplete
+			rep.ExitCode = classifyErrExit(ctx, vErr)
+			rep.IncompleteReason = vErr.Error()
+		}
+	}
+
+	// Attach ArchDiff when baseRef is present and .invar/ changed
+	baseRef := nonEmpty(req.BaseRef, bundle.Config.Spec.Governance.TrustedBaseRef)
+	if baseRef == "" && wsInfo.HeadCommit != "" {
+		baseRef = "HEAD"
+	}
+	if baseRef != "" && wsInfo.InvarModified {
+		if diffRep, diffErr := e.ArchDiff(ctx, wsInfo.RootDir, baseRef); diffErr == nil {
+			rep.ArchDiff = diffRep
+		}
+	}
+
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(ctx.Err(), context.Canceled) {
+		rep.Status = report.StatusIncomplete
+		rep.ExitCode = report.ExitTimeout
+		rep.IncompleteReason = ctx.Err().Error()
+	}
+
+	rep.Finalize(bundle.Config.Spec.Governance.FailOnWarn, time.Since(start))
+	return rep
+}
+
+// ArchDiff compares baseRef's .invar/ contracts against the current workspace .invar/ contracts.
+func (e *Engine) ArchDiff(ctx context.Context, startDir, baseRef string) (*report.ArchDiffReport, error) {
+	wsInfo, err := workspace.Discover(ctx, nonEmpty(startDir, "."), baseRef)
+	if err != nil {
+		return nil, err
+	}
+	if baseRef == "" {
+		baseRef = "HEAD"
+	}
+	newB, _, err := e.LoadBundle(ctx, wsInfo.RootDir, "")
+	if err != nil {
+		return nil, fmt.Errorf("compile workspace .invar/: %w", err)
+	}
+	oldB, _, oldErr := e.LoadBundle(ctx, wsInfo.RootDir, baseRef)
+	if oldErr != nil {
+		// Newly initialized .invar/ not yet in baseRef
+		emptyOld := &compiler.CompiledBundle{Packs: newB.Packs}
+		return compiler.DiffBundles(baseRef, emptyOld, newB), nil
+	}
+	return compiler.DiffBundles(baseRef, oldB, newB), nil
+}
+
+// BuildFullGraph loads the full workspace ProjectGraph and CompiledBundle for visualization/inspection.
+func (e *Engine) BuildFullGraph(ctx context.Context, startDir string) (*ir.ProjectGraph, *compiler.CompiledBundle, string, error) {
+	wsInfo, err := workspace.Discover(ctx, nonEmpty(startDir, "."), "")
+	if err != nil {
+		return nil, nil, "", err
+	}
+	bundle, _, err := e.LoadBundle(ctx, wsInfo.RootDir, "")
+	if err != nil {
+		return nil, nil, "", err
+	}
+	combined := ir.NewProjectGraph("multi", wsInfo.RootDir)
+	for _, drvCfg := range bundle.Config.Spec.Drivers {
+		drv := resolveDriver(drvCfg)
+		pg, err := drv.BuildGraph(ctx, ir.BuildOptions{
+			RootDir: wsInfo.RootDir,
+			Include: drvCfg.Include,
+			Options: drvCfg.Options,
+		})
+		if err != nil {
+			return nil, nil, "", err
+		}
+		combined.Merge(pg)
+	}
+	return combined, bundle, wsInfo.RootDir, nil
+}
+
+func resolveDriver(cfg compiler.DriverConfig) ir.LanguageDriver {
+	if len(cfg.Command) > 0 {
+		return external.New(cfg.Language, cfg.Command)
+	}
+	switch cfg.Language {
+	case "go", "golang":
+		return golang.New()
+	case "manifest", "yaml", "k8s":
+		return manifest.New()
+	default:
+		return external.New(cfg.Language, nil)
+	}
+}
+
+func loadUserGlobalAssets() (map[string]*compiler.PatternPack, []compiler.ConventionCard, error) {
+	globalRoot := fsx.GlobalHomeDir()
+	if globalRoot == "" {
+		return nil, nil, nil
+	}
+	if st, err := os.Stat(globalRoot); err != nil || !st.IsDir() {
+		return nil, nil, nil
+	}
+	gFS, err := fsx.NewOsFS(globalRoot)
+	if err != nil {
+		return nil, nil, err
+	}
+	packs, err := compiler.LoadPacksFromFS(gFS, "packs")
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, p := range packs {
+		p.Tier = "global"
+	}
+	cards, err := compiler.LoadCardsFromFS(gFS, "conventions", "global")
+	if err != nil {
+		return nil, nil, err
+	}
+	return packs, cards, nil
+}
+
+func toRelPath(rootDir, p string) string {
+	if p == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return filepath.ToSlash(p)
+	}
+	rel, err := filepath.Rel(rootDir, abs)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return filepath.ToSlash(p)
+	}
+	return filepath.ToSlash(rel)
+}
+
+func classifyErrExit(ctx context.Context, err error) int {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(ctx.Err(), context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return report.ExitTimeout
+	}
+	return report.ExitIncomplete
+}
+
+func nonEmpty(s, fallback string) string {
+	if strings.TrimSpace(s) != "" {
+		return s
+	}
+	return fallback
+}

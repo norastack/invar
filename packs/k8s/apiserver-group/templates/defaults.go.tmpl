@@ -1,0 +1,14 @@
+package {{ .version }}
+
+// SetDefaults_{{ .kind_pascal }} applies external wire defaults to {{ .kind_pascal }} without clobbering explicit zero values.
+func SetDefaults_{{ .kind_pascal }}(obj *{{ .kind_pascal }}) {
+	if obj == nil {
+		return
+	}
+	SetDefaults_{{ .kind_pascal }}Spec(&obj.Spec)
+}
+
+// SetDefaults_{{ .kind_pascal }}Spec applies defaults to {{ .kind_pascal }}Spec.
+func SetDefaults_{{ .kind_pascal }}Spec(spec *{{ .kind_pascal }}Spec) {
+	_ = spec
+}

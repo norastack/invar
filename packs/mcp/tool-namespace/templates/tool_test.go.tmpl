@@ -1,0 +1,27 @@
+package {{ .namespace_lower }}_test
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"{{ .modulePath }}/{{ .mcpRoot }}/tool/{{ .namespace_lower }}"
+)
+
+func TestToolSpecAndExecution(t *testing.T) {
+	spec := {{ .namespace_lower }}.{{ .tool_pascal }}ToolSpec()
+	if spec.Qualified == "" || spec.InputSchema["required"] == nil {
+		t.Fatalf("incomplete ToolSpec: %+v", spec)
+	}
+
+	errRes := spec.Execute(context.Background(), json.RawMessage(`{"target":""}`))
+	if !errRes.IsError {
+		t.Fatal("expected isError=true on empty target")
+	}
+
+	okRes := spec.Execute(context.Background(), json.RawMessage(`{"target":"cluster-a"}`))
+	if okRes.IsError || !strings.Contains(okRes.Text, "cluster-a") {
+		t.Fatalf("unexpected result: %+v", okRes)
+	}
+}

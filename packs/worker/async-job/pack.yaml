@@ -1,0 +1,62 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: worker/async-job
+  version: 1.0.0
+  summary: "State-driven async job watcher with Pending-only batch polling, bounded concurrency, retry/error tracking, and mandatory registration reachability"
+  languages: [go]
+  cardFile: card.md
+spec:
+  params:
+    workerRoot:          { type: path, default: "internal/jobserver" }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  scaffold:
+    params:
+      kind:       { type: pascal_ident, required: true }
+      workerRoot: { type: path, default: "internal/jobserver" }
+      modulePath: { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/doc.go.tmpl
+        to: "${workerRoot}/watcher/${kind_lower}/doc.go"
+        role: plumbing
+        skipIfExists: true
+      - template: templates/watcher.go.tmpl
+        to: "${workerRoot}/watcher/${kind_lower}/watcher.go"
+        role: slot
+      - template: templates/watcher_test.go.tmpl
+        to: "${workerRoot}/watcher/${kind_lower}/watcher_test.go"
+        role: slot
+    editableSlots:
+      - id: SLOT-JOB-PROCESSOR
+        path: "${workerRoot}/watcher/${kind_lower}/watcher.go"
+        symbols: ["Watcher.processJob"]
+        instruction: "Implement idempotent job execution; return error on transient failure so retry_count and last_error are persisted"
+    protectedPlumbing:
+      paths:
+        - "${workerRoot}/watcher/${kind_lower}/doc.go"
+      policy: "Async watchers must query Pending records with bounded batch limits and never scan unbounded full tables"
+    wiringContract:
+      steps:
+        - "Register ${kind_lower}.NewWatcher in ${workerRoot} / cmd/<jobserver> (enforced by PACK-JOB-REACHABLE — never leave watcher imports commented out)"
+
+  invariants:
+    - id: PACK-JOB-NO-PANIC
+      kind: go.no-panic
+      match:
+        paths: ["${workerRoot}/watcher/**/*.go"]
+      rationale: "Async job workers must capture failures in retry_count/last_error instead of panicking or exiting the worker process."
+
+    - id: PACK-JOB-COMPANION-TEST
+      kind: archetype.companion-files
+      forEach:
+        glob: "${workerRoot}/watcher/{kind}/watcher.go"
+      requireFiles:
+        - "${workerRoot}/watcher/${kind}/watcher_test.go"
+      rationale: "Every async job watcher requires a companion unit test verifying Pending -> Succeeded/Failed state transitions and retry bounds."
+
+    - id: PACK-JOB-REACHABLE
+      kind: arch.reachability
+      targets: ["${workerRoot}/watcher/*"]
+      reachableFrom: "${mustBeReachableFrom}"
+      rationale: "Every async job watcher must be actively wired into the jobserver composition root (catches commented-out or forgotten watcher registrations)."

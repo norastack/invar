@@ -1,0 +1,6 @@
+// +k8s:deepcopy-gen=package
+// +k8s:conversion-gen={{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}
+// +groupName={{ .group_lower }}.{{ .domain }}
+
+// Package {{ .version }} contains the {{ .version }} external Spoke API types for {{ .group_lower }}.{{ .domain }}.
+package {{ .version }}

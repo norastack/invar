@@ -1,0 +1,38 @@
+// Package e2e exercises the served Kubernetes control plane end-to-end against a live cluster.
+package e2e
+
+import (
+	"context"
+	"errors"
+	"os"
+	"time"
+)
+
+// RequireKubeconfig returns the configured kubeconfig path or empty string when skipped.
+func RequireKubeconfig() string {
+	return os.Getenv("KUBECONFIG")
+}
+
+// PollUntilConverged polls check at interval until it returns true or timeout elapses, without bare sleeps in specs.
+func PollUntilConverged(ctx context.Context, interval, timeout time.Duration, check func(ctx context.Context) (bool, error)) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		done, err := check(ctx)
+		if err != nil {
+			return err
+		}
+		if done {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return errors.New("timed out waiting for control-plane status convergence")
+		case <-ticker.C:
+		}
+	}
+}

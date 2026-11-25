@@ -1,0 +1,135 @@
+package {{ .kind_lower }}_test
+
+import (
+	"context"
+{{- if eq .variant "external-lifecycle" }}
+	"errors"
+{{- end }}
+	"testing"
+
+	"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/{{ .kind_lower }}"
+)
+
+type fakeClient struct {
+	obj *{{ .kind_lower }}.{{ .kind_pascal }}
+}
+
+func (f *fakeClient) Get(_ context.Context, _ string, out *{{ .kind_lower }}.{{ .kind_pascal }}) (bool, error) {
+	if f.obj == nil {
+		return false, nil
+	}
+	*out = *f.obj
+	return true, nil
+}
+
+func (f *fakeClient) Update(_ context.Context, obj *{{ .kind_lower }}.{{ .kind_pascal }}) error {
+	cp := *obj
+	cp.Status = f.obj.Status
+	f.obj = &cp
+	return nil
+}
+
+func (f *fakeClient) Status() {{ .kind_lower }}.StatusWriter {
+	return fakeStatusWriter{f: f}
+}
+
+type fakeStatusWriter struct{ f *fakeClient }
+
+func (s fakeStatusWriter) Patch(_ context.Context, obj, _ *{{ .kind_lower }}.{{ .kind_pascal }}) error {
+	s.f.obj.Status = obj.Status
+	return nil
+}
+{{ if eq .variant "external-lifecycle" }}
+type failingCleanupProvider struct {
+	failCleanup bool
+	cleaned     bool
+}
+
+func (p *failingCleanupProvider) Ensure(_ context.Context, _ *{{ .kind_lower }}.{{ .kind_pascal }}) ({{ .kind_lower }}.Observation, error) {
+	return {{ .kind_lower }}.Observation{Ready: true, Message: "ok"}, nil
+}
+
+func (p *failingCleanupProvider) Cleanup(_ context.Context, _ *{{ .kind_lower }}.{{ .kind_pascal }}) error {
+	if p.failCleanup {
+		return errors.New("backend busy")
+	}
+	p.cleaned = true
+	return nil
+}
+
+func TestControllerExternalLifecycleAndFinalizerSafety(t *testing.T) {
+	ctx := context.Background()
+	prov := &failingCleanupProvider{failCleanup: true}
+	reg := {{ .kind_lower }}.NewProviderRegistry()
+	reg.Register("custom", prov)
+
+	fc := &fakeClient{
+		obj: &{{ .kind_lower }}.{{ .kind_pascal }}{
+			Namespace:  "default",
+			Name:       "item-1",
+			Generation: 5,
+			Spec:       {{ .kind_lower }}.{{ .kind_pascal }}Spec{ProviderType: "custom"},
+		},
+	}
+	ctrl := {{ .kind_lower }}.NewController(fc, reg)
+
+	if _, err := ctrl.Reconcile(ctx, "default/item-1"); err != nil {
+		t.Fatalf("attach finalizer failed: %v", err)
+	}
+	if len(fc.obj.Finalizers) != 1 {
+		t.Fatalf("expected finalizer attached, got %v", fc.obj.Finalizers)
+	}
+
+	if _, err := ctrl.Reconcile(ctx, "default/item-1"); err != nil {
+		t.Fatalf("sync reconcile failed: %v", err)
+	}
+	if fc.obj.Status.Phase != {{ .kind_lower }}.PhaseReady || fc.obj.Status.ObservedGeneration != 5 {
+		t.Fatalf("unexpected status: %+v", fc.obj.Status)
+	}
+
+	fc.obj.DeletionTimestampUnix = 1700000100
+	if _, err := ctrl.Reconcile(ctx, "default/item-1"); err == nil {
+		t.Fatal("expected cleanup error, got nil")
+	}
+	if len(fc.obj.Finalizers) == 0 {
+		t.Fatal("finalizer was prematurely removed despite cleanup failure")
+	}
+
+	prov.failCleanup = false
+	if _, err := ctrl.Reconcile(ctx, "default/item-1"); err != nil {
+		t.Fatalf("cleanup retry failed: %v", err)
+	}
+	if !prov.cleaned || len(fc.obj.Finalizers) != 0 {
+		t.Fatalf("expected cleaned=true and finalizer removed, got cleaned=%v finalizers=%v", prov.cleaned, fc.obj.Finalizers)
+	}
+}
+{{ else }}
+func TestControllerConvergenceWithoutUnneededFinalizer(t *testing.T) {
+	ctx := context.Background()
+	fc := &fakeClient{
+		obj: &{{ .kind_lower }}.{{ .kind_pascal }}{
+			Namespace:  "default",
+			Name:       "item-1",
+			Generation: 3,
+{{- if eq .variant "observer" }}
+			Spec: {{ .kind_lower }}.{{ .kind_pascal }}Spec{SecretName: "creds"},
+{{- else if eq .variant "owned-resource" }}
+			Spec: {{ .kind_lower }}.{{ .kind_pascal }}Spec{Image: "runner:v1"},
+{{- else }}
+			Spec: {{ .kind_lower }}.{{ .kind_pascal }}Spec{Replicas: 2},
+{{- end }}
+		},
+	}
+	ctrl := {{ .kind_lower }}.NewController(fc, nil)
+
+	if _, err := ctrl.Reconcile(ctx, "default/item-1"); err != nil {
+		t.Fatalf("reconcile failed: %v", err)
+	}
+	if len(fc.obj.Finalizers) != 0 {
+		t.Fatalf("expected zero finalizers on {{ .variant }} controller, got %v", fc.obj.Finalizers)
+	}
+	if fc.obj.Status.Phase != {{ .kind_lower }}.PhaseReady || fc.obj.Status.ObservedGeneration != 3 {
+		t.Fatalf("unexpected status: %+v", fc.obj.Status)
+	}
+}
+{{ end }}

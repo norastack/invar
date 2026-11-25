@@ -1,0 +1,7 @@
+_output/
+bin/
+dist/
+*.out
+coverage.txt
+*.test
+.DS_Store

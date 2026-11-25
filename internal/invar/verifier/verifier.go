@@ -1,0 +1,298 @@
+// Package verifier executes bounded-timeout behavioral verification commands
+// (`codegen.verify`, `go.build-*`, `go.test-*`, and `FeatureMap` verifiers).
+//
+// Architectural Invariant (INV-SELF-004): sanctioned subprocess execution package.
+package verifier
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/LiangNing7/invar/internal/invar/compiler"
+	"github.com/LiangNing7/invar/internal/invar/driver/golang"
+	"github.com/LiangNing7/invar/internal/invar/feature"
+	"github.com/LiangNing7/invar/internal/invar/fsx"
+	"github.com/LiangNing7/invar/internal/invar/workspace"
+	"github.com/LiangNing7/invar/pkg/ir"
+	"github.com/LiangNing7/invar/pkg/report"
+)
+
+const defaultStepTimeout = 2 * time.Minute
+
+// Run executes all verifiers configured for `profile` in bundle.Config.Spec.Profiles[profile].
+func Run(ctx context.Context, rootDir string, bundle *compiler.CompiledBundle, wsInfo *workspace.Info, profile string) ([]report.VerificationResult, []string, error) {
+	profSpec, ok := bundle.Config.Spec.Profiles[profile]
+	if !ok || len(profSpec.Verifiers) == 0 {
+		return nil, nil, nil
+	}
+
+	// Build Go graph once if needed for reverse-dependency test/feature scoping
+	var pg *ir.ProjectGraph
+	var goInclude []string
+	for _, drv := range bundle.Config.Spec.Drivers {
+		if drv.Language == "go" || drv.Language == "golang" {
+			goInclude = drv.Include
+			pg, _ = golang.New().BuildGraph(ctx, ir.BuildOptions{RootDir: rootDir, Include: drv.Include})
+			break
+		}
+	}
+
+	fullScope := profSpec.Scope == "full" || profile == "ci" || profile == "release"
+	affected := feature.AnalyzeAffected(bundle, pg, wsInfo.ChangedFiles, fullScope)
+	affectedIDs := make([]string, 0, len(affected))
+	for _, af := range affected {
+		affectedIDs = append(affectedIDs, af.Feature.ID)
+	}
+
+	goBin := resolveGoBinary()
+	allGoPkgs := goPatternsFromInclude(goInclude)
+	affectedPkgs := computeAffectedGoPackages(rootDir, pg, wsInfo.ChangedFiles, fullScope, allGoPkgs)
+
+	var results []report.VerificationResult
+	for _, vid := range profSpec.Verifiers {
+		switch vid {
+		case "codegen.verify":
+			if cmdArgs, timeout, found := resolveCodegenVerify(rootDir, bundle, profile); found {
+				results = append(results, runCmd(ctx, rootDir, "codegen.verify", "", nil, cmdArgs, timeout))
+			}
+
+		case "go.build-affected":
+			if len(affectedPkgs) > 0 {
+				args := append([]string{goBin, "build"}, affectedPkgs...)
+				results = append(results, runCmd(ctx, rootDir, vid, "", affectedPkgs, args, defaultStepTimeout))
+			}
+
+		case "go.test-affected":
+			if len(affectedPkgs) > 0 {
+				args := append([]string{goBin, "test", "-count=1"}, affectedPkgs...)
+				results = append(results, runCmd(ctx, rootDir, vid, "", affectedPkgs, args, defaultStepTimeout))
+			}
+
+		case "go.build-all":
+			if hasGoMod(rootDir) {
+				args := append([]string{goBin, "build"}, allGoPkgs...)
+				results = append(results, runCmd(ctx, rootDir, vid, "", allGoPkgs, args, defaultStepTimeout))
+			}
+
+		case "go.test-race":
+			if hasGoMod(rootDir) {
+				args := append([]string{goBin, "test", "-race", "-count=1"}, allGoPkgs...)
+				results = append(results, runCmd(ctx, rootDir, vid, "", allGoPkgs, args, 5*time.Minute))
+			}
+
+		case "feature.affected-fast":
+			results = append(results, runFeatureVerifiers(ctx, rootDir, affected, []string{"fast", "task"})...)
+
+		case "feature.affected-ci":
+			results = append(results, runFeatureVerifiers(ctx, rootDir, affected, []string{"fast", "task", "ci"})...)
+
+		case "feature.all":
+			allFeats := feature.AnalyzeAffected(bundle, pg, nil, true)
+			results = append(results, runFeatureVerifiers(ctx, rootDir, allFeats, []string{"fast", "task", "ci", "release"})...)
+		}
+	}
+
+	return results, affectedIDs, nil
+}
+
+func runFeatureVerifiers(ctx context.Context, rootDir string, affected []feature.AffectedFeature, allowedProfiles []string) []report.VerificationResult {
+	allow := make(map[string]bool, len(allowedProfiles))
+	for _, p := range allowedProfiles {
+		allow[p] = true
+	}
+	var out []report.VerificationResult
+	for _, af := range affected {
+		for _, fv := range af.Feature.Verifiers {
+			if !allow[fv.Profile] || len(fv.Command) == 0 {
+				continue
+			}
+			timeout := defaultStepTimeout
+			if fv.Timeout != "" {
+				if d, err := time.ParseDuration(fv.Timeout); err == nil && d > 0 {
+					timeout = d
+				}
+			}
+			cmdArgs := append([]string(nil), fv.Command...)
+			if cmdArgs[0] == "go" {
+				cmdArgs[0] = resolveGoBinary()
+			}
+			out = append(out, runCmd(ctx, rootDir, "feature:"+af.Feature.ID+":"+fv.Profile, af.Feature.ID, af.Feature.Owners, cmdArgs, timeout))
+		}
+	}
+	return out
+}
+
+func resolveCodegenVerify(rootDir string, bundle *compiler.CompiledBundle, profile string) ([]string, time.Duration, bool) {
+	// 1. Check bound PatternPack verifiers for codegen.verify
+	for _, bind := range bundle.Architecture.Spec.ArchetypeBindings {
+		p := bundle.Packs[bind.Uses]
+		if p == nil {
+			continue
+		}
+		for _, pv := range p.Spec.Verifiers {
+			if pv.ID == "codegen.verify" && len(pv.Command) > 0 && containsProfile(pv.Profiles, profile) {
+				dur := defaultStepTimeout
+				if pv.Timeout != "" {
+					if d, err := time.ParseDuration(pv.Timeout); err == nil && d > 0 {
+						dur = d
+					}
+				}
+				return pv.Command, dur, true
+			}
+		}
+	}
+	// 2. Check if repository Makefile defines a `verify-codegen:` target
+	if data, err := os.ReadFile(filepath.Join(rootDir, "Makefile")); err == nil {
+		for _, line := range strings.Split(string(data), "\n") {
+			if strings.HasPrefix(line, "verify-codegen:") {
+				return []string{"make", "verify-codegen"}, defaultStepTimeout, true
+			}
+		}
+	}
+	return nil, 0, false
+}
+
+func goPatternsFromInclude(include []string) []string {
+	if len(include) == 0 {
+		return []string{"./..."}
+	}
+	var out []string
+	seen := make(map[string]bool, len(include))
+	for _, inc := range include {
+		trimmed := strings.TrimSpace(inc)
+		if trimmed == "" || trimmed == "./..." || trimmed == "**" || trimmed == "**/*" {
+			return []string{"./..."}
+		}
+		trimmed = strings.TrimPrefix(trimmed, "./")
+		var pat string
+		switch {
+		case strings.HasSuffix(trimmed, "/**"):
+			pat = "./" + strings.TrimSuffix(trimmed, "/**") + "/..."
+		case strings.HasSuffix(trimmed, "/..."):
+			pat = "./" + trimmed
+		default:
+			pat = "./" + strings.TrimSuffix(trimmed, "/") + "/..."
+		}
+		if !seen[pat] {
+			seen[pat] = true
+			out = append(out, pat)
+		}
+	}
+	if len(out) == 0 {
+		return []string{"./..."}
+	}
+	return out
+}
+
+func computeAffectedGoPackages(rootDir string, pg *ir.ProjectGraph, changedFiles []string, fullScope bool, allGoPkgs []string) []string {
+	if !hasGoMod(rootDir) {
+		return nil
+	}
+	if fullScope || len(changedFiles) == 0 {
+		return allGoPkgs
+	}
+	impacted := make(map[string]bool)
+	var queue []string
+	for _, cf := range changedFiles {
+		norm := filepath.ToSlash(cf)
+		if !strings.HasSuffix(norm, ".go") && norm != "go.mod" && norm != "go.sum" {
+			continue
+		}
+		if norm == "go.mod" || norm == "go.sum" {
+			return allGoPkgs
+		}
+		dir := filepath.ToSlash(filepath.Dir(norm))
+		impacted[dir] = true
+		queue = append(queue, dir)
+	}
+	if pg != nil {
+		revAdj := make(map[string][]string)
+		for _, e := range pg.Edges {
+			if !e.IsExternal && !e.IsStdlib && e.FromRelDir != "" && e.ToRelDir != "" {
+				revAdj[e.ToRelDir] = append(revAdj[e.ToRelDir], e.FromRelDir)
+			}
+		}
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			for _, dep := range revAdj[cur] {
+				if !impacted[dep] {
+					impacted[dep] = true
+					queue = append(queue, dep)
+				}
+			}
+		}
+	}
+	if len(impacted) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(impacted))
+	for d := range impacted {
+		if d == "." || d == "" {
+			out = append(out, ".")
+		} else {
+			out = append(out, "./"+d)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func runCmd(parentCtx context.Context, rootDir, verifierID, featureID string, targets, cmdArgs []string, timeout time.Duration) report.VerificationResult {
+	start := time.Now()
+	stepCtx, cancel := context.WithTimeout(parentCtx, timeout)
+	defer cancel()
+
+	c := exec.CommandContext(stepCtx, cmdArgs[0], cmdArgs[1:]...)
+	c.Dir = rootDir
+	c.Env = fsx.EnvWithGoPath(rootDir)
+	var combined bytes.Buffer
+	c.Stdout = &combined
+	c.Stderr = &combined
+
+	err := c.Run()
+	status := report.StatusPass
+	if err != nil {
+		status = report.StatusFail
+	}
+	outStr := strings.TrimSpace(combined.String())
+	if len(outStr) > 4096 {
+		outStr = outStr[:4096] + "\n... [truncated]"
+	}
+	return report.VerificationResult{
+		VerifierID: verifierID,
+		FeatureID:  featureID,
+		Status:     status,
+		Targets:    targets,
+		Command:    strings.Join(cmdArgs, " "),
+		Output:     outStr,
+		DurationMs: time.Since(start).Milliseconds(),
+	}
+}
+
+func resolveGoBinary() string {
+	return fsx.ResolveGoBin()
+}
+
+func hasGoMod(rootDir string) bool {
+	_, err := os.Stat(filepath.Join(rootDir, "go.mod"))
+	return err == nil
+}
+
+func containsProfile(list []string, target string) bool {
+	if len(list) == 0 {
+		return true
+	}
+	for _, p := range list {
+		if p == target {
+			return true
+		}
+	}
+	return false
+}

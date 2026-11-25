@@ -1,0 +1,56 @@
+package {{ .kind_lower }}_test
+
+import (
+	"context"
+	"testing"
+
+	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}"
+	"{{ .modulePath }}/{{ .registryRoot }}/{{ .group_lower }}/{{ .kind_lower }}/storage"
+)
+
+func TestStrategySpecStatusAndMetadataIsolation(t *testing.T) {
+	ctx := context.Background()
+	st, err := storage.NewStorage()
+	if err != nil {
+		t.Fatalf("NewStorage failed: %v", err)
+	}
+
+	obj := &{{ .group_lower }}.{{ .kind_pascal }}{
+		ObjectMeta: {{ .group_lower }}.ObjectMeta{
+			Name:   "demo",
+			Labels: map[string]string{"owner": "team-a"},
+		},
+		Spec:   {{ .group_lower }}.{{ .kind_pascal }}Spec{Description: "v1"},
+		Status: {{ .group_lower }}.{{ .kind_pascal }}Status{Phase: "SpoofedByClient"},
+	}
+	st.{{ .kind_pascal }}.Strategy.PrepareForCreate(ctx, obj)
+	if obj.Status.Phase != "" || obj.Generation != 1 {
+		t.Fatalf("PrepareForCreate failed to clear status or init generation: %+v", obj)
+	}
+	if err := st.{{ .kind_pascal }}.Strategy.Validate(ctx, obj); err != nil {
+		t.Fatalf("Validate failed: %v", err)
+	}
+
+	// Simulate controller updating /status while attempting to tamper with Spec and Labels
+	withStatus := *obj
+	withStatus.Labels = map[string]string{"owner": "tampered"}
+	withStatus.Spec.Description = "MutatedViaStatusEndpoint"
+	withStatus.Status.Phase = "Ready"
+	withStatus.Status.ObservedGeneration = 1
+	st.Status.Strategy.PrepareForUpdate(ctx, &withStatus, obj)
+	if withStatus.Spec.Description != "v1" {
+		t.Fatalf("StatusStrategy allowed Spec mutation: %+v", withStatus.Spec)
+	}
+	if withStatus.Labels["owner"] != "team-a" {
+		t.Fatalf("StatusStrategy failed to ResetObjectMetaForStatus labels: %+v", withStatus.Labels)
+	}
+
+	// Simulate user updating Spec on main endpoint
+	updatedSpec := withStatus
+	updatedSpec.Spec.Description = "v2"
+	updatedSpec.Status.Phase = "OverwrittenByClient"
+	st.{{ .kind_pascal }}.Strategy.PrepareForUpdate(ctx, &updatedSpec, &withStatus)
+	if updatedSpec.Status.Phase != "Ready" || updatedSpec.Generation != 2 {
+		t.Fatalf("Main PrepareForUpdate failed to preserve Status or bump Generation: %+v", updatedSpec)
+	}
+}

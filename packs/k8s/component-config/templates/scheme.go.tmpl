@@ -1,0 +1,18 @@
+// Package scheme registers internal and v1beta1 ComponentConfig types for decoding and defaulting.
+package scheme
+
+import (
+{{- if eq .variant "shared" }}
+	"{{ .modulePath }}/{{ .controllerRoot }}/apis/config"
+	"{{ .modulePath }}/{{ .controllerRoot }}/apis/config/v1beta1"
+{{- else }}
+	"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/apis/config"
+	"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/apis/config/v1beta1"
+{{- end }}
+)
+
+// GroupName exposes the registered ComponentConfig group name.
+const GroupName = config.GroupName
+
+// ExternalVersion exposes the registered external ComponentConfig version.
+const ExternalVersion = v1beta1.Version
