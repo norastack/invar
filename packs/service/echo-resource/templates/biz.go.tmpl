@@ -1,0 +1,85 @@
+package {{ .kind_lower }}
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/model"
+)
+
+// Store is the consumer-owned persistence port for {{ .kind_pascal }} business logic.
+type Store interface {
+	Create(ctx context.Context, item *model.{{ .kind_pascal }}) error
+	Get(ctx context.Context, id string) (*model.{{ .kind_pascal }}, error)
+	List(ctx context.Context) ([]*model.{{ .kind_pascal }}, error)
+	Delete(ctx context.Context, id string) error
+}
+
+// Service orchestrates transport-agnostic {{ .kind_pascal }} business rules.
+// SLOT(SLOT-ECHO-BIZ): Implement domain invariants, authorization checks, and workflows.
+type Service struct {
+	store Store
+}
+
+// NewService constructs a {{ .kind_pascal }} business Service.
+func NewService(st Store) *Service {
+	return &Service{store: st}
+}
+
+// Validate{{ .kind_pascal }} enforces input rules before persistence.
+func Validate{{ .kind_pascal }}(item *model.{{ .kind_pascal }}) error {
+	if item == nil || strings.TrimSpace(item.ID) == "" {
+		return fmt.Errorf("id is required: %w", model.ErrInvalid{{ .kind_pascal }})
+	}
+	if strings.TrimSpace(item.Name) == "" {
+		return fmt.Errorf("name is required: %w", model.ErrInvalid{{ .kind_pascal }})
+	}
+	return nil
+}
+
+// Create validates and persists a new {{ .kind_pascal }}.
+func (s *Service) Create(ctx context.Context, item *model.{{ .kind_pascal }}) (*model.{{ .kind_pascal }}, error) {
+	if err := Validate{{ .kind_pascal }}(item); err != nil {
+		return nil, err
+	}
+	created := *item
+	created.CreatedAt = time.Now().UTC()
+	if err := s.store.Create(ctx, &created); err != nil {
+		return nil, fmt.Errorf("create {{ .kind_lower }} %s: %w", created.ID, err)
+	}
+	return &created, nil
+}
+
+// Get fetches a {{ .kind_pascal }} by ID.
+func (s *Service) Get(ctx context.Context, id string) (*model.{{ .kind_pascal }}, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, fmt.Errorf("id is required: %w", model.ErrInvalid{{ .kind_pascal }})
+	}
+	item, err := s.store.Get(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("get {{ .kind_lower }} %s: %w", id, err)
+	}
+	return item, nil
+}
+
+// List returns all {{ .kind_pascal }} items.
+func (s *Service) List(ctx context.Context) ([]*model.{{ .kind_pascal }}, error) {
+	items, err := s.store.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list {{ .kind_plural }}: %w", err)
+	}
+	return items, nil
+}
+
+// Delete removes a {{ .kind_pascal }} by ID.
+func (s *Service) Delete(ctx context.Context, id string) error {
+	if strings.TrimSpace(id) == "" {
+		return fmt.Errorf("id is required: %w", model.ErrInvalid{{ .kind_pascal }})
+	}
+	if err := s.store.Delete(ctx, id); err != nil {
+		return fmt.Errorf("delete {{ .kind_lower }} %s: %w", id, err)
+	}
+	return nil
+}

@@ -1,0 +1,106 @@
+package server
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+const (
+	requestIDHeader     = "X-Request-ID"
+	requestIDContextKey = "request_id"
+)
+
+var requestSeq atomic.Uint64
+
+func generateRequestID() string {
+	var buf [8]byte
+	if _, err := rand.Read(buf[:]); err == nil {
+		return hex.EncodeToString(buf[:])
+	}
+	return fmt.Sprintf("req-%d", requestSeq.Add(1))
+}
+
+// RequestIDMiddleware ensures every HTTP request carries an X-Request-ID header and context value.
+func RequestIDMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		reqID := strings.TrimSpace(c.GetHeader(requestIDHeader))
+		if reqID == "" {
+			reqID = generateRequestID()
+		}
+		c.Set(requestIDContextKey, reqID)
+		c.Writer.Header().Set(requestIDHeader, reqID)
+		c.Next()
+	}
+}
+
+// SlogRequestMiddleware records structured latency and status logs for every HTTP request.
+func SlogRequestMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+
+		status := c.Writer.Status()
+		routePath := c.FullPath()
+		if routePath == "" {
+			routePath = c.Request.URL.Path
+		}
+		reqID := c.GetString(requestIDContextKey)
+		durationMS := time.Since(start).Milliseconds()
+
+		switch {
+		case status >= http.StatusInternalServerError:
+			slog.Error("http request failed",
+				"method", c.Request.Method,
+				"path", routePath,
+				"status", status,
+				"request_id", reqID,
+				"duration_ms", durationMS,
+			)
+		case status >= http.StatusBadRequest:
+			slog.Warn("http request client error",
+				"method", c.Request.Method,
+				"path", routePath,
+				"status", status,
+				"request_id", reqID,
+				"duration_ms", durationMS,
+			)
+		default:
+			slog.Info("http request completed",
+				"method", c.Request.Method,
+				"path", routePath,
+				"status", status,
+				"request_id", reqID,
+				"duration_ms", durationMS,
+			)
+		}
+	}
+}
+
+// RecoveryMiddleware catches unexpected panics in Gin handlers and returns 500 Internal Server Error.
+func RecoveryMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("gin handler panic recovered",
+					"method", c.Request.Method,
+					"path", c.Request.URL.Path,
+					"request_id", c.GetString(requestIDContextKey),
+					"panic", r,
+				)
+				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
+					"code":    "Internal",
+					"message": "internal server error",
+				})
+			}
+		}()
+		c.Next()
+	}
+}

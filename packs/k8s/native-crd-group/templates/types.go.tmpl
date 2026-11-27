@@ -1,3 +1,116 @@
+{{- if eq .runtime "controller-runtime" -}}
+package {{ .version }}
+
+import (
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+)
+
+// +kubebuilder:object:root=true
+// +kubebuilder:subresource:status
+// +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
+
+// {{ .kind_pascal }} is the Schema for the {{ .kind_plural }} Kubernetes CRD API.
+// SLOT(SLOT-CRD-SCHEMA): Define Spec and Status fields with json: and kubebuilder validation tags.
+type {{ .kind_pascal }} struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata,omitempty"`
+
+	Spec   {{ .kind_pascal }}Spec   `json:"spec,omitempty"`
+	Status {{ .kind_pascal }}Status `json:"status,omitempty"`
+}
+
+// {{ .kind_pascal }}Spec defines the desired state of {{ .kind_pascal }}.
+type {{ .kind_pascal }}Spec struct {
+	Replicas     int32  `json:"replicas,omitempty"`
+	Suspend      bool   `json:"suspend,omitempty"`
+	ProviderType string `json:"providerType,omitempty"`
+	SecretName   string `json:"secretName,omitempty"`
+	Image        string `json:"image,omitempty"`
+}
+
+// {{ .kind_pascal }}Status defines the observed state of {{ .kind_pascal }}.
+type {{ .kind_pascal }}Status struct {
+	ObservedGeneration int64  `json:"observedGeneration,omitempty"`
+	Phase              string `json:"phase,omitempty"`
+	ReadyReplicas      int32  `json:"readyReplicas,omitempty"`
+	Reason             string `json:"reason,omitempty"`
+	Message            string `json:"message,omitempty"`
+}
+
+// +kubebuilder:object:root=true
+// +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
+
+// {{ .kind_pascal }}List contains a list of {{ .kind_pascal }}.
+type {{ .kind_pascal }}List struct {
+	metav1.TypeMeta `json:",inline"`
+	metav1.ListMeta `json:"metadata,omitempty"`
+	Items           []{{ .kind_pascal }} `json:"items"`
+}
+
+var (
+	_ runtime.Object = (*{{ .kind_pascal }})(nil)
+	_ runtime.Object = (*{{ .kind_pascal }}List)(nil)
+)
+
+// DeepCopyInto copies the receiver into out.
+func (in *{{ .kind_pascal }}) DeepCopyInto(out *{{ .kind_pascal }}) {
+	*out = *in
+	out.TypeMeta = in.TypeMeta
+	in.ObjectMeta.DeepCopyInto(&out.ObjectMeta)
+	out.Spec = in.Spec
+	out.Status = in.Status
+}
+
+// DeepCopy creates a deep copy of {{ .kind_pascal }}.
+func (in *{{ .kind_pascal }}) DeepCopy() *{{ .kind_pascal }} {
+	if in == nil {
+		return nil
+	}
+	out := new({{ .kind_pascal }})
+	in.DeepCopyInto(out)
+	return out
+}
+
+// DeepCopyObject implements runtime.Object.
+func (in *{{ .kind_pascal }}) DeepCopyObject() runtime.Object {
+	if c := in.DeepCopy(); c != nil {
+		return c
+	}
+	return nil
+}
+
+// DeepCopyInto copies the receiver list into out.
+func (in *{{ .kind_pascal }}List) DeepCopyInto(out *{{ .kind_pascal }}List) {
+	*out = *in
+	out.TypeMeta = in.TypeMeta
+	in.ListMeta.DeepCopyInto(&out.ListMeta)
+	if in.Items != nil {
+		out.Items = make([]{{ .kind_pascal }}, len(in.Items))
+		for i := range in.Items {
+			in.Items[i].DeepCopyInto(&out.Items[i])
+		}
+	}
+}
+
+// DeepCopy creates a deep copy of {{ .kind_pascal }}List.
+func (in *{{ .kind_pascal }}List) DeepCopy() *{{ .kind_pascal }}List {
+	if in == nil {
+		return nil
+	}
+	out := new({{ .kind_pascal }}List)
+	in.DeepCopyInto(out)
+	return out
+}
+
+// DeepCopyObject implements runtime.Object.
+func (in *{{ .kind_pascal }}List) DeepCopyObject() runtime.Object {
+	if c := in.DeepCopy(); c != nil {
+		return c
+	}
+	return nil
+}
+{{- else -}}
 package {{ .version }}
 
 // +kubebuilder:object:root=true
@@ -26,3 +139,4 @@ type {{ .kind_pascal }}Status struct {
 	Phase              string `json:"phase,omitempty"`
 	ReadyReplicas      int32  `json:"readyReplicas,omitempty"`
 }
+{{- end -}}

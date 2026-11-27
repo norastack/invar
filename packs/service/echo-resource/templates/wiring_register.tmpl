@@ -1,0 +1,3 @@
+	{{ .kind_camel }}Store := store.New{{ .kind_pascal }}Store()
+	{{ .kind_camel }}Biz := {{ .kind_lower }}.NewService({{ .kind_camel }}Store)
+	handler.New{{ .kind_pascal }}Handler({{ .kind_camel }}Biz).RegisterRoutes(v1)

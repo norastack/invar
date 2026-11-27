@@ -1,0 +1,151 @@
+package server_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/server"
+)
+
+func Test{{ .kind_pascal }}GinHTTPRoundTrip(t *testing.T) {
+	srv := server.New(server.Config{})
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	baseURL := ts.URL
+
+	// 1. Verify /healthz and /readyz probes and X-Request-ID header.
+	for _, probePath := range []string{"/healthz", "/readyz"} {
+		resp, err := client.Get(baseURL + probePath)
+		if err != nil {
+			t.Fatalf("GET %s failed: %v", probePath, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 on %s, got %d", probePath, resp.StatusCode)
+		}
+		if resp.Header.Get("X-Request-ID") == "" {
+			t.Fatalf("expected X-Request-ID header on %s", probePath)
+		}
+	}
+
+	// 2. Verify POST invalid payload returns 400 Bad Request.
+	badResp, err := client.Post(baseURL+"/api/v1/{{ .kind_plural }}", "application/json", bytes.NewBufferString(`{"id":"id-1","name":""}`))
+	if err != nil {
+		t.Fatalf("POST invalid payload failed: %v", err)
+	}
+	_ = badResp.Body.Close()
+	if badResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 BadRequest for empty name, got %d", badResp.StatusCode)
+	}
+
+	malformedResp, err := client.Post(baseURL+"/api/v1/{{ .kind_plural }}", "application/json", bytes.NewBufferString(`{invalid`))
+	if err != nil {
+		t.Fatalf("POST malformed JSON failed: %v", err)
+	}
+	_ = malformedResp.Body.Close()
+	if malformedResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 BadRequest for malformed JSON, got %d", malformedResp.StatusCode)
+	}
+
+	// 3. Verify POST valid payload returns 201 Created.
+	createResp, err := client.Post(baseURL+"/api/v1/{{ .kind_plural }}", "application/json", bytes.NewBufferString(`{"id":"id-1","name":"first-{{ .kind_lower }}"}`))
+	if err != nil {
+		t.Fatalf("POST /api/v1/{{ .kind_plural }} failed: %v", err)
+	}
+	var created struct {
+		ID        string    `json:"id"`
+		Name      string    `json:"name"`
+		CreatedAt time.Time `json:"created_at"`
+	}
+	if err := json.NewDecoder(createResp.Body).Decode(&created); err != nil {
+		_ = createResp.Body.Close()
+		t.Fatalf("decode create response: %v", err)
+	}
+	_ = createResp.Body.Close()
+	if createResp.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201 Created, got %d", createResp.StatusCode)
+	}
+	if createResp.Header.Get("X-Request-ID") == "" {
+		t.Fatal("expected X-Request-ID header on POST response")
+	}
+	if created.ID != "id-1" || created.Name != "first-{{ .kind_lower }}" || created.CreatedAt.IsZero() {
+		t.Fatalf("unexpected create payload: %+v", created)
+	}
+
+	// 4. Verify GET by ID returns 200 OK.
+	getResp, err := client.Get(baseURL + "/api/v1/{{ .kind_plural }}/id-1")
+	if err != nil {
+		t.Fatalf("GET /api/v1/{{ .kind_plural }}/id-1 failed: %v", err)
+	}
+	var fetched struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(getResp.Body).Decode(&fetched); err != nil {
+		_ = getResp.Body.Close()
+		t.Fatalf("decode get response: %v", err)
+	}
+	_ = getResp.Body.Close()
+	if getResp.StatusCode != http.StatusOK || fetched.ID != "id-1" || fetched.Name != "first-{{ .kind_lower }}" {
+		t.Fatalf("unexpected GET response: status=%d payload=%+v", getResp.StatusCode, fetched)
+	}
+
+	// 5. Verify LIST returns 200 OK with items slice.
+	listResp, err := client.Get(baseURL + "/api/v1/{{ .kind_plural }}")
+	if err != nil {
+		t.Fatalf("GET /api/v1/{{ .kind_plural }} failed: %v", err)
+	}
+	var listed struct {
+		Items []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"items"`
+	}
+	if err := json.NewDecoder(listResp.Body).Decode(&listed); err != nil {
+		_ = listResp.Body.Close()
+		t.Fatalf("decode list response: %v", err)
+	}
+	_ = listResp.Body.Close()
+	if listResp.StatusCode != http.StatusOK || len(listed.Items) != 1 || listed.Items[0].ID != "id-1" {
+		t.Fatalf("unexpected LIST response: status=%d payload=%+v", listResp.StatusCode, listed)
+	}
+
+	// 6. Verify GET missing returns 404 Not Found.
+	missingResp, err := client.Get(baseURL + "/api/v1/{{ .kind_plural }}/missing")
+	if err != nil {
+		t.Fatalf("GET missing failed: %v", err)
+	}
+	_ = missingResp.Body.Close()
+	if missingResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 NotFound, got %d", missingResp.StatusCode)
+	}
+
+	// 7. Verify DELETE returns 204 No Content and subsequent GET returns 404 Not Found.
+	delReq, err := http.NewRequest(http.MethodDelete, baseURL+"/api/v1/{{ .kind_plural }}/id-1", http.NoBody)
+	if err != nil {
+		t.Fatalf("build DELETE request: %v", err)
+	}
+	delResp, err := client.Do(delReq)
+	if err != nil {
+		t.Fatalf("DELETE /api/v1/{{ .kind_plural }}/id-1 failed: %v", err)
+	}
+	_ = delResp.Body.Close()
+	if delResp.StatusCode != http.StatusNoContent {
+		t.Fatalf("expected 204 NoContent, got %d", delResp.StatusCode)
+	}
+
+	afterDelResp, err := client.Get(baseURL + "/api/v1/{{ .kind_plural }}/id-1")
+	if err != nil {
+		t.Fatalf("GET after DELETE failed: %v", err)
+	}
+	_ = afterDelResp.Body.Close()
+	if afterDelResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 NotFound after delete, got %d", afterDelResp.StatusCode)
+	}
+}

@@ -1,0 +1,155 @@
+package server_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"testing"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/server"
+	{{ .apiVersion }} "{{ .modulePath }}/{{ .protoRoot }}/{{ .apiPackage_lower }}/{{ .apiVersion }}"
+)
+
+func Test{{ .kind_pascal }}KratosDualProtocolHTTPAndGRPC(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	bundle, err := server.New(ctx, server.Config{
+		ServiceID:   "test-{{ .kind_lower }}",
+		ServiceName: "{{ .apiPackage_lower }}",
+		Version:     "test",
+		HTTPAddr:    "127.0.0.1:0",
+		GRPCAddr:    "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatalf("server.New failed: %v", err)
+	}
+
+	httpEP, err := bundle.HTTPEndpoint()
+	if err != nil {
+		t.Fatalf("HTTPEndpoint failed: %v", err)
+	}
+	grpcEP, err := bundle.GRPCEndpoint()
+	if err != nil {
+		t.Fatalf("GRPCEndpoint failed: %v", err)
+	}
+
+	go func() {
+		_ = bundle.Run()
+	}()
+	t.Cleanup(func() {
+		stopCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stopCancel()
+		_ = bundle.Stop(stopCtx)
+	})
+
+	httpClient := &http.Client{Timeout: 5 * time.Second}
+	baseURL := httpEP.String()
+
+	// 1. Verify /healthz probe over HTTP
+	healthResp, err := httpClient.Get(baseURL + "/healthz")
+	if err != nil {
+		t.Fatalf("GET /healthz failed: %v", err)
+	}
+	_ = healthResp.Body.Close()
+	if healthResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on /healthz, got %d", healthResp.StatusCode)
+	}
+
+	// 2. Verify HTTP validation error (400) on empty title
+	badBody := bytes.NewBufferString(`{"id":"http-1","title":""}`)
+	badResp, err := httpClient.Post(baseURL+"/v1/{{ .kind_plural }}", "application/json", badBody)
+	if err != nil {
+		t.Fatalf("POST invalid payload failed: %v", err)
+	}
+	_ = badResp.Body.Close()
+	if badResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 BadRequest, got %d", badResp.StatusCode)
+	}
+
+	// 3. Create via HTTP REST POST /v1/{{ .kind_plural }}
+	createBody := bytes.NewBufferString(`{"id":"http-1","title":"created-via-http"}`)
+	createResp, err := httpClient.Post(baseURL+"/v1/{{ .kind_plural }}", "application/json", createBody)
+	if err != nil {
+		t.Fatalf("POST /v1/{{ .kind_plural }} failed: %v", err)
+	}
+	var httpCreatePayload struct {
+		Item struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(createResp.Body).Decode(&httpCreatePayload); err != nil {
+		_ = createResp.Body.Close()
+		t.Fatalf("decode HTTP create response: %v", err)
+	}
+	_ = createResp.Body.Close()
+	if createResp.StatusCode != http.StatusOK || httpCreatePayload.Item.Title != "created-via-http" {
+		t.Fatalf("unexpected HTTP create status=%d payload=%+v", createResp.StatusCode, httpCreatePayload)
+	}
+
+	// 4. Verify HTTP 404 NotFound
+	missingResp, err := httpClient.Get(baseURL + "/v1/{{ .kind_plural }}/missing")
+	if err != nil {
+		t.Fatalf("GET missing failed: %v", err)
+	}
+	_ = missingResp.Body.Close()
+	if missingResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 NotFound, got %d", missingResp.StatusCode)
+	}
+
+	// 5. Connect over gRPC to the exact same Kratos Bundle and verify cross-protocol consistency
+	conn, err := grpc.NewClient(grpcEP.Host, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatalf("dial grpc: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	grpcClient := {{ .apiVersion }}.New{{ .kind_pascal }}ServiceClient(conn)
+
+	// Read the item created via HTTP over gRPC
+	gotFromGRPC, err := grpcClient.Get{{ .kind_pascal }}(ctx, &{{ .apiVersion }}.Get{{ .kind_pascal }}Request{Id: "http-1"})
+	if err != nil {
+		t.Fatalf("gRPC Get{{ .kind_pascal }}(http-1) failed: %v", err)
+	}
+	if gotFromGRPC.GetItem().GetTitle() != "created-via-http" {
+		t.Fatalf("expected item created via HTTP to be readable via gRPC, got %+v", gotFromGRPC.GetItem())
+	}
+
+	// Create via gRPC and read back over HTTP
+	if _, err := grpcClient.Create{{ .kind_pascal }}(ctx, &{{ .apiVersion }}.Create{{ .kind_pascal }}Request{Id: "grpc-1", Title: ""}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("expected InvalidArgument over gRPC, got %v", err)
+	}
+	if _, err := grpcClient.Create{{ .kind_pascal }}(ctx, &{{ .apiVersion }}.Create{{ .kind_pascal }}Request{Id: "grpc-1", Title: "created-via-grpc"}); err != nil {
+		t.Fatalf("gRPC Create{{ .kind_pascal }} failed: %v", err)
+	}
+	if _, err := grpcClient.Get{{ .kind_pascal }}(ctx, &{{ .apiVersion }}.Get{{ .kind_pascal }}Request{Id: "missing"}); status.Code(err) != codes.NotFound {
+		t.Fatalf("expected NotFound over gRPC, got %v", err)
+	}
+
+	httpGetResp, err := httpClient.Get(baseURL + "/v1/{{ .kind_plural }}/grpc-1")
+	if err != nil {
+		t.Fatalf("GET /v1/{{ .kind_plural }}/grpc-1 failed: %v", err)
+	}
+	var httpGetPayload struct {
+		Item struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(httpGetResp.Body).Decode(&httpGetPayload); err != nil {
+		_ = httpGetResp.Body.Close()
+		t.Fatalf("decode HTTP get response: %v", err)
+	}
+	_ = httpGetResp.Body.Close()
+	if httpGetResp.StatusCode != http.StatusOK || httpGetPayload.Item.Title != "created-via-grpc" {
+		t.Fatalf("expected item created via gRPC to be readable via HTTP, status=%d payload=%+v", httpGetResp.StatusCode, httpGetPayload)
+	}
+}

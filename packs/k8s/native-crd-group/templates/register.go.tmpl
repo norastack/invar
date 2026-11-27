@@ -1,3 +1,36 @@
+{{- if eq .runtime "controller-runtime" -}}
+package {{ .version }}
+
+import (
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+)
+
+// GroupName is the Kubernetes native CRD API group name.
+const GroupName = "{{ .group_lower }}.{{ .domain }}"
+
+// Version is the CRD API version.
+const Version = "{{ .version }}"
+
+// SchemeGroupVersion identifies this group and version inside a runtime.Scheme.
+var SchemeGroupVersion = schema.GroupVersion{Group: GroupName, Version: Version}
+
+// SchemeBuilder registers all types in this group/version into a runtime.Scheme.
+var SchemeBuilder = runtime.NewSchemeBuilder(addKnownTypes)
+
+// AddToScheme installs this group/version into scheme.
+var AddToScheme = SchemeBuilder.AddToScheme
+
+func addKnownTypes(scheme *runtime.Scheme) error {
+	scheme.AddKnownTypes(SchemeGroupVersion,
+		// +invar:wiring:begin known-types
+		// +invar:wiring:end known-types
+	)
+	metav1.AddToGroupVersion(scheme, SchemeGroupVersion)
+	return nil
+}
+{{- else -}}
 package {{ .version }}
 
 // GroupName is the Kubernetes native CRD API group name.
@@ -5,3 +38,4 @@ const GroupName = "{{ .group_lower }}.{{ .domain }}"
 
 // Version is the CRD API version.
 const Version = "{{ .version }}"
+{{- end -}}

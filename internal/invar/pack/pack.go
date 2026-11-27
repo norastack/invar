@@ -160,7 +160,8 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 	}
 
 	fm := fsx.NewFileManager(wsFS, opts.Force, opts.DryRun)
-	var created, skipped []string
+	var created, patched, skipped, fallbacks []string
+	patchedSet := make(map[string]bool)
 
 	for _, out := range p.Spec.Scaffold.ActiveOutputs(variant, action) {
 		tplRel := out.Template
@@ -188,13 +189,61 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 		}
 	}
 
+	for _, wp := range p.Spec.Scaffold.ActiveWiringPatches(variant, action) {
+		destRel := tpl.ExpandPlaceholders(wp.File, params)
+		anchor := tpl.ExpandPlaceholders(wp.Anchor, params)
+		dedupKey := tpl.ExpandPlaceholders(wp.DedupKey, params)
+
+		var snippetBytes []byte
+		if wp.Template != "" {
+			tplRel := wp.Template
+			if p.SourceDir != "" {
+				tplRel = path.Join(p.SourceDir, wp.Template)
+			}
+			rawTpl, err := entry.PackFS.ReadFile(tplRel)
+			if err != nil {
+				return nil, fmt.Errorf("read wiring patch template %q: %w", tplRel, err)
+			}
+			snippetBytes, err = tpl.Render(tplRel, string(rawTpl), params)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			var err error
+			snippetBytes, err = tpl.Render("wiring:"+wp.ID, wp.Content, params)
+			if err != nil {
+				return nil, err
+			}
+		}
+
+		outcome, err := fm.PatchAnchor(destRel, anchor, dedupKey, string(snippetBytes))
+		if err != nil {
+			return nil, fmt.Errorf("apply wiring patch %q on %s: %w", wp.ID, destRel, err)
+		}
+		switch outcome {
+		case fsx.PatchApplied:
+			if !patchedSet[destRel] {
+				patchedSet[destRel] = true
+				patched = append(patched, destRel)
+			}
+		case fsx.PatchMissingFile, fsx.PatchMissingAnchor:
+			step := tpl.ExpandPlaceholders(wp.FallbackStep, params)
+			if strings.TrimSpace(step) == "" {
+				step = fmt.Sprintf("Manually wire anchor %q into %s (%s)", anchor, destRel, outcome)
+			}
+			fallbacks = append(fallbacks, step)
+		}
+	}
+
 	res := &report.ScaffoldResult{
-		Pack:         packName,
-		Variant:      variant,
-		Action:       action,
-		DryRun:       opts.DryRun,
-		CreatedFiles: nonNilSlice(created),
-		SkippedFiles: skipped,
+		Pack:            packName,
+		Variant:         variant,
+		Action:          action,
+		DryRun:          opts.DryRun,
+		CreatedFiles:    nonNilSlice(created),
+		PatchedFiles:    patched,
+		SkippedFiles:    skipped,
+		WiringFallbacks: fallbacks,
 	}
 	for _, slot := range p.Spec.Scaffold.ActiveSlots(variant, action) {
 		var syms []string
@@ -215,6 +264,9 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 	}
 	for _, st := range p.Spec.Scaffold.ActiveWiringSteps(action) {
 		res.WiringChecklist = append(res.WiringChecklist, tpl.ExpandPlaceholders(st, params))
+	}
+	for _, fb := range fallbacks {
+		res.WiringChecklist = append(res.WiringChecklist, fb)
 	}
 	return res, nil
 }
@@ -378,7 +430,7 @@ spec:
     - language: go
       include: ["./..."]
     - language: manifest
-      include: ["manifests/**"]
+      include: ["manifests/**", "pkg/api/**/*.proto"]
   governance:
     forbidInlineSuppressions: true
 `
@@ -388,6 +440,54 @@ spec:
 	}
 	_ = os.WriteFile(filepath.Join(tmpDir, ".invar/config.yaml"), []byte(cfgYAML), 0o644)
 	_ = os.WriteFile(filepath.Join(tmpDir, ".invar/architecture.yaml"), []byte(archYAML), 0o644)
+
+	// Packs whose generated code depends on external Go modules (e.g. gRPC, controller-runtime)
+	// cannot compile against an empty bare go.mod offline; verify template rendering, idempotent
+	// wiringPatches re-execution, and manifest/edit-phase invariants here while real builds/tests
+	// run in the dedicated integration suite.
+	if entry.Pack.Spec.Scaffold != nil && entry.Pack.Spec.Scaffold.RequiresExternalModules {
+		if len(entry.Pack.Spec.Scaffold.WiringPatches) > 0 {
+			res2, err2 := ScaffoldWithOptions(tmpDir, entry.Name, ScaffoldOptions{
+				Variant: variant,
+				Params:  scaffoldParams,
+			})
+			if err2 != nil {
+				return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", CreatedFiles: created, Error: fmt.Sprintf("idempotent re-scaffold failed: %v", err2)}
+			}
+			if len(res2.PatchedFiles) > 0 {
+				return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", CreatedFiles: created, Error: fmt.Sprintf("wiringPatches not idempotent on re-run: patched=%v", res2.PatchedFiles)}
+			}
+		}
+		cfgManifestOnly := `apiVersion: invar.dev/v1alpha1
+kind: Config
+metadata:
+  project: packtest
+spec:
+  drivers:
+    - language: manifest
+      include: ["manifests/**", "pkg/api/**/*.proto"]
+  governance:
+    forbidInlineSuppressions: true
+`
+		_ = os.WriteFile(filepath.Join(tmpDir, ".invar/config.yaml"), []byte(cfgManifestOnly), 0o644)
+		eng := engine.New(engine.Options{BuiltinPacks: builtinMap})
+		rep := eng.Check(ctx, engine.CheckRequest{
+			WorkspaceDir: tmpDir,
+			Profile:      "edit",
+			Scope:        "full",
+			RunVerifiers: false,
+		})
+		if rep.ExitCode != report.ExitPass {
+			return TestResult{
+				Pack:         entry.Name,
+				Tier:         entry.Tier,
+				Status:       "FAIL",
+				CreatedFiles: created,
+				Error:        report.FormatText(rep),
+			}
+		}
+		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "PASS", CreatedFiles: created}
+	}
 
 	eng := engine.New(engine.Options{
 		BuiltinPacks: builtinMap,
@@ -559,6 +659,66 @@ func syntheticFixtureForPack(p *compiler.PatternPack, variant, modPath string) (
 			modPath + "/internal/apiserver/store",
 		}
 
+	case "service/gin-resource":
+		return map[string]any{
+			"kind":        "Order",
+			"serviceRoot": "internal/ordersvc",
+			"modulePath":  modPath,
+		}, map[string]any{
+			"serviceRoot":         "internal/ordersvc",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/internal/ordersvc/server",
+		}
+
+	case "service/echo-resource":
+		return map[string]any{
+			"kind":        "Order",
+			"serviceRoot": "internal/ordersvc",
+			"modulePath":  modPath,
+		}, map[string]any{
+			"serviceRoot":         "internal/ordersvc",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/internal/ordersvc/server",
+		}
+
+	case "service/grpc-resource":
+		return map[string]any{
+			"kind":        "Order",
+			"serviceRoot": "internal/ordersvc",
+			"protoRoot":   "pkg/api",
+			"apiPackage":  "ordersvc",
+			"apiVersion":  "v1",
+			"modulePath":  modPath,
+		}, map[string]any{
+			"serviceRoot":         "internal/ordersvc",
+			"protoRoot":           "pkg/api",
+			"apiPackage":          "ordersvc",
+			"apiVersion":          "v1",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/internal/ordersvc/server",
+		}
+
+	case "service/kratos-resource":
+		return map[string]any{
+			"kind":        "Order",
+			"serviceRoot": "internal/ordersvc",
+			"protoRoot":   "pkg/api",
+			"apiPackage":  "ordersvc",
+			"apiVersion":  "v1",
+			"modulePath":  modPath,
+		}, map[string]any{
+			"serviceRoot":         "internal/ordersvc",
+			"protoRoot":           "pkg/api",
+			"apiPackage":          "ordersvc",
+			"apiVersion":          "v1",
+			"mustBeReachableFrom": []string{"cmd/testroot"},
+		}, []string{
+			modPath + "/internal/ordersvc/server",
+		}
+
 	case "worker/async-job":
 		return map[string]any{
 			"kind":       "SyncRepo",
@@ -568,7 +728,7 @@ func syntheticFixtureForPack(p *compiler.PatternPack, variant, modPath string) (
 			"workerRoot":          "internal/jobserver",
 			"mustBeReachableFrom": []string{"cmd/testroot"},
 		}, []string{
-			modPath + "/internal/jobserver/watcher/syncrepo",
+			modPath + "/internal/jobserver/runtime",
 		}
 
 	case "event/mq-consumer":
@@ -580,7 +740,7 @@ func syntheticFixtureForPack(p *compiler.PatternPack, variant, modPath string) (
 			"mqRoot":              "internal/mqserver",
 			"mustBeReachableFrom": []string{"cmd/testroot"},
 		}, []string{
-			modPath + "/internal/mqserver/consumer/comment",
+			modPath + "/internal/mqserver/runtime",
 		}
 
 	case "cli/kubectl-command":

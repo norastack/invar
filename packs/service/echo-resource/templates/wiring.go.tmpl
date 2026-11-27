@@ -1,0 +1,16 @@
+package server
+
+import (
+	"github.com/labstack/echo/v4"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/handler"
+	"{{ .modulePath }}/{{ .serviceRoot }}/store"
+	// +invar:wiring:begin echo-imports
+	// +invar:wiring:end echo-imports
+)
+
+func registerRoutes(e *echo.Echo) {
+	v1 := e.Group("/api/v1")
+	// +invar:wiring:begin echo-register
+	// +invar:wiring:end echo-register
+}

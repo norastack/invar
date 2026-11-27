@@ -1,0 +1,153 @@
+package runtime_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"{{ .modulePath }}/{{ .workerRoot }}/runtime"
+	"{{ .modulePath }}/{{ .workerRoot }}/watcher/{{ .kind_lower }}"
+)
+
+func Test{{ .kind_pascal }}JobRuntimeEndToEnd(t *testing.T) {
+	ctx := context.Background()
+
+	// 1. Default wired Runner includes this watcher and runs cleanly until canceled.
+	wiredRunner, err := runtime.NewRunner(runtime.RunnerConfig{PollInterval: 5 * time.Millisecond})
+	if err != nil {
+		t.Fatalf("NewRunner failed: %v", err)
+	}
+	if !slices.Contains(wiredRunner.KnownWatchers(), "{{ .kind_lower }}") {
+		t.Fatalf("expected %q in KnownWatchers(), got %v", "{{ .kind_lower }}", wiredRunner.KnownWatchers())
+	}
+
+	smokeCtx, cancelSmoke := context.WithCancel(ctx)
+	smokeDone := make(chan error, 1)
+	go func() {
+		smokeDone <- wiredRunner.Run(smokeCtx)
+	}()
+	time.Sleep(15 * time.Millisecond)
+	cancelSmoke()
+	if err := <-smokeDone; err != nil {
+		t.Fatalf("wiredRunner.Run returned unexpected error: %v", err)
+	}
+
+	// 2. Exercise BatchSize cap, Concurrency cap, and retry-to-terminal-Failed transitions.
+	store := {{ .kind_lower }}.NewMemoryJobStore()
+	watcher := {{ .kind_lower }}.NewWatcher(store, {{ .kind_lower }}.Config{
+		Concurrency: 2,
+		BatchSize:   3,
+		MaxRetries:  2,
+	})
+
+	var inFlight atomic.Int64
+	var maxInFlight atomic.Int64
+	var succeededCount atomic.Int64
+	var failAttempts atomic.Int64
+
+	watcher.SetProcessor(func(ctx context.Context, job {{ .kind_lower }}.JobRecord) error {
+		cur := inFlight.Add(1)
+		for {
+			prev := maxInFlight.Load()
+			if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
+				break
+			}
+		}
+		defer inFlight.Add(-1)
+
+		select {
+		case <-time.After(10 * time.Millisecond):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+
+		if job.ID == "fail-job" {
+			failAttempts.Add(1)
+			return errors.New("simulated downstream failure")
+		}
+		succeededCount.Add(1)
+		return nil
+	})
+
+	runner := runtime.NewEmptyRunner(runtime.RunnerConfig{PollInterval: 5 * time.Millisecond})
+	if err := runner.Register("{{ .kind_lower }}", watcher.RunOnce); err != nil {
+		t.Fatalf("Register watcher failed: %v", err)
+	}
+
+	for _, id := range []string{"job-1", "job-2", "job-3", "job-4", "job-5"} {
+		store.Enqueue(id, "payload-"+id)
+	}
+
+	// Single cycle must cap processed items at BatchSize=3 and peak concurrency at <=2.
+	if err := runner.RunOnceAll(ctx); err != nil {
+		t.Fatalf("first RunOnceAll failed: %v", err)
+	}
+	if got := succeededCount.Load(); got != 3 {
+		t.Fatalf("expected BatchSize cap of 3 processed jobs in first cycle, got %d", got)
+	}
+	if got := maxInFlight.Load(); got < 1 || got > 2 {
+		t.Fatalf("expected peak concurrency within [1, 2], got %d", got)
+	}
+
+	// Enqueue a failing job alongside the 2 remaining pending jobs (fits in BatchSize=3).
+	store.Enqueue("fail-job", "bad-payload")
+	if err := runner.RunOnceAll(ctx); err != nil {
+		t.Fatalf("second RunOnceAll failed: %v", err)
+	}
+	failRec, ok := store.Get("fail-job")
+	if !ok {
+		t.Fatal("expected fail-job in store")
+	}
+	if failRec.Status != {{ .kind_lower }}.StatusPending || failRec.RetryCount != 1 || failRec.LastError == "" {
+		t.Fatalf("expected fail-job Pending with RetryCount=1 and non-empty LastError, got %+v", failRec)
+	}
+
+	// Second failure attempt reaches MaxRetries=2 and marks terminal StatusFailed.
+	if err := runner.RunOnceAll(ctx); err != nil {
+		t.Fatalf("third RunOnceAll failed: %v", err)
+	}
+	failRec, _ = store.Get("fail-job")
+	if failRec.Status != {{ .kind_lower }}.StatusFailed || failRec.RetryCount != 2 || failRec.LastError == "" {
+		t.Fatalf("expected fail-job terminal StatusFailed with RetryCount=2, got %+v", failRec)
+	}
+
+	// Subsequent cycle must NOT re-poll terminal Failed job.
+	if err := runner.RunOnceAll(ctx); err != nil {
+		t.Fatalf("fourth RunOnceAll failed: %v", err)
+	}
+	if got := failAttempts.Load(); got != 2 {
+		t.Fatalf("expected terminal Failed job not to be re-polled (attempts=2), got %d", got)
+	}
+
+	// 3. Live Runner.Run drains newly enqueued Pending jobs to Succeeded and exits cleanly on cancel.
+	store.Enqueue("live-1", "live-payload-1")
+	store.Enqueue("live-2", "live-payload-2")
+
+	runCtx, cancelRun := context.WithCancel(ctx)
+	runErrCh := make(chan error, 1)
+	go func() {
+		runErrCh <- runner.Run(runCtx)
+	}()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		r1, _ := store.Get("live-1")
+		r2, _ := store.Get("live-2")
+		if r1.Status == {{ .kind_lower }}.StatusSucceeded && r2.Status == {{ .kind_lower }}.StatusSucceeded {
+			break
+		}
+		if time.Now().After(deadline) {
+			cancelRun()
+			t.Fatalf("timed out waiting for live Runner to drain pending jobs: live-1=%+v live-2=%+v", r1, r2)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	cancelRun()
+	if err := <-runErrCh; err != nil {
+		t.Fatalf("runner.Run returned unexpected error on cancel: %v", err)
+	}
+}

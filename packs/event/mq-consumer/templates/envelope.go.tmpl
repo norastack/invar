@@ -9,24 +9,33 @@ const TopicName = "{{ .kind_lower }}.events.v1"
 type EventType string
 
 const (
+	// EventCreated indicates a {{ .kind_pascal }} entity was created.
 	EventCreated EventType = "{{ .kind_snake }}.created"
+	// EventUpdated indicates a {{ .kind_pascal }} entity was updated.
 	EventUpdated EventType = "{{ .kind_snake }}.updated"
+	// EventDeleted indicates a {{ .kind_pascal }} entity was deleted.
 	EventDeleted EventType = "{{ .kind_snake }}.deleted"
 )
 
 // {{ .kind_pascal }}Payload carries the domain snapshot for a {{ .kind_pascal }} event.
 // SLOT(SLOT-EVENT-ENVELOPE): Add event payload fields; use EntityID as the Kafka partition key to preserve per-entity ordering.
 type {{ .kind_pascal }}Payload struct {
+	// EntityID identifies the domain aggregate and serves as the partition key.
 	EntityID string `json:"entity_id"`
-	Version  int64  `json:"version"`
+	// Version monotonically orders state changes for EntityID.
+	Version int64 `json:"version"`
 }
 
 // EventEnvelope binds event metadata (event_id, timestamp, type) with the typed payload.
 type EventEnvelope struct {
-	EventID   string                  `json:"event_id"`
-	Timestamp int64                   `json:"timestamp"`
-	Type      EventType               `json:"type"`
-	Payload   {{ .kind_pascal }}Payload `json:"payload"`
+	// EventID uniquely identifies this event for idempotency deduplication.
+	EventID string `json:"event_id"`
+	// Timestamp records the Unix timestamp when the event was produced.
+	Timestamp int64 `json:"timestamp"`
+	// Type classifies the lifecycle transition carried in Payload.
+	Type EventType `json:"type"`
+	// Payload holds the typed {{ .kind_pascal }} domain snapshot.
+	Payload {{ .kind_pascal }}Payload `json:"payload"`
 }
 
 // Validate verifies required envelope headers before dispatching.

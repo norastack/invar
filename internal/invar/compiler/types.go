@@ -243,16 +243,31 @@ type PackActionSpec struct {
 }
 
 type PackScaffoldSpec struct {
-	DefaultVariant    string                 `yaml:"defaultVariant,omitempty" json:"defaultVariant,omitempty"`
-	DefaultAction     string                 `yaml:"defaultAction,omitempty" json:"defaultAction,omitempty"`
-	Variants          []PackVariantSpec      `yaml:"variants,omitempty" json:"variants,omitempty"`
-	Actions           []PackActionSpec       `yaml:"actions,omitempty" json:"actions,omitempty"`
-	Params            map[string]ParamSchema `yaml:"params,omitempty" json:"params,omitempty"`
-	Outputs           []ScaffoldOutput       `yaml:"outputs" json:"outputs"`
-	EditableSlots     []EditableSlotSpec     `yaml:"editableSlots,omitempty" json:"editableSlots,omitempty"`
-	ProtectedPlumbing *ProtectedPlumbingSpec `yaml:"protectedPlumbing,omitempty" json:"protectedPlumbing,omitempty"`
-	WiringContract    *WiringContractSpec    `yaml:"wiringContract,omitempty" json:"wiringContract,omitempty"`
-	NextSteps         []string               `yaml:"nextSteps,omitempty" json:"nextSteps,omitempty"`
+	DefaultVariant          string                 `yaml:"defaultVariant,omitempty" json:"defaultVariant,omitempty"`
+	DefaultAction           string                 `yaml:"defaultAction,omitempty" json:"defaultAction,omitempty"`
+	RequiresExternalModules bool                   `yaml:"requiresExternalModules,omitempty" json:"requiresExternalModules,omitempty"`
+	Variants                []PackVariantSpec      `yaml:"variants,omitempty" json:"variants,omitempty"`
+	Actions                 []PackActionSpec       `yaml:"actions,omitempty" json:"actions,omitempty"`
+	Params                  map[string]ParamSchema `yaml:"params,omitempty" json:"params,omitempty"`
+	Outputs                 []ScaffoldOutput       `yaml:"outputs" json:"outputs"`
+	WiringPatches           []WiringPatchSpec      `yaml:"wiringPatches,omitempty" json:"wiringPatches,omitempty"`
+	EditableSlots           []EditableSlotSpec     `yaml:"editableSlots,omitempty" json:"editableSlots,omitempty"`
+	ProtectedPlumbing       *ProtectedPlumbingSpec `yaml:"protectedPlumbing,omitempty" json:"protectedPlumbing,omitempty"`
+	WiringContract          *WiringContractSpec    `yaml:"wiringContract,omitempty" json:"wiringContract,omitempty"`
+	NextSteps               []string               `yaml:"nextSteps,omitempty" json:"nextSteps,omitempty"`
+}
+
+// WiringPatchSpec declares an idempotent marker-anchored insertion into a Plumbing wiring file.
+type WiringPatchSpec struct {
+	ID           string   `yaml:"id" json:"id"`
+	File         string   `yaml:"file" json:"file"`
+	Anchor       string   `yaml:"anchor" json:"anchor"`
+	Template     string   `yaml:"template,omitempty" json:"template,omitempty"`
+	Content      string   `yaml:"content,omitempty" json:"content,omitempty"`
+	DedupKey     string   `yaml:"dedupKey,omitempty" json:"dedupKey,omitempty"`
+	FallbackStep string   `yaml:"fallbackStep,omitempty" json:"fallbackStep,omitempty"`
+	OnlyVariants []string `yaml:"onlyVariants,omitempty" json:"onlyVariants,omitempty"`
+	OnlyActions  []string `yaml:"onlyActions,omitempty" json:"onlyActions,omitempty"`
 }
 
 type ScaffoldOutput struct {

@@ -1,0 +1,192 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: service/grpc-resource
+  version: 1.0.0
+  summary: "Proto-first gRPC vertical resource slice with interceptors, Health service, marker-anchored server wiring, and Handler -> Biz -> Store layering"
+  languages: [go, manifest]
+  cardFile: card.md
+spec:
+  params:
+    serviceRoot:         { type: path, default: "internal/apiserver" }
+    protoRoot:           { type: path, default: "pkg/api" }
+    apiPackage:          { type: string, default: "apiserver" }
+    apiVersion:          { type: string, default: "v1" }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  decisionContract:
+    summary: "Choose bootstrap-service for a new gRPC server chassis and add-rpc for every subsequent resource RPC."
+    requiredFacts:
+      - id: action
+        askWhenMissing: "Are you creating a new gRPC service chassis (bootstrap-service) or adding a new RPC resource to an existing service (add-rpc)?"
+        purpose: "Preserves existing server/grpc.go, interceptors.go, and wiring.go while appending new service registrations idempotently"
+        default: "bootstrap-service"
+        options: ["bootstrap-service", "add-rpc"]
+    selectionTable:
+      - condition: "${serviceRoot}/server/wiring.go does not exist yet"
+        variant: "default"
+        notes: "Use --action=bootstrap-service to create server chassis, interceptors, wiring anchors, and first RPC resource."
+      - condition: "${serviceRoot}/server/wiring.go already exists"
+        variant: "default"
+        notes: "Use --action=add-rpc to scaffold the new .proto, model, store, biz, handler, RPC test, and idempotently patch server/wiring.go."
+
+  scaffold:
+    requiresExternalModules: true
+    defaultAction: bootstrap-service
+    actions:
+      - name: bootstrap-service
+        summary: "Initialize gRPC server chassis, interceptors, wiring anchors, and starter resource RPC"
+      - name: add-rpc
+        summary: "Add a new resource .proto, Handler, Biz, Store, RPC test, and idempotently wire into server/wiring.go"
+    params:
+      kind:        { type: pascal_ident, required: true }
+      serviceRoot: { type: path, default: "internal/apiserver" }
+      protoRoot:   { type: path, default: "pkg/api" }
+      apiPackage:  { type: string, default: "apiserver" }
+      apiVersion:  { type: string, default: "v1" }
+      modulePath:  { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/grpc_server.go.tmpl
+        to: "${serviceRoot}/server/grpc.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-service]
+      - template: templates/interceptors.go.tmpl
+        to: "${serviceRoot}/server/interceptors.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-service]
+      - template: templates/wiring.go.tmpl
+        to: "${serviceRoot}/server/wiring.go"
+        role: wiring
+        skipIfExists: true
+        onlyActions: [bootstrap-service]
+      - template: templates/resource.proto.tmpl
+        to: "${protoRoot}/${apiPackage_lower}/${apiVersion}/${kind_snake}.proto"
+        role: slot
+      - template: templates/model.go.tmpl
+        to: "${serviceRoot}/model/${kind_snake}.go"
+        role: slot
+      - template: templates/store.go.tmpl
+        to: "${serviceRoot}/store/${kind_snake}.go"
+        role: slot
+      - template: templates/biz.go.tmpl
+        to: "${serviceRoot}/biz/${kind_lower}/${kind_snake}.go"
+        role: slot
+      - template: templates/biz_test.go.tmpl
+        to: "${serviceRoot}/biz/${kind_lower}/${kind_snake}_test.go"
+        role: slot
+      - template: templates/handler.go.tmpl
+        to: "${serviceRoot}/handler/${kind_snake}.go"
+        role: slot
+      - template: templates/rpc_test.go.tmpl
+        to: "${serviceRoot}/server/${kind_snake}_rpc_test.go"
+        role: slot
+    wiringPatches:
+      - id: grpc-biz-import
+        file: "${serviceRoot}/server/wiring.go"
+        anchor: "grpc-imports"
+        dedupKey: "\"${modulePath}/${serviceRoot}/biz/${kind_lower}\""
+        content: "\t\"{{ .modulePath }}/{{ .serviceRoot }}/biz/{{ .kind_lower }}\""
+        fallbackStep: "Import \"${modulePath}/${serviceRoot}/biz/${kind_lower}\" in ${serviceRoot}/server/wiring.go"
+      - id: grpc-service-register
+        file: "${serviceRoot}/server/wiring.go"
+        anchor: "grpc-register"
+        dedupKey: "Register${kind_pascal}ServiceServer"
+        template: templates/wiring_register.tmpl
+        fallbackStep: "Register handler.New${kind_pascal}Handler(${kind_lower}.NewService(store.New${kind_pascal}Store())) via ${apiVersion}.Register${kind_pascal}ServiceServer in ${serviceRoot}/server/wiring.go"
+    editableSlots:
+      - id: SLOT-GRPC-PROTO
+        path: "${protoRoot}/${apiPackage_lower}/${apiVersion}/${kind_snake}.proto"
+        symbols: ["${kind_pascal}Service", "${kind_pascal}"]
+        instruction: "Define proto3 request/response messages and RPCs for ${kind_pascal}Service, then run `make proto`"
+      - id: SLOT-GRPC-MODEL
+        path: "${serviceRoot}/model/${kind_snake}.go"
+        symbols: ["${kind_pascal}"]
+        instruction: "Define canonical domain/persistence fields and sentinel errors for ${kind_pascal}"
+      - id: SLOT-GRPC-BIZ
+        path: "${serviceRoot}/biz/${kind_lower}/${kind_snake}.go"
+        symbols: ["Service.Create", "Service.Get", "Validate${kind_pascal}"]
+        instruction: "Implement transport-agnostic business rules and validation inside Biz (never import grpc/http/kratos)"
+      - id: SLOT-GRPC-STORE
+        path: "${serviceRoot}/store/${kind_snake}.go"
+        symbols: ["${kind_pascal}Store"]
+        instruction: "Implement persistence operations and return model.Err${kind_pascal}NotFound on missing records"
+      - id: SLOT-GRPC-HANDLER
+        path: "${serviceRoot}/handler/${kind_snake}.go"
+        symbols: ["${kind_pascal}Handler"]
+        instruction: "Translate Protobuf requests/responses and map domain errors to gRPC status codes (never import store)"
+    protectedPlumbing:
+      paths:
+        - "${serviceRoot}/server/grpc.go"
+        - "${serviceRoot}/server/interceptors.go"
+      policy: "gRPC transport lifecycle, recovery/logging interceptors, and health probe registration are shared plumbing"
+    wiringContract:
+      steps:
+        - "Run `make proto` to regenerate ${protoRoot}/${apiPackage_lower}/${apiVersion}/${kind_snake}.pb.go and ${kind_snake}_grpc.pb.go"
+        - "Run `make verify-proto` and `go test -race ./...` to confirm zero codegen drift and live RPC execution"
+      actionSteps:
+        add-rpc:
+          - "Run `make proto` to generate ${protoRoot}/${apiPackage_lower}/${apiVersion}/${kind_snake}.pb.go and ${kind_snake}_grpc.pb.go"
+          - "Run `make verify-proto` and `go test -race ./...` to verify both existing and newly added RPC services"
+
+  invariants:
+    - id: PACK-GRPC-NO-STORE-BYPASS
+      kind: go.forbidden-import
+      match:
+        paths: ["${serviceRoot}/handler/**/*.go"]
+      params:
+        imports: ["**/store", "**/store/**"]
+      rationale: "gRPC handlers must invoke Biz use-cases and never bypass Biz to query Store directly."
+      remediation: "Inject the Biz Service into the gRPC Handler and keep Store access inside Biz."
+
+    - id: PACK-GRPC-BIZ-PURE-TRANSPORT
+      kind: go.forbidden-import
+      match:
+        paths: ["${serviceRoot}/biz/**/*.go"]
+      params:
+        imports:
+          - "net/http"
+          - "google.golang.org/grpc"
+          - "google.golang.org/grpc/**"
+          - "github.com/go-kratos/**"
+      rationale: "Biz domain logic must stay transport-agnostic so gRPC, HTTP, and async workers can share business rules."
+      remediation: "Keep gRPC status mapping inside handler/ and return domain errors from biz/."
+
+    - id: PACK-GRPC-PROTO-SYNTAX
+      kind: manifest.proto-contract
+      phase: per-edit
+      match:
+        paths: ["${protoRoot}/${apiPackage}/**/*.proto"]
+      params:
+        requireProto3: true
+        requireGoPackage: true
+        requireCompanions: false
+      rationale: "Every .proto schema must declare syntax = \"proto3\" and option go_package for deterministic codegen."
+      remediation: "Add syntax = \"proto3\"; and option go_package = \"<module>/${protoRoot}/...;v1\"; to the .proto file."
+
+    - id: PACK-GRPC-PROTO-COMPANIONS
+      kind: manifest.proto-contract
+      phase: completion
+      match:
+        paths: ["${protoRoot}/${apiPackage}/**/*.proto"]
+      params:
+        requireProto3: true
+        requireGoPackage: true
+        requireCompanions: true
+        requireGRPCCompanion: true
+      rationale: "Every service .proto file must have generated *.pb.go and *_grpc.pb.go bindings checked in or freshly generated."
+      remediation: "Run `make proto` to generate Go protobuf and gRPC bindings."
+
+    - id: PACK-GRPC-REACHABLE
+      kind: arch.reachability
+      targets: ["${serviceRoot}/server", "${serviceRoot}/handler", "${serviceRoot}/biz/*"]
+      reachableFrom: "${mustBeReachableFrom}"
+      rationale: "Every gRPC server, handler, and biz slice must be wired into the service composition root."
+      remediation: "Wire the resource handler via server/wiring.go and ensure cmd/<bin> boots server.New(...)."
+
+  verifiers:
+    - id: codegen.verify
+      profiles: ["task", "ci"]
+      command: ["make", "verify-proto"]
+      timeout: 2m

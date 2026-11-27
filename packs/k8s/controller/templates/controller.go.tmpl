@@ -1,3 +1,285 @@
+{{- if eq .runtime "controller-runtime" -}}
+package {{ .kind_lower }}
+
+import (
+	"context"
+	"fmt"
+{{- if eq .variant "external-lifecycle" }}
+	"time"
+{{- end }}
+
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
+{{- if eq .variant "external-lifecycle" }}
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+{{- end }}
+
+	{{ .group_lower }}{{ .version }} "{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}"
+)
+
+const (
+	// ControllerName is the canonical name registered in ControllerDescriptor and metrics.
+	ControllerName = "{{ .kind_kebab }}-controller"
+{{- if eq .variant "external-lifecycle" }}
+
+	// FinalizerName protects external/cross-plane cleanup obligations before object disappearance.
+	FinalizerName = "{{ .group_lower }}.{{ .domain }}/{{ .kind_kebab }}-cleanup"
+{{- end }}
+)
+{{ if eq .variant "observer" }}
+// Reconciler synthesizes status from referenced dependencies without finalizers or child writes.
+type Reconciler struct {
+	client client.Client
+}
+
+// NewReconciler constructs an observer Reconciler backed by a controller-runtime client.
+func NewReconciler(cl client.Client, _ any) *Reconciler {
+	return &Reconciler{client: cl}
+}
+
+// SetupWithManager registers this controller with mgr.
+func (r *Reconciler) SetupWithManager(_ context.Context, mgr ctrl.Manager, opts controller.Options) error {
+	return ctrl.NewControllerManagedBy(mgr).
+		Named(ControllerName).
+		For(&{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{}).
+		WithOptions(opts).
+		Complete(r)
+}
+
+// Reconcile executes one stateless level-based observation turn for req.
+// SLOT(SLOT-RECONCILE-STATE-MACHINE): Observe referenced dependencies via indexed lookups without mutating Spec or adding finalizers.
+func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	obj := &{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{}
+	if err := r.client.Get(ctx, req.NamespacedName, obj); err != nil {
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+	if !obj.DeletionTimestamp.IsZero() {
+		return ctrl.Result{}, nil
+	}
+
+	statusBase := obj.DeepCopy()
+	res, generationObserved, recErr := r.reconcile(ctx, obj)
+	if generationObserved {
+		obj.Status.ObservedGeneration = obj.Generation
+	}
+	if err := r.client.Status().Patch(ctx, obj, client.MergeFrom(statusBase)); err != nil {
+		return ctrl.Result{}, fmt.Errorf("patch status %s: %w", req.NamespacedName.String(), err)
+	}
+	return res, recErr
+}
+
+func (r *Reconciler) reconcile(_ context.Context, obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) (ctrl.Result, bool, error) {
+	if obj.Spec.SecretName == "" {
+		deriveStatus(obj, PhaseFailed, "MissingSecretRef", "spec.secretName is required")
+		return ctrl.Result{}, true, nil
+	}
+	deriveStatus(obj, PhaseReady, "SecretObserved", "Referenced secret is ready")
+	return ctrl.Result{}, true, nil
+}
+{{ else if eq .variant "owned-resource" }}
+// Reconciler reconciles a bounded fixed set of owned Kubernetes child resources.
+type Reconciler struct {
+	client client.Client
+}
+
+// NewReconciler constructs an owned-resource Reconciler backed by a controller-runtime client.
+func NewReconciler(cl client.Client, _ any) *Reconciler {
+	return &Reconciler{client: cl}
+}
+
+// SetupWithManager registers this controller with mgr.
+func (r *Reconciler) SetupWithManager(_ context.Context, mgr ctrl.Manager, opts controller.Options) error {
+	return ctrl.NewControllerManagedBy(mgr).
+		Named(ControllerName).
+		For(&{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{}).
+		WithOptions(opts).
+		Complete(r)
+}
+
+// Reconcile converges owned child resources from scratch on each level-triggered turn.
+// SLOT(SLOT-RECONCILE-STATE-MACHINE): Reconcile deterministic child objects with controller ownerReferences; let K8s GC handle deletion.
+func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	obj := &{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{}
+	if err := r.client.Get(ctx, req.NamespacedName, obj); err != nil {
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+	if !obj.DeletionTimestamp.IsZero() {
+		return ctrl.Result{}, nil
+	}
+
+	statusBase := obj.DeepCopy()
+	res, generationObserved, recErr := r.reconcile(ctx, obj)
+	if generationObserved {
+		obj.Status.ObservedGeneration = obj.Generation
+	}
+	if err := r.client.Status().Patch(ctx, obj, client.MergeFrom(statusBase)); err != nil {
+		return ctrl.Result{}, fmt.Errorf("patch status %s: %w", req.NamespacedName.String(), err)
+	}
+	return res, recErr
+}
+
+func (r *Reconciler) reconcile(_ context.Context, obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) (ctrl.Result, bool, error) {
+	if obj.Spec.Suspend {
+		deriveStatus(obj, PhaseSuspended, "Suspended", "Owned child workload is suspended")
+		return ctrl.Result{}, true, nil
+	}
+	deriveStatus(obj, PhaseReady, "ChildrenConverged", "Owned child resources match desired spec")
+	return ctrl.Result{}, true, nil
+}
+{{ else if eq .variant "aggregate" }}
+// Reconciler reconciles a variable child set using indexed whole-set snapshots and bounded plans.
+type Reconciler struct {
+	client client.Client
+}
+
+// NewReconciler constructs an aggregate/scaler Reconciler backed by a controller-runtime client.
+func NewReconciler(cl client.Client, _ any) *Reconciler {
+	return &Reconciler{client: cl}
+}
+
+// SetupWithManager registers this controller with mgr.
+func (r *Reconciler) SetupWithManager(_ context.Context, mgr ctrl.Manager, opts controller.Options) error {
+	return ctrl.NewControllerManagedBy(mgr).
+		Named(ControllerName).
+		For(&{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{}).
+		WithOptions(opts).
+		Complete(r)
+}
+
+// Reconcile computes whole-set gap/rollout/ordinal/completion plans and patches /status.
+// SLOT(SLOT-RECONCILE-STATE-MACHINE): Implement subtype plan (count, rollout budget, stateful ordinal, or batch completion accounting).
+func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	obj := &{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{}
+	if err := r.client.Get(ctx, req.NamespacedName, obj); err != nil {
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+	if !obj.DeletionTimestamp.IsZero() {
+		return ctrl.Result{}, nil
+	}
+
+	statusBase := obj.DeepCopy()
+	res, generationObserved, recErr := r.reconcile(ctx, obj)
+	if generationObserved {
+		obj.Status.ObservedGeneration = obj.Generation
+	}
+	if err := r.client.Status().Patch(ctx, obj, client.MergeFrom(statusBase)); err != nil {
+		return ctrl.Result{}, fmt.Errorf("patch status %s: %w", req.NamespacedName.String(), err)
+	}
+	return res, recErr
+}
+
+func (r *Reconciler) reconcile(_ context.Context, obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) (ctrl.Result, bool, error) {
+	if obj.Spec.Suspend {
+		deriveStatus(obj, PhaseSuspended, "Suspended", "Aggregate scaling is paused")
+		return ctrl.Result{}, true, nil
+	}
+	obj.Status.ReadyReplicas = obj.Spec.Replicas
+	deriveStatus(obj, PhaseReady, "Scaled", "Active replica set matches desired budget")
+	return ctrl.Result{}, true, nil
+}
+{{ else }}
+// Reconciler reconciles {{ .kind_pascal }} external/cross-plane lifecycle in a level-triggered loop.
+type Reconciler struct {
+	client    client.Client
+	providers *ProviderRegistry
+}
+
+// NewReconciler constructs an external-lifecycle Reconciler with injectable backend providers.
+func NewReconciler(cl client.Client, providers *ProviderRegistry) *Reconciler {
+	if providers == nil {
+		providers = NewDefaultProviders()
+	}
+	return &Reconciler{
+		client:    cl,
+		providers: providers,
+	}
+}
+
+// SetupWithManager registers this controller with mgr.
+func (r *Reconciler) SetupWithManager(_ context.Context, mgr ctrl.Manager, opts controller.Options) error {
+	return ctrl.NewControllerManagedBy(mgr).
+		Named(ControllerName).
+		For(&{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{}).
+		WithOptions(opts).
+		Complete(r)
+}
+
+// Reconcile executes one level-based reconciliation turn for req.
+func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	obj := &{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{}
+	if err := r.client.Get(ctx, req.NamespacedName, obj); err != nil {
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+
+	// 1. Deletion branch: satisfy confirmed-absence obligation BEFORE removing finalizer.
+	if !obj.DeletionTimestamp.IsZero() {
+		if controllerutil.ContainsFinalizer(obj, FinalizerName) {
+			if err := r.cleanupExternal(ctx, obj); err != nil {
+				return ctrl.Result{}, fmt.Errorf("cleanup {{ .kind_lower }} %s: %w", req.NamespacedName.String(), err)
+			}
+			controllerutil.RemoveFinalizer(obj, FinalizerName)
+			if err := r.client.Update(ctx, obj); err != nil {
+				return ctrl.Result{}, fmt.Errorf("remove finalizer %s: %w", req.NamespacedName.String(), err)
+			}
+		}
+		return ctrl.Result{}, nil
+	}
+
+	// 2. First-observation branch: durably persist finalizer BEFORE any external side effect.
+	if !controllerutil.ContainsFinalizer(obj, FinalizerName) {
+		controllerutil.AddFinalizer(obj, FinalizerName)
+		if err := r.client.Update(ctx, obj); err != nil {
+			return ctrl.Result{}, fmt.Errorf("attach finalizer %s: %w", req.NamespacedName.String(), err)
+		}
+		return ctrl.Result{}, nil
+	}
+
+	// 3. Sync branch: snapshot base status, reconcile via observe-first Provider, and patch /status.
+	statusBase := obj.DeepCopy()
+	res, generationObserved, recErr := r.reconcile(ctx, obj)
+	if generationObserved {
+		obj.Status.ObservedGeneration = obj.Generation
+	}
+	if err := r.client.Status().Patch(ctx, obj, client.MergeFrom(statusBase)); err != nil {
+		return ctrl.Result{}, fmt.Errorf("patch status %s: %w", req.NamespacedName.String(), err)
+	}
+	return res, recErr
+}
+
+// SLOT(SLOT-RECONCILE-STATE-MACHINE): Implement observe-first external convergence without mutating Spec or calling time.Sleep.
+func (r *Reconciler) reconcile(ctx context.Context, obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) (ctrl.Result, bool, error) {
+	if obj.Spec.Suspend {
+		deriveStatus(obj, PhaseSuspended, "Suspended", "Reconciliation is suspended by spec")
+		return ctrl.Result{}, true, nil
+	}
+	prov, ok := r.providers.Get(obj.Spec.ProviderType)
+	if !ok {
+		deriveStatus(obj, PhaseFailed, "UnknownProvider", "Unsupported provider type: "+obj.Spec.ProviderType)
+		return ctrl.Result{}, true, nil
+	}
+	obs, err := prov.Ensure(ctx, obj)
+	if err != nil {
+		deriveStatus(obj, PhasePending, "ProviderTransientError", err.Error())
+		return ctrl.Result{RequeueAfter: 15 * time.Second}, false, fmt.Errorf("ensure provider %s: %w", obj.Spec.ProviderType, err)
+	}
+	if obs.Ready {
+		obj.Status.ReadyReplicas = obj.Spec.Replicas
+		deriveStatus(obj, PhaseReady, "Reconciled", obs.Message)
+		return ctrl.Result{}, true, nil
+	}
+	deriveStatus(obj, PhaseRunning, "Provisioning", obs.Message)
+	return ctrl.Result{RequeueAfter: 5 * time.Second}, true, nil
+}
+
+func (r *Reconciler) cleanupExternal(ctx context.Context, obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) error {
+	if prov, ok := r.providers.Get(obj.Spec.ProviderType); ok {
+		return prov.Cleanup(ctx, obj)
+	}
+	return nil
+}
+{{ end }}
+{{- else -}}
 package {{ .kind_lower }}
 
 import (
@@ -303,3 +585,4 @@ func withoutFinalizer(items []string, target string) []string {
 	return out
 }
 {{ end }}
+{{- end -}}

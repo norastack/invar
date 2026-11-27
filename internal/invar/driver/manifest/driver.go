@@ -58,10 +58,11 @@ func (d *Driver) BuildGraph(_ context.Context, opts ir.BuildOptions) (*ir.Projec
 
 		switch {
 		case strings.HasSuffix(relSlash, ".proto"):
-			pg.Artifacts[relSlash] = &ir.Artifact{
-				Path: relSlash,
-				Kind: "protobuf",
+			data, readErr := os.ReadFile(p)
+			if readErr != nil {
+				return nil
 			}
+			pg.Artifacts[relSlash] = parseProtoArtifact(relSlash, data)
 		case strings.HasSuffix(relSlash, ".yaml") || strings.HasSuffix(relSlash, ".yml"):
 			data, readErr := os.ReadFile(p)
 			if readErr != nil {
@@ -79,10 +80,11 @@ func (d *Driver) BuildGraph(_ context.Context, opts ir.BuildOptions) (*ir.Projec
 func SupportedAnalyzers() []string {
 	return []string{
 		"manifest.k8s-rbac-binding",
+		"manifest.proto-contract",
 	}
 }
 
-// RunSemanticChecks evaluates manifest semantic rules (such as manifest.k8s-rbac-binding).
+// RunSemanticChecks evaluates manifest semantic rules (such as manifest.k8s-rbac-binding and manifest.proto-contract).
 func (d *Driver) RunSemanticChecks(_ context.Context, req ir.SemanticCheckRequest) ([]report.Diagnostic, error) {
 	if len(req.Rules) == 0 || req.Graph == nil {
 		return nil, nil
@@ -102,6 +104,8 @@ func (d *Driver) RunSemanticChecks(_ context.Context, req ir.SemanticCheckReques
 		switch rule.Analyzer {
 		case "manifest.k8s-rbac-binding":
 			diags = append(diags, evalK8sRBACBindings(req.RootDir, req.Graph, rule, targetFilter)...)
+		case "manifest.proto-contract":
+			diags = append(diags, evalProtoContract(req.RootDir, req.Graph, rule, targetFilter)...)
 		}
 	}
 	return diags, nil

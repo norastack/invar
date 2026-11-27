@@ -486,7 +486,7 @@ func (s *Server) registerBuiltinTools() {
 	// 4. invar_new
 	s.register(ToolSpec{
 		Name:        "invar_new",
-		Description: "Deterministically scaffold a PatternPack (with optional variant and lifecycle action) into the workspace and return exact editableSlots and wiringChecklist.",
+		Description: "Deterministically scaffold a PatternPack (with optional variant and lifecycle action), apply idempotent marker-anchored wiringPatches, and return patchedFiles, editableSlots, and wiringChecklist.",
 		InputSchema: objectSchema(map[string]any{
 			"pack":    stringProp("PatternPack name (e.g. 'k8s/native-crd-group', 'k8s/controller', 'hexagonal/adapter')"),
 			"variant": stringProp("Optional PatternPack variant selected from decisionContract / spec.scaffold.variants"),

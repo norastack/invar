@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package {{ .apiPackage_lower }}.{{ .apiVersion }};
+
+import "google/api/annotations.proto";
+
+option go_package = "{{ .modulePath }}/{{ .protoRoot }}/{{ .apiPackage_lower }}/{{ .apiVersion }};{{ .apiVersion }}";
+
+// {{ .kind_pascal }}Service manages {{ .kind_pascal }} resources over both gRPC and Kratos HTTP.
+// SLOT(SLOT-KRATOS-PROTO): Extend RPC methods, google.api.http routes, and fields, then run `make proto`.
+service {{ .kind_pascal }}Service {
+  rpc Create{{ .kind_pascal }}(Create{{ .kind_pascal }}Request) returns (Create{{ .kind_pascal }}Response) {
+    option (google.api.http) = {
+      post: "/v1/{{ .kind_plural }}"
+      body: "*"
+    };
+  }
+
+  rpc Get{{ .kind_pascal }}(Get{{ .kind_pascal }}Request) returns (Get{{ .kind_pascal }}Response) {
+    option (google.api.http) = {
+      get: "/v1/{{ .kind_plural }}/{id}"
+    };
+  }
+}
+
+message {{ .kind_pascal }} {
+  string id = 1;
+  string title = 2;
+  int64 created_at_unix = 3;
+  int64 updated_at_unix = 4;
+}
+
+message Create{{ .kind_pascal }}Request {
+  string id = 1;
+  string title = 2;
+}
+
+message Create{{ .kind_pascal }}Response {
+  {{ .kind_pascal }} item = 1;
+}
+
+message Get{{ .kind_pascal }}Request {
+  string id = 1;
+}
+
+message Get{{ .kind_pascal }}Response {
+  {{ .kind_pascal }} item = 1;
+}

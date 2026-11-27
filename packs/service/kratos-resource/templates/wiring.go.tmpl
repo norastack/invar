@@ -1,0 +1,18 @@
+package server
+
+import (
+	kgrpc "github.com/go-kratos/kratos/v2/transport/grpc"
+	khttp "github.com/go-kratos/kratos/v2/transport/http"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/service"
+	"{{ .modulePath }}/{{ .serviceRoot }}/store"
+	{{ .apiVersion }} "{{ .modulePath }}/{{ .protoRoot }}/{{ .apiPackage_lower }}/{{ .apiVersion }}"
+	// +invar:wiring:begin kratos-imports
+	// +invar:wiring:end kratos-imports
+)
+
+// RegisterAllServices binds all generated Kratos gRPC and HTTP resource services.
+func RegisterAllServices(grpcSrv *kgrpc.Server, httpSrv *khttp.Server) {
+	// +invar:wiring:begin kratos-register
+	// +invar:wiring:end kratos-register
+}

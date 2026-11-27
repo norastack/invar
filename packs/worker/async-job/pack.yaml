@@ -3,7 +3,7 @@ kind: PatternPack
 metadata:
   name: worker/async-job
   version: 1.0.0
-  summary: "State-driven async job watcher with Pending-only batch polling, bounded concurrency, retry/error tracking, and mandatory registration reachability"
+  summary: "State-driven async job watcher with in-process polling Runner runtime, marker-anchored wiring, Pending-only batch polling, bounded concurrency, retry/error tracking, and mandatory registration reachability"
   languages: [go]
   cardFile: card.md
 spec:
@@ -11,12 +11,44 @@ spec:
     workerRoot:          { type: path, default: "internal/jobserver" }
     mustBeReachableFrom: { type: path_list, default: [] }
 
+  decisionContract:
+    summary: "Choose bootstrap-service for a new async job runner service and add-watcher for every subsequent background job watcher."
+    requiredFacts:
+      - id: action
+        askWhenMissing: "Are you creating a new async job runner service (bootstrap-service) or adding a new job watcher to an existing service (add-watcher)?"
+        purpose: "Preserves existing runtime/runner.go and runtime/wiring.go while idempotently appending new watcher registrations"
+        default: "bootstrap-service"
+        options: ["bootstrap-service", "add-watcher"]
+    selectionTable:
+      - condition: "${workerRoot}/runtime/wiring.go does not exist yet"
+        variant: "default"
+        notes: "Use --action=bootstrap-service to create runtime/runner.go, runtime/wiring.go anchors, starter watcher, and runtime E2E test."
+      - condition: "${workerRoot}/runtime/wiring.go already exists"
+        variant: "default"
+        notes: "Use --action=add-watcher to scaffold the new watcher package, runtime E2E test, and idempotently patch runtime/wiring.go."
+
   scaffold:
+    defaultAction: bootstrap-service
+    actions:
+      - name: bootstrap-service
+        summary: "Initialize polling job runner runtime, marker-anchored wiring, starter job watcher, and runtime E2E test"
+      - name: add-watcher
+        summary: "Add a new async job watcher package, runtime E2E test, and idempotently wire it into runtime/wiring.go"
     params:
       kind:       { type: pascal_ident, required: true }
       workerRoot: { type: path, default: "internal/jobserver" }
       modulePath: { type: string, default: "example.com/app" }
     outputs:
+      - template: templates/runtime_runner.go.tmpl
+        to: "${workerRoot}/runtime/runner.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-service]
+      - template: templates/wiring.go.tmpl
+        to: "${workerRoot}/runtime/wiring.go"
+        role: wiring
+        skipIfExists: true
+        onlyActions: [bootstrap-service]
       - template: templates/doc.go.tmpl
         to: "${workerRoot}/watcher/${kind_lower}/doc.go"
         role: plumbing
@@ -27,6 +59,22 @@ spec:
       - template: templates/watcher_test.go.tmpl
         to: "${workerRoot}/watcher/${kind_lower}/watcher_test.go"
         role: slot
+      - template: templates/runtime_test.go.tmpl
+        to: "${workerRoot}/runtime/${kind_snake}_runtime_test.go"
+        role: slot
+    wiringPatches:
+      - id: job-watcher-import
+        file: "${workerRoot}/runtime/wiring.go"
+        anchor: "job-imports"
+        dedupKey: "\"${modulePath}/${workerRoot}/watcher/${kind_lower}\""
+        content: "\t\"{{ .modulePath }}/{{ .workerRoot }}/watcher/{{ .kind_lower }}\""
+        fallbackStep: "Import \"${modulePath}/${workerRoot}/watcher/${kind_lower}\" in ${workerRoot}/runtime/wiring.go"
+      - id: job-watcher-register
+        file: "${workerRoot}/runtime/wiring.go"
+        anchor: "job-register"
+        dedupKey: "\"${kind_lower}\""
+        template: templates/wiring_register.tmpl
+        fallbackStep: "Register ${kind_lower}.NewWatcher in ${workerRoot}/runtime/wiring.go"
     editableSlots:
       - id: SLOT-JOB-PROCESSOR
         path: "${workerRoot}/watcher/${kind_lower}/watcher.go"
@@ -34,18 +82,23 @@ spec:
         instruction: "Implement idempotent job execution; return error on transient failure so retry_count and last_error are persisted"
     protectedPlumbing:
       paths:
+        - "${workerRoot}/runtime/runner.go"
         - "${workerRoot}/watcher/${kind_lower}/doc.go"
       policy: "Async watchers must query Pending records with bounded batch limits and never scan unbounded full tables"
     wiringContract:
       steps:
-        - "Register ${kind_lower}.NewWatcher in ${workerRoot} / cmd/<jobserver> (enforced by PACK-JOB-REACHABLE — never leave watcher imports commented out)"
+        - "Boot runtime.NewRunner(cfg) and execute runner.Run(ctx) in cmd/<jobserver> (enforced by PACK-JOB-REACHABLE — never leave watcher imports commented out)"
+        - "Run go test -race -count=1 ./... to confirm bounded batch polling, concurrency caps, retry-to-Failed transitions, and clean shutdown"
+      actionSteps:
+        add-watcher:
+          - "Confirm ${workerRoot}/runtime/wiring.go registers \"${kind_lower}\" and run go test -race -count=1 ./... to verify all wired watchers"
 
   invariants:
     - id: PACK-JOB-NO-PANIC
       kind: go.no-panic
       match:
-        paths: ["${workerRoot}/watcher/**/*.go"]
-      rationale: "Async job workers must capture failures in retry_count/last_error instead of panicking or exiting the worker process."
+        paths: ["${workerRoot}/watcher/**/*.go", "${workerRoot}/runtime/**/*.go"]
+      rationale: "Async job workers and runtime runners must capture failures in retry_count/last_error instead of panicking or exiting the worker process."
 
     - id: PACK-JOB-COMPANION-TEST
       kind: archetype.companion-files

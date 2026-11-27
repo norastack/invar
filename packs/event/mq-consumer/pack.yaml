@@ -3,7 +3,7 @@ kind: PatternPack
 metadata:
   name: event/mq-consumer
   version: 1.0.0
-  summary: "Partition-safe MQ event consumer with typed EventEnvelope, event_id idempotency gate, post-process offset commit semantics, and dead-letter routing"
+  summary: "Partition-safe MQ event consumer with in-process broker/engine runtime, marker-anchored wiring, typed EventEnvelope, event_id idempotency gate, post-process offset commit, and dead-letter routing"
   languages: [go]
   cardFile: card.md
 spec:
@@ -11,12 +11,44 @@ spec:
     mqRoot:              { type: path, default: "internal/mqserver" }
     mustBeReachableFrom: { type: path_list, default: [] }
 
+  decisionContract:
+    summary: "Choose bootstrap-service for a new MQ consumer runtime service and add-consumer for every subsequent topic consumer."
+    requiredFacts:
+      - id: action
+        askWhenMissing: "Are you creating a new MQ consumer runtime service (bootstrap-service) or adding a new topic consumer to an existing service (add-consumer)?"
+        purpose: "Preserves existing runtime/broker.go and runtime/wiring.go while idempotently appending new topic consumer registrations"
+        default: "bootstrap-service"
+        options: ["bootstrap-service", "add-consumer"]
+    selectionTable:
+      - condition: "${mqRoot}/runtime/wiring.go does not exist yet"
+        variant: "default"
+        notes: "Use --action=bootstrap-service to create runtime/broker.go, runtime/wiring.go anchors, starter topic consumer, and runtime E2E test."
+      - condition: "${mqRoot}/runtime/wiring.go already exists"
+        variant: "default"
+        notes: "Use --action=add-consumer to scaffold the new topic consumer, runtime E2E test, and idempotently patch runtime/wiring.go."
+
   scaffold:
+    defaultAction: bootstrap-service
+    actions:
+      - name: bootstrap-service
+        summary: "Initialize partition-ordered runtime broker/engine, marker-anchored wiring, starter topic consumer, and runtime E2E test"
+      - name: add-consumer
+        summary: "Add a new topic consumer package, runtime E2E test, and idempotently wire it into runtime/wiring.go"
     params:
       kind:       { type: pascal_ident, required: true }
       mqRoot:     { type: path, default: "internal/mqserver" }
       modulePath: { type: string, default: "example.com/app" }
     outputs:
+      - template: templates/runtime_broker.go.tmpl
+        to: "${mqRoot}/runtime/broker.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-service]
+      - template: templates/wiring.go.tmpl
+        to: "${mqRoot}/runtime/wiring.go"
+        role: wiring
+        skipIfExists: true
+        onlyActions: [bootstrap-service]
       - template: templates/doc.go.tmpl
         to: "${mqRoot}/consumer/${kind_lower}/doc.go"
         role: plumbing
@@ -30,6 +62,22 @@ spec:
       - template: templates/handler_test.go.tmpl
         to: "${mqRoot}/consumer/${kind_lower}/handler_test.go"
         role: slot
+      - template: templates/runtime_test.go.tmpl
+        to: "${mqRoot}/runtime/${kind_snake}_runtime_test.go"
+        role: slot
+    wiringPatches:
+      - id: mq-consumer-import
+        file: "${mqRoot}/runtime/wiring.go"
+        anchor: "mq-imports"
+        dedupKey: "\"${modulePath}/${mqRoot}/consumer/${kind_lower}\""
+        content: "\t\"{{ .modulePath }}/{{ .mqRoot }}/consumer/{{ .kind_lower }}\""
+        fallbackStep: "Import \"${modulePath}/${mqRoot}/consumer/${kind_lower}\" in ${mqRoot}/runtime/wiring.go"
+      - id: mq-consumer-register
+        file: "${mqRoot}/runtime/wiring.go"
+        anchor: "mq-register"
+        dedupKey: "${kind_lower}.TopicName"
+        template: templates/wiring_register.tmpl
+        fallbackStep: "Register ${kind_lower}.NewConsumer(idem, dlq) on ${kind_lower}.TopicName in ${mqRoot}/runtime/wiring.go"
     editableSlots:
       - id: SLOT-EVENT-ENVELOPE
         path: "${mqRoot}/consumer/${kind_lower}/envelope.go"
@@ -38,22 +86,26 @@ spec:
       - id: SLOT-EVENT-HANDLER
         path: "${mqRoot}/consumer/${kind_lower}/handler.go"
         symbols: ["Consumer.onCreated", "Consumer.onUpdated", "Consumer.onDeleted"]
-        instruction: "Implement synchronous, idempotent event handlers; return error on transient failure so callerwithholds offset commit"
+        instruction: "Implement synchronous, idempotent event handlers; return error on transient failure so caller withholds offset commit"
     protectedPlumbing:
       paths:
+        - "${mqRoot}/runtime/broker.go"
         - "${mqRoot}/consumer/${kind_lower}/doc.go"
       policy: "Offsets must only be committed AFTER HandleRecord returns nil; unknown or poison events route to DeadLetterSink instead of silent drop"
     wiringContract:
       steps:
-        - "Subscribe ${kind_lower}.TopicName -> Consumer.HandleRecord in ${mqRoot} / cmd/<mqserver> (enforced by PACK-MQ-REACHABLE)"
-        - "Ensure broker consumer engine commits partition offsets ONLY after HandleRecord returns nil"
+        - "Boot runtime.NewEngine(broker, idem, dlq) and run eng.Run(ctx, pollInterval) in cmd/<mqserver> (enforced by PACK-MQ-REACHABLE)"
+        - "Run go test -race -count=1 ./... to confirm post-process offset commit, event_id idempotency, DLQ routing, and live polling"
+      actionSteps:
+        add-consumer:
+          - "Confirm ${mqRoot}/runtime/wiring.go registers ${kind_lower}.TopicName and run go test -race -count=1 ./... to verify all wired consumers"
 
   invariants:
     - id: PACK-MQ-NO-PANIC
       kind: go.no-panic
       match:
-        paths: ["${mqRoot}/consumer/**/*.go"]
-      rationale: "MQ consumers must route poison messages to DeadLetterSink or return retryable errors instead of crashing the consumer group."
+        paths: ["${mqRoot}/consumer/**/*.go", "${mqRoot}/runtime/**/*.go"]
+      rationale: "MQ consumers and runtime engines must route poison messages to DeadLetterSink or return retryable errors instead of crashing the consumer group."
 
     - id: PACK-MQ-COMPANION-TEST
       kind: archetype.companion-files

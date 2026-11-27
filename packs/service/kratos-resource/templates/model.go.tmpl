@@ -1,0 +1,21 @@
+package model
+
+import (
+	"errors"
+	"time"
+)
+
+// Err{{ .kind_pascal }}NotFound is returned when a {{ .kind_pascal }} record does not exist.
+var Err{{ .kind_pascal }}NotFound = errors.New("{{ .kind_lower }} not found")
+
+// Err{{ .kind_pascal }}Invalid is returned when a {{ .kind_pascal }} fails domain validation.
+var Err{{ .kind_pascal }}Invalid = errors.New("invalid {{ .kind_lower }}")
+
+// {{ .kind_pascal }} represents the canonical {{ .kind_pascal }} domain entity.
+// SLOT(SLOT-KRATOS-MODEL): Add domain attributes and persistence tags.
+type {{ .kind_pascal }} struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}

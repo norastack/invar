@@ -1,0 +1,54 @@
+package server
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/go-kratos/kratos/v2/middleware"
+	"github.com/go-kratos/kratos/v2/middleware/recovery"
+	"github.com/go-kratos/kratos/v2/transport"
+)
+
+// DefaultMiddlewares returns the standard Kratos middleware chain shared across HTTP and gRPC.
+func DefaultMiddlewares(extra ...middleware.Middleware) []middleware.Middleware {
+	base := []middleware.Middleware{
+		recovery.Recovery(),
+		RequestIDAndLogMiddleware(),
+	}
+	return append(base, extra...)
+}
+
+// RequestIDAndLogMiddleware records structured latency and outcome logs across both HTTP and gRPC.
+func RequestIDAndLogMiddleware() middleware.Middleware {
+	return func(handler middleware.Handler) middleware.Handler {
+		return func(ctx context.Context, req any) (any, error) {
+			start := time.Now()
+			var kind, op, reqID string
+			if tr, ok := transport.FromServerContext(ctx); ok {
+				kind = tr.Kind().String()
+				op = tr.Operation()
+				reqID = tr.RequestHeader().Get("x-request-id")
+			}
+
+			resp, err := handler(ctx, req)
+			if err != nil {
+				slog.Warn("kratos request failed",
+					"transport", kind,
+					"operation", op,
+					"request_id", reqID,
+					"duration_ms", time.Since(start).Milliseconds(),
+					"error", err,
+				)
+			} else {
+				slog.Info("kratos request completed",
+					"transport", kind,
+					"operation", op,
+					"request_id", reqID,
+					"duration_ms", time.Since(start).Milliseconds(),
+				)
+			}
+			return resp, err
+		}
+	}
+}

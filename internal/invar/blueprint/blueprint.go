@@ -95,7 +95,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 	}
 
 	// 1. Ensure go.mod exists
-	goModContent := fmt.Sprintf("module %s\n\ngo 1.24\n", bp.Metadata.ModulePath)
+	goModContent := renderGoMod(&bp)
 	if op, err := fm.WriteManaged("go.mod", []byte(goModContent), true); err != nil {
 		return nil, err
 	} else {
@@ -110,12 +110,28 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 
 	for _, svc := range bp.Spec.Services {
 		appliedSvcs = append(appliedSvcs, fmt.Sprintf("%s (%s)", svc.BinaryName, svc.Archetype))
-		packName, packParams, mainSrc, cfgSrc, err := buildServicePlan(bp.Metadata.ModulePath, svc)
+		packName, packParams, extraFiles, mainSrc, cfgSrc, err := buildServicePlan(bp.Metadata.ModulePath, svc)
 		if err != nil {
 			return nil, err
 		}
 
-		// Render PatternPack starter slice via fm so dryRun & skipIfExists stay atomic
+		// Write service plumbing files first so PatternPack wiringPatches can patch their anchors cleanly.
+		if len(extraFiles) > 0 {
+			extraKeys := make([]string, 0, len(extraFiles))
+			for k := range extraFiles {
+				extraKeys = append(extraKeys, k)
+			}
+			sort.Strings(extraKeys)
+			for _, rel := range extraKeys {
+				op, err := fm.WriteManaged(rel, []byte(extraFiles[rel]), true)
+				if err != nil {
+					return nil, err
+				}
+				recordOp(rel, op)
+			}
+		}
+
+		// Render PatternPack starter slice + wiringPatches via fm so dryRun & skipIfExists stay atomic
 		if packName != "" {
 			entry, ok := packCatalog[packName]
 			if !ok {
@@ -159,6 +175,38 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 				}
 				recordOp(dest, op)
 			}
+			for _, wp := range entry.Pack.Spec.Scaffold.ActiveWiringPatches(variant, action) {
+				destRel := tpl.ExpandPlaceholders(wp.File, resolved)
+				anchor := tpl.ExpandPlaceholders(wp.Anchor, resolved)
+				dedupKey := tpl.ExpandPlaceholders(wp.DedupKey, resolved)
+				var snippetBytes []byte
+				if wp.Template != "" {
+					tplPath := wp.Template
+					if entry.Pack.SourceDir != "" {
+						tplPath = path.Join(entry.Pack.SourceDir, wp.Template)
+					}
+					rawTpl, err := entry.PackFS.ReadFile(tplPath)
+					if err != nil {
+						return nil, err
+					}
+					snippetBytes, err = tpl.Render(tplPath, string(rawTpl), resolved)
+					if err != nil {
+						return nil, err
+					}
+				} else {
+					snippetBytes, err = tpl.Render("wiring:"+wp.ID, wp.Content, resolved)
+					if err != nil {
+						return nil, err
+					}
+				}
+				outcome, err := fm.PatchAnchor(destRel, anchor, dedupKey, string(snippetBytes))
+				if err != nil {
+					return nil, fmt.Errorf("service %s wiring patch %q: %w", svc.Name, wp.ID, err)
+				}
+				if outcome == fsx.PatchApplied {
+					recordOp(destRel, fsx.OpUpdated)
+				}
+			}
 		}
 
 		mainPath := path.Join("cmd", svc.BinaryName, "main.go")
@@ -194,7 +242,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 	}
 
 	// 4. Born-Governed .invar/config.yaml + .invar/architecture.yaml synchronization
-	cfgYAML := renderDefaultConfigYAML(bp.Metadata.Name)
+	cfgYAML := renderDefaultConfigYAML(&bp)
 	if op, err := fm.WriteManaged(".invar/config.yaml", []byte(cfgYAML), true); err != nil {
 		return nil, err
 	} else {
@@ -267,6 +315,32 @@ func validateBlueprint(bp *Blueprint, file string) error {
 		default:
 			return fmt.Errorf("%s: service %q has unsupported archetype %q", file, s.BinaryName, s.Archetype)
 		}
+		if s.Archetype == ArchetypeWebServer {
+			switch strings.ToLower(strings.TrimSpace(s.Transport)) {
+			case "", TransportHTTP:
+				s.Transport = TransportHTTP
+			case TransportGin:
+				s.Transport = TransportGin
+			case TransportEcho:
+				s.Transport = TransportEcho
+			case TransportGRPC:
+				s.Transport = TransportGRPC
+			case TransportKratos:
+				s.Transport = TransportKratos
+			default:
+				return fmt.Errorf("%s: service %q has unsupported webserver transport %q (expected http, gin, echo, grpc, or kratos)", file, s.BinaryName, s.Transport)
+			}
+		}
+		if s.Archetype == ArchetypeControllerManager || s.Archetype == ArchetypeOperator {
+			switch strings.ToLower(strings.TrimSpace(s.Runtime)) {
+			case "", RuntimePortable:
+				s.Runtime = RuntimePortable
+			case RuntimeControllerRuntime:
+				s.Runtime = RuntimeControllerRuntime
+			default:
+				return fmt.Errorf("%s: service %q has unsupported controller runtime %q (expected portable or controller-runtime)", file, s.BinaryName, s.Runtime)
+			}
+		}
 		if s.Domain == "" {
 			if s.Archetype == ArchetypeOperator {
 				s.Domain = "k8s." + tpl.ToFlatLower(bp.Metadata.Name) + ".io"
@@ -287,7 +361,7 @@ func validateBlueprint(bp *Blueprint, file string) error {
 	return nil
 }
 
-func buildServicePlan(modPath string, svc ServiceSpec) (packName string, params map[string]any, mainSrc string, cfgSrc string, err error) {
+func buildServicePlan(modPath string, svc ServiceSpec) (packName string, params map[string]any, extraFiles map[string]string, mainSrc string, cfgSrc string, err error) {
 	svcRoot := "internal/" + svc.Name
 	kindPascal := tpl.ToPascal(svc.StarterKind)
 	kindLower := tpl.ToFlatLower(svc.StarterKind)
@@ -296,6 +370,56 @@ func buildServicePlan(modPath string, svc ServiceSpec) (packName string, params 
 
 	switch svc.Archetype {
 	case ArchetypeWebServer:
+		if svc.Transport == TransportGin {
+			packName = "service/gin-resource"
+			params = map[string]any{
+				"kind":        kindPascal,
+				"serviceRoot": svcRoot,
+				"modulePath":  modPath,
+			}
+			mainSrc = renderWebFrameworkMainGo(modPath, svc, "gin")
+			cfgSrc = fmt.Sprintf("server:\n  name: %s\n  transport: gin\n  httpAddr: 127.0.0.1:8080\n", svc.BinaryName)
+			break
+		}
+		if svc.Transport == TransportEcho {
+			packName = "service/echo-resource"
+			params = map[string]any{
+				"kind":        kindPascal,
+				"serviceRoot": svcRoot,
+				"modulePath":  modPath,
+			}
+			mainSrc = renderWebFrameworkMainGo(modPath, svc, "echo")
+			cfgSrc = fmt.Sprintf("server:\n  name: %s\n  transport: echo\n  httpAddr: 127.0.0.1:8080\n", svc.BinaryName)
+			break
+		}
+		if svc.Transport == TransportGRPC {
+			packName = "service/grpc-resource"
+			params = map[string]any{
+				"kind":        kindPascal,
+				"serviceRoot": svcRoot,
+				"protoRoot":   "pkg/api",
+				"apiPackage":  svc.Name,
+				"apiVersion":  "v1",
+				"modulePath":  modPath,
+			}
+			mainSrc = renderGRPCMainGo(modPath, svc)
+			cfgSrc = fmt.Sprintf("server:\n  name: %s\n  transport: grpc\n  grpcAddr: 127.0.0.1:9090\n", svc.BinaryName)
+			break
+		}
+		if svc.Transport == TransportKratos {
+			packName = "service/kratos-resource"
+			params = map[string]any{
+				"kind":        kindPascal,
+				"serviceRoot": svcRoot,
+				"protoRoot":   "pkg/api",
+				"apiPackage":  svc.Name,
+				"apiVersion":  "v1",
+				"modulePath":  modPath,
+			}
+			mainSrc = renderKratosMainGo(modPath, svc)
+			cfgSrc = fmt.Sprintf("server:\n  name: %s\n  transport: kratos\n  httpAddr: 127.0.0.1:8080\n  grpcAddr: 127.0.0.1:9090\n", svc.BinaryName)
+			break
+		}
 		packName = "service/http-resource"
 		params = map[string]any{
 			"kind":        kindPascal,
@@ -344,27 +468,7 @@ func main() {
 			"workerRoot": svcRoot,
 			"modulePath": modPath,
 		}
-		mainSrc = fmt.Sprintf(`package main
-
-import (
-	"context"
-	"log/slog"
-	"os"
-	"os/signal"
-	"syscall"
-
-	"%s/%s/watcher/%s"
-)
-
-func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	w := %s.NewWatcher(nil, %s.Config{Concurrency: 4, BatchSize: 50, MaxRetries: 3})
-	_ = w
-	slog.Info("jobserver initialized", "binary", %q)
-	<-ctx.Done()
-}
-`, modPath, svcRoot, kindLower, kindLower, kindLower, svc.BinaryName)
+		mainSrc = renderJobRuntimeMainGo(modPath, svc)
 		cfgSrc = fmt.Sprintf("job:\n  name: %s\n  concurrency: 4\n  batchSize: 50\n", svc.BinaryName)
 
 	case ArchetypeMQServer:
@@ -374,27 +478,7 @@ func main() {
 			"mqRoot":     svcRoot,
 			"modulePath": modPath,
 		}
-		mainSrc = fmt.Sprintf(`package main
-
-import (
-	"context"
-	"log/slog"
-	"os"
-	"os/signal"
-	"syscall"
-
-	"%s/%s/consumer/%s"
-)
-
-func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	c := %s.NewConsumer(nil, nil)
-	_ = c
-	slog.Info("mqserver subscribed", "binary", %q, "topic", %s.TopicName)
-	<-ctx.Done()
-}
-`, modPath, svcRoot, kindLower, kindLower, svc.BinaryName, kindLower)
+		mainSrc = renderMQRuntimeMainGo(modPath, svc)
 		cfgSrc = fmt.Sprintf("mq:\n  name: %s\n  brokers: [\"127.0.0.1:9092\"]\n  groupId: %s-group\n", svc.BinaryName, svc.BinaryName)
 
 	case ArchetypeMCPServer:
@@ -492,11 +576,22 @@ func main() {
 		params = map[string]any{
 			"group":          grpLower,
 			"kind":           kindPascal,
+			"version":        svc.APIVersion,
 			"domain":         svc.Domain,
+			"apisRoot":       "pkg/apis",
 			"controllerRoot": svcRoot,
+			"binaryName":     svc.BinaryName,
+			"runtime":        svc.Runtime,
 			"modulePath":     modPath,
 		}
-		mainSrc = fmt.Sprintf(`package main
+		if svc.Runtime == RuntimeControllerRuntime {
+			extraFiles = buildControllerRuntimeAppFiles(modPath, svc)
+			for k, v := range buildStandaloneControllerAPIFiles(svc) {
+				extraFiles[k] = v
+			}
+			mainSrc = renderControllerRuntimeMainGo(modPath, svc)
+		} else {
+			mainSrc = fmt.Sprintf(`package main
 
 import (
 	"log/slog"
@@ -510,7 +605,8 @@ func main() {
 	slog.Info("controller-manager registered descriptor", "binary", %q, "controller", %s.ControllerName)
 }
 `, modPath, svcRoot, grpLower, kindLower, kindLower, svc.BinaryName, kindLower)
-		cfgSrc = fmt.Sprintf("controllerManager:\n  name: %s\n  controllers: [\"*\"]\n", svc.BinaryName)
+		}
+		cfgSrc = fmt.Sprintf("controllerManager:\n  name: %s\n  runtime: %s\n  controllers: [\"*\"]\n", svc.BinaryName, svc.Runtime)
 
 	case ArchetypeOperator:
 		packName = "k8s/native-crd-group"
@@ -522,9 +618,15 @@ func main() {
 			"apisRoot":        "pkg/apis",
 			"crdManifestDir":  "manifests/crd",
 			"rbacManifestDir": "manifests/rbac",
+			"binaryName":      svc.BinaryName,
+			"runtime":         svc.Runtime,
 			"modulePath":      modPath,
 		}
-		mainSrc = fmt.Sprintf(`package main
+		if svc.Runtime == RuntimeControllerRuntime {
+			extraFiles = buildControllerRuntimeAppFiles(modPath, svc)
+			mainSrc = renderControllerRuntimeMainGo(modPath, svc)
+		} else {
+			mainSrc = fmt.Sprintf(`package main
 
 import (
 	"log/slog"
@@ -539,8 +641,9 @@ func main() {
 	slog.Info("operator initialized", "binary", %q, "group", %s.GroupName, "controller", %s.ControllerName)
 }
 `, modPath, grpLower, kindLower, modPath, grpLower, svc.APIVersion, kindLower, svc.BinaryName, svc.APIVersion, kindLower)
-		cfgSrc = fmt.Sprintf("operator:\n  name: %s\n  leaderElect: true\n", svc.BinaryName)
+		}
+		cfgSrc = fmt.Sprintf("operator:\n  name: %s\n  runtime: %s\n  leaderElect: true\n", svc.BinaryName, svc.Runtime)
 	}
 
-	return packName, params, mainSrc, cfgSrc, nil
+	return packName, params, extraFiles, mainSrc, cfgSrc, nil
 }

@@ -1,0 +1,72 @@
+package server_test
+
+import (
+	"context"
+	"net"
+	"testing"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	grpc_health_v1 "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/status"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/server"
+	{{ .apiVersion }} "{{ .modulePath }}/{{ .protoRoot }}/{{ .apiPackage_lower }}/{{ .apiVersion }}"
+)
+
+func Test{{ .kind_pascal }}GRPCServiceRoundTrip(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	srv := server.New(server.Config{Addr: lis.Addr().String()})
+	go func() {
+		_ = srv.Serve(lis)
+	}()
+	t.Cleanup(func() {
+		srv.GracefulStop()
+		_ = lis.Close()
+	})
+
+	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatalf("dial grpc: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	ctx := context.Background()
+	healthClient := grpc_health_v1.NewHealthClient(conn)
+	healthResp, err := healthClient.Check(ctx, &grpc_health_v1.HealthCheckRequest{})
+	if err != nil || healthResp.GetStatus() != grpc_health_v1.HealthCheckResponse_SERVING {
+		t.Fatalf("expected SERVING health response, got resp=%v err=%v", healthResp, err)
+	}
+
+	client := {{ .apiVersion }}.New{{ .kind_pascal }}ServiceClient(conn)
+	if _, err := client.Create{{ .kind_pascal }}(ctx, &{{ .apiVersion }}.Create{{ .kind_pascal }}Request{Id: "id-1", Title: ""}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("expected InvalidArgument for empty title, got %v", err)
+	}
+
+	createResp, err := client.Create{{ .kind_pascal }}(ctx, &{{ .apiVersion }}.Create{{ .kind_pascal }}Request{
+		Id:    "id-1",
+		Title: "first-{{ .kind_lower }}",
+	})
+	if err != nil {
+		t.Fatalf("Create{{ .kind_pascal }} failed: %v", err)
+	}
+	if createResp.GetItem().GetId() != "id-1" || createResp.GetItem().GetTitle() != "first-{{ .kind_lower }}" {
+		t.Fatalf("unexpected Create{{ .kind_pascal }} response: %+v", createResp.GetItem())
+	}
+
+	getResp, err := client.Get{{ .kind_pascal }}(ctx, &{{ .apiVersion }}.Get{{ .kind_pascal }}Request{Id: "id-1"})
+	if err != nil {
+		t.Fatalf("Get{{ .kind_pascal }} failed: %v", err)
+	}
+	if getResp.GetItem().GetTitle() != "first-{{ .kind_lower }}" {
+		t.Fatalf("unexpected Get{{ .kind_pascal }} response: %+v", getResp.GetItem())
+	}
+
+	if _, err := client.Get{{ .kind_pascal }}(ctx, &{{ .apiVersion }}.Get{{ .kind_pascal }}Request{Id: "missing"}); status.Code(err) != codes.NotFound {
+		t.Fatalf("expected NotFound for missing id, got %v", err)
+	}
+}

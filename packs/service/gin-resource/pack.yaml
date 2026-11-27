@@ -1,0 +1,150 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata:
+  name: service/gin-resource
+  version: 1.0.0
+  summary: "Gin HTTP REST vertical resource slice with race-safe engine bootstrap, request ID/slog/recovery middleware, health probes, marker-anchored wiring, and Handler -> Biz -> Store layering"
+  languages: [go]
+  cardFile: card.md
+spec:
+  params:
+    serviceRoot:         { type: path, default: "internal/apiserver" }
+    mustBeReachableFrom: { type: path_list, default: [] }
+
+  decisionContract:
+    summary: "Choose bootstrap-service for a new Gin HTTP server chassis and add-resource for every subsequent REST resource."
+    requiredFacts:
+      - id: action
+        askWhenMissing: "Are you creating a new Gin HTTP service chassis (bootstrap-service) or adding a new REST resource to an existing Gin service (add-resource)?"
+        purpose: "Preserves existing server/http.go, middleware.go, and wiring.go while idempotently registering new REST handlers"
+        default: "bootstrap-service"
+        options: ["bootstrap-service", "add-resource"]
+    selectionTable:
+      - condition: "${serviceRoot}/server/wiring.go does not exist yet"
+        variant: "default"
+        notes: "Use --action=bootstrap-service to create the Gin HTTP server chassis, middleware, wiring anchors, and starter REST resource."
+      - condition: "${serviceRoot}/server/wiring.go already exists"
+        variant: "default"
+        notes: "Use --action=add-resource to scaffold the new model, store, biz, handler, HTTP round-trip test, and idempotently patch server/wiring.go."
+
+  scaffold:
+    requiresExternalModules: true
+    defaultAction: bootstrap-service
+    actions:
+      - name: bootstrap-service
+        summary: "Initialize Gin HTTP server chassis, middleware, health probes, wiring anchors, and starter REST resource"
+      - name: add-resource
+        summary: "Add a new REST resource Model, Store, Biz, Gin Handler, HTTP round-trip test, and idempotently wire into server/wiring.go"
+    params:
+      kind:        { type: pascal_ident, required: true }
+      serviceRoot: { type: path, default: "internal/apiserver" }
+      modulePath:  { type: string, default: "example.com/app" }
+    outputs:
+      - template: templates/server.go.tmpl
+        to: "${serviceRoot}/server/http.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-service]
+      - template: templates/middleware.go.tmpl
+        to: "${serviceRoot}/server/middleware.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-service]
+      - template: templates/wiring.go.tmpl
+        to: "${serviceRoot}/server/wiring.go"
+        role: wiring
+        skipIfExists: true
+        onlyActions: [bootstrap-service]
+      - template: templates/model.go.tmpl
+        to: "${serviceRoot}/model/${kind_snake}.go"
+        role: slot
+      - template: templates/store.go.tmpl
+        to: "${serviceRoot}/store/${kind_snake}.go"
+        role: slot
+      - template: templates/biz.go.tmpl
+        to: "${serviceRoot}/biz/${kind_lower}/${kind_snake}.go"
+        role: slot
+      - template: templates/biz_test.go.tmpl
+        to: "${serviceRoot}/biz/${kind_lower}/${kind_snake}_test.go"
+        role: slot
+      - template: templates/handler.go.tmpl
+        to: "${serviceRoot}/handler/${kind_snake}.go"
+        role: slot
+      - template: templates/http_test.go.tmpl
+        to: "${serviceRoot}/server/${kind_snake}_http_test.go"
+        role: slot
+    wiringPatches:
+      - id: gin-biz-import
+        file: "${serviceRoot}/server/wiring.go"
+        anchor: "gin-imports"
+        dedupKey: "\"${modulePath}/${serviceRoot}/biz/${kind_lower}\""
+        content: "\t\"{{ .modulePath }}/{{ .serviceRoot }}/biz/{{ .kind_lower }}\""
+        fallbackStep: "Import \"${modulePath}/${serviceRoot}/biz/${kind_lower}\" in ${serviceRoot}/server/wiring.go"
+      - id: gin-handler-register
+        file: "${serviceRoot}/server/wiring.go"
+        anchor: "gin-register"
+        dedupKey: "New${kind_pascal}Handler"
+        template: templates/wiring_register.tmpl
+        fallbackStep: "Register handler.New${kind_pascal}Handler(${kind_lower}.NewService(store.New${kind_pascal}Store())) onto v1 router group in ${serviceRoot}/server/wiring.go"
+    editableSlots:
+      - id: SLOT-GIN-MODEL
+        path: "${serviceRoot}/model/${kind_snake}.go"
+        symbols: ["${kind_pascal}"]
+        instruction: "Define canonical domain attributes, JSON tags, and sentinel errors for ${kind_pascal}"
+      - id: SLOT-GIN-BIZ
+        path: "${serviceRoot}/biz/${kind_lower}/${kind_snake}.go"
+        symbols: ["Service.Create", "Service.Get", "Service.List", "Service.Delete", "Validate${kind_pascal}"]
+        instruction: "Implement transport-agnostic business rules and validation inside Biz (never import gin/echo/net/http/grpc/kratos)"
+      - id: SLOT-GIN-STORE
+        path: "${serviceRoot}/store/${kind_snake}.go"
+        symbols: ["${kind_pascal}Store"]
+        instruction: "Implement persistence operations and return model.Err${kind_pascal}NotFound on missing records"
+      - id: SLOT-GIN-HANDLER
+        path: "${serviceRoot}/handler/${kind_snake}.go"
+        symbols: ["${kind_pascal}Handler"]
+        instruction: "Bind Gin HTTP requests, map domain errors to HTTP status codes, and call Biz use-cases (never import store)"
+    protectedPlumbing:
+      paths:
+        - "${serviceRoot}/server/http.go"
+        - "${serviceRoot}/server/middleware.go"
+      policy: "Gin engine initialization, HTTP transport lifecycle, recovery/logging/request-ID middleware, and /healthz + /readyz probes are shared plumbing"
+    wiringContract:
+      steps:
+        - "Wire ${serviceRoot}/server.New(server.Config{...}) into your cmd/<binary> composition root and run srv.ListenAndServe(ctx)"
+        - "Run `go test -race ./...` to confirm Biz unit tests and live loopback Gin HTTP round-trip tests pass"
+      actionSteps:
+        add-resource:
+          - "Confirm ${serviceRoot}/server/wiring.go registers handler.New${kind_pascal}Handler(...) onto the /api/v1 router group"
+          - "Run `go test -race ./...` to verify both existing and newly added Gin REST resource endpoints"
+
+  invariants:
+    - id: PACK-GIN-NO-STORE-BYPASS
+      kind: go.forbidden-import
+      match:
+        paths: ["${serviceRoot}/handler/**/*.go"]
+      params:
+        imports: ["**/store", "**/store/**"]
+      rationale: "Gin HTTP handlers must invoke Biz use-cases and never bypass Biz to query Store directly."
+      remediation: "Inject the Biz Service into the Gin Handler and keep Store access inside Biz."
+
+    - id: PACK-GIN-BIZ-PURE-TRANSPORT
+      kind: go.forbidden-import
+      match:
+        paths: ["${serviceRoot}/biz/**/*.go"]
+      params:
+        imports:
+          - "net/http"
+          - "github.com/gin-gonic/**"
+          - "github.com/labstack/echo/**"
+          - "google.golang.org/grpc"
+          - "google.golang.org/grpc/**"
+          - "github.com/go-kratos/**"
+      rationale: "Biz domain logic must stay transport-agnostic so Gin, Echo, gRPC, and async workers can share business rules."
+      remediation: "Keep HTTP binding and status mapping inside handler/ and return domain errors from biz/."
+
+    - id: PACK-GIN-REACHABLE
+      kind: arch.reachability
+      targets: ["${serviceRoot}/server", "${serviceRoot}/handler", "${serviceRoot}/biz/*"]
+      reachableFrom: "${mustBeReachableFrom}"
+      rationale: "Every Gin server, handler, and biz slice must be wired into the service composition root."
+      remediation: "Wire the resource handler via server/wiring.go and ensure cmd/<bin> boots server.New(...)."

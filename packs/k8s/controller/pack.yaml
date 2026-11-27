@@ -55,6 +55,7 @@ spec:
 
   scaffold:
     defaultVariant: external-lifecycle
+    defaultAction: add-controller
     variants:
       - name: observer
         summary: "Read-only dependency synthesis without finalizer or child/external mutations"
@@ -64,11 +65,18 @@ spec:
         summary: "Two-step finalizer + observe-first external/cross-plane lifecycle with ProviderRegistry"
       - name: aggregate
         summary: "Indexed whole-set planner for count, rollout, stateful ordinal, or batch completion"
+    actions:
+      - name: add-controller
+        summary: "Scaffold a controller package and idempotently wire it into cmd/<binaryName>/app/{scheme,controllers}.go when anchors exist"
     params:
       group:          { type: string, required: true }
       kind:           { type: pascal_ident, required: true }
+      version:        { type: string, default: "v1alpha1" }
       domain:         { type: string, default: "nora.io" }
+      apisRoot:       { type: path, default: "pkg/apis" }
       controllerRoot: { type: path, default: "internal/controller" }
+      binaryName:     { type: string, default: "controller-manager" }
+      runtime:        { type: string, default: "portable" }
       modulePath:     { type: string, default: "example.com/app" }
     outputs:
       - template: templates/doc.go.tmpl
@@ -88,6 +96,31 @@ spec:
       - template: templates/controller_test.go.tmpl
         to: "${controllerRoot}/${group_lower}/${kind_lower}/controller_test.go"
         role: slot
+    wiringPatches:
+      - id: ctrl-scheme-import
+        file: "cmd/${binaryName}/app/scheme.go"
+        anchor: "scheme-imports"
+        dedupKey: "\"${modulePath}/${apisRoot}/${group_lower}/${version}\""
+        content: "\t{{ .group_lower }}{{ .version }} \"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}\""
+        fallbackStep: "Import \"${modulePath}/${apisRoot}/${group_lower}/${version}\" in cmd/${binaryName}/app/scheme.go"
+      - id: ctrl-scheme-register
+        file: "cmd/${binaryName}/app/scheme.go"
+        anchor: "scheme-register"
+        dedupKey: "${group_lower}${version}.AddToScheme"
+        template: templates/wiring_scheme.tmpl
+        fallbackStep: "Register ${group_lower}${version}.AddToScheme(scheme) in cmd/${binaryName}/app/scheme.go"
+      - id: ctrl-pkg-import
+        file: "cmd/${binaryName}/app/controllers.go"
+        anchor: "controller-imports"
+        dedupKey: "\"${modulePath}/${controllerRoot}/${group_lower}/${kind_lower}\""
+        content: "\t{{ .kind_lower }}ctrl \"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/{{ .kind_lower }}\""
+        fallbackStep: "Import \"${modulePath}/${controllerRoot}/${group_lower}/${kind_lower}\" in cmd/${binaryName}/app/controllers.go"
+      - id: ctrl-descriptor-register
+        file: "cmd/${binaryName}/app/controllers.go"
+        anchor: "controller-descriptors"
+        dedupKey: "${kind_lower}ctrl.ControllerName"
+        template: templates/wiring_descriptor.tmpl
+        fallbackStep: "Register ${kind_lower}ctrl.ControllerDescriptor / SetupWithManager in cmd/${binaryName}/app/controllers.go"
     editableSlots:
       - id: SLOT-RECONCILE-STATE-MACHINE
         path: "${controllerRoot}/${group_lower}/${kind_lower}/controller.go"

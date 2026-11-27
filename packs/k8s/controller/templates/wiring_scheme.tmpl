@@ -1,0 +1,3 @@
+	if err := {{ .group_lower }}{{ .version }}.AddToScheme(scheme); err != nil {
+		return nil, fmt.Errorf("register {{ .group_lower }}/{{ .version }} scheme: %w", err)
+	}

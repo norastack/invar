@@ -1,0 +1,17 @@
+package server
+
+import (
+	"google.golang.org/grpc"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/handler"
+	"{{ .modulePath }}/{{ .serviceRoot }}/store"
+	{{ .apiVersion }} "{{ .modulePath }}/{{ .protoRoot }}/{{ .apiPackage_lower }}/{{ .apiVersion }}"
+	// +invar:wiring:begin grpc-imports
+	// +invar:wiring:end grpc-imports
+)
+
+// RegisterAllServices binds all generated gRPC resource handlers onto srv.
+func RegisterAllServices(srv *grpc.Server) {
+	// +invar:wiring:begin grpc-register
+	// +invar:wiring:end grpc-register
+}

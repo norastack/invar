@@ -1,0 +1,23 @@
+package model
+
+import (
+	"errors"
+	"time"
+)
+
+// Err{{ .kind_pascal }}NotFound is returned when a {{ .kind_pascal }} record does not exist.
+var Err{{ .kind_pascal }}NotFound = errors.New("{{ .kind_lower }} not found")
+
+// ErrInvalid{{ .kind_pascal }} is returned when a {{ .kind_pascal }} fails domain validation.
+var ErrInvalid{{ .kind_pascal }} = errors.New("invalid {{ .kind_lower }}")
+
+// {{ .kind_pascal }} represents the canonical {{ .kind_pascal }} domain entity.
+// SLOT(SLOT-GIN-MODEL): Add domain attributes and JSON/persistence tags.
+type {{ .kind_pascal }} struct {
+	// ID uniquely identifies the {{ .kind_pascal }}.
+	ID string `json:"id"`
+	// Name is the human-readable name of the {{ .kind_pascal }}.
+	Name string `json:"name"`
+	// CreatedAt records the UTC creation timestamp of the {{ .kind_pascal }}.
+	CreatedAt time.Time `json:"created_at"`
+}

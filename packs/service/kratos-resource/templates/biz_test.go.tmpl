@@ -1,0 +1,32 @@
+package {{ .kind_lower }}_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/biz/{{ .kind_lower }}"
+	"{{ .modulePath }}/{{ .serviceRoot }}/model"
+	"{{ .modulePath }}/{{ .serviceRoot }}/store"
+)
+
+func TestServiceCreateAndGet(t *testing.T) {
+	ctx := context.Background()
+	svc := {{ .kind_lower }}.NewService(store.New{{ .kind_pascal }}Store())
+
+	if _, err := svc.Create(ctx, &model.{{ .kind_pascal }}{ID: "1", Title: ""}); !errors.Is(err, model.Err{{ .kind_pascal }}Invalid) {
+		t.Fatalf("expected Err{{ .kind_pascal }}Invalid, got %v", err)
+	}
+
+	created, err := svc.Create(ctx, &model.{{ .kind_pascal }}{ID: "1", Title: "hello"})
+	if err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+	got, err := svc.Get(ctx, created.ID)
+	if err != nil || got.Title != "hello" {
+		t.Fatalf("Get failed: got=%+v err=%v", got, err)
+	}
+	if _, err := svc.Get(ctx, "missing"); !errors.Is(err, model.Err{{ .kind_pascal }}NotFound) {
+		t.Fatalf("expected Err{{ .kind_pascal }}NotFound, got %v", err)
+	}
+}
