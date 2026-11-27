@@ -1,0 +1,28 @@
+	var {{ .kind_camel }}Idem {{ .kind_lower }}.IdempotencyStore
+	if idem != nil {
+		{{ .kind_camel }}Idem = idem
+	}
+	var {{ .kind_camel }}DLQ {{ .kind_lower }}.DeadLetterSink
+	if dlq != nil {
+		{{ .kind_camel }}DLQ = {{ .kind_lower }}.DeadLetterSinkFunc(func(ctx context.Context, rec {{ .kind_lower }}.Record, reason string) error {
+			return dlq.PublishDeadLetter(ctx, Record{
+				Topic:     rec.Topic,
+				Partition: rec.Partition,
+				Offset:    rec.Offset,
+				Key:       rec.Key,
+				Value:     rec.Value,
+			}, reason)
+		})
+	}
+	{{ .kind_camel }}Consumer := {{ .kind_lower }}.NewConsumer({{ .kind_camel }}Idem, {{ .kind_camel }}DLQ)
+	if err := eng.Register({{ .kind_lower }}.TopicName, func(ctx context.Context, rec Record) error {
+		return {{ .kind_camel }}Consumer.HandleRecord(ctx, {{ .kind_lower }}.Record{
+			Topic:     rec.Topic,
+			Partition: rec.Partition,
+			Offset:    rec.Offset,
+			Key:       rec.Key,
+			Value:     rec.Value,
+		})
+	}); err != nil {
+		return nil, fmt.Errorf("register %s consumer: %w", {{ .kind_lower }}.TopicName, err)
+	}

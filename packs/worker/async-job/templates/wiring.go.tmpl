@@ -1,0 +1,19 @@
+package runtime
+
+import (
+	"fmt"
+
+	// +invar:wiring:begin job-imports
+	// +invar:wiring:end job-imports
+)
+
+// NewRunner constructs a Runner wired with all registered async job watchers.
+func NewRunner(cfg RunnerConfig) (*Runner, error) {
+	r := NewEmptyRunner(cfg)
+	// +invar:wiring:begin job-register
+	// +invar:wiring:end job-register
+	if r == nil {
+		return nil, fmt.Errorf("job runtime: failed to initialize runner")
+	}
+	return r, nil
+}

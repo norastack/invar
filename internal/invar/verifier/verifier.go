@@ -58,8 +58,8 @@ func Run(ctx context.Context, rootDir string, bundle *compiler.CompiledBundle, w
 	for _, vid := range profSpec.Verifiers {
 		switch vid {
 		case "codegen.verify":
-			if cmdArgs, timeout, found := resolveCodegenVerify(rootDir, bundle, profile); found {
-				results = append(results, runCmd(ctx, rootDir, "codegen.verify", "", nil, cmdArgs, timeout))
+			for _, step := range resolveCodegenVerifiers(rootDir, bundle, profile) {
+				results = append(results, runCmd(ctx, rootDir, step.id, "", nil, step.cmdArgs, step.timeout))
 			}
 
 		case "go.build-affected":
@@ -128,8 +128,29 @@ func runFeatureVerifiers(ctx context.Context, rootDir string, affected []feature
 	return out
 }
 
-func resolveCodegenVerify(rootDir string, bundle *compiler.CompiledBundle, profile string) ([]string, time.Duration, bool) {
-	// 1. Check bound PatternPack verifiers for codegen.verify
+type codegenVerifyStep struct {
+	id      string
+	cmdArgs []string
+	timeout time.Duration
+}
+
+func resolveCodegenVerifiers(rootDir string, bundle *compiler.CompiledBundle, profile string) []codegenVerifyStep {
+	var steps []codegenVerifyStep
+	seenCmd := make(map[string]bool)
+	addStep := func(id string, cmdArgs []string, timeout time.Duration) {
+		key := strings.Join(cmdArgs, "\x00")
+		if key == "" || seenCmd[key] {
+			return
+		}
+		seenCmd[key] = true
+		steps = append(steps, codegenVerifyStep{
+			id:      id,
+			cmdArgs: cmdArgs,
+			timeout: timeout,
+		})
+	}
+
+	// 1. Collect all bound PatternPack verifiers for codegen.verify
 	for _, bind := range bundle.Architecture.Spec.ArchetypeBindings {
 		p := bundle.Packs[bind.Uses]
 		if p == nil {
@@ -143,19 +164,22 @@ func resolveCodegenVerify(rootDir string, bundle *compiler.CompiledBundle, profi
 						dur = d
 					}
 				}
-				return pv.Command, dur, true
+				addStep("codegen.verify", pv.Command, dur)
 			}
 		}
 	}
-	// 2. Check if repository Makefile defines a `verify-codegen:` target
+
+	// 2. Discover standard Makefile codegen verification targets when not already scheduled
 	if data, err := os.ReadFile(filepath.Join(rootDir, "Makefile")); err == nil {
 		for _, line := range strings.Split(string(data), "\n") {
 			if strings.HasPrefix(line, "verify-codegen:") {
-				return []string{"make", "verify-codegen"}, defaultStepTimeout, true
+				addStep("codegen.verify", []string{"make", "verify-codegen"}, defaultStepTimeout)
+			} else if strings.HasPrefix(line, "verify-proto:") {
+				addStep("codegen.verify:proto", []string{"make", "verify-proto"}, defaultStepTimeout)
 			}
 		}
 	}
-	return nil, 0, false
+	return steps
 }
 
 func goPatternsFromInclude(include []string) []string {

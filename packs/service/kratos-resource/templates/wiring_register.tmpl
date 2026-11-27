@@ -1,0 +1,5 @@
+	{{ .kind_camel }}Store := store.New{{ .kind_pascal }}Store()
+	{{ .kind_camel }}Biz := {{ .kind_lower }}.NewService({{ .kind_camel }}Store)
+	{{ .kind_camel }}Svc := service.New{{ .kind_pascal }}Service({{ .kind_camel }}Biz)
+	{{ .apiVersion }}.Register{{ .kind_pascal }}ServiceServer(grpcSrv, {{ .kind_camel }}Svc)
+	{{ .apiVersion }}.Register{{ .kind_pascal }}ServiceHTTPServer(httpSrv, {{ .kind_camel }}Svc)

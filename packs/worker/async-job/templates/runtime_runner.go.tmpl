@@ -1,0 +1,122 @@
+// Package runtime provides a polling Runner that orchestrates registered async job watchers.
+package runtime
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sort"
+	"sync"
+	"time"
+)
+
+// RunnerConfig configures polling behavior for Runner.
+type RunnerConfig struct {
+	// PollInterval controls how frequently Run invokes registered watchers.
+	PollInterval time.Duration
+}
+
+// Runner coordinates periodic execution of all registered async job watchers.
+type Runner struct {
+	cfg      RunnerConfig
+	mu       sync.RWMutex
+	watchers map[string]func(ctx context.Context) error
+}
+
+// NewEmptyRunner constructs a Runner with safe defaults and no pre-registered watchers.
+func NewEmptyRunner(cfg RunnerConfig) *Runner {
+	if cfg.PollInterval <= 0 {
+		cfg.PollInterval = 50 * time.Millisecond
+	}
+	return &Runner{
+		cfg:      cfg,
+		watchers: make(map[string]func(ctx context.Context) error),
+	}
+}
+
+// Register adds a named watcher polling callback and rejects empty or duplicate names.
+func (r *Runner) Register(name string, runOnce func(ctx context.Context) error) error {
+	if name == "" {
+		return errors.New("job runtime: watcher name is required")
+	}
+	if runOnce == nil {
+		return fmt.Errorf("job runtime: watcher %q callback is nil", name)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, exists := r.watchers[name]; exists {
+		return fmt.Errorf("job runtime: watcher %q already registered", name)
+	}
+	r.watchers[name] = runOnce
+	return nil
+}
+
+// KnownWatchers returns the sorted list of registered watcher names.
+func (r *Runner) KnownWatchers() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	names := make([]string, 0, len(r.watchers))
+	for name := range r.watchers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// RunOnceAll executes one polling cycle across every registered watcher in deterministic order.
+func (r *Runner) RunOnceAll(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	r.mu.RLock()
+	names := make([]string, 0, len(r.watchers))
+	callbacks := make(map[string]func(ctx context.Context) error, len(r.watchers))
+	for name, fn := range r.watchers {
+		names = append(names, name)
+		callbacks[name] = fn
+	}
+	r.mu.RUnlock()
+	sort.Strings(names)
+
+	var firstErr error
+	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := callbacks[name](ctx); err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("run watcher %s: %w", name, err)
+			}
+		}
+	}
+	return firstErr
+}
+
+// Run executes an immediate poll cycle and then ticks on PollInterval until ctx is canceled,
+// returning nil cleanly on cancellation.
+func (r *Runner) Run(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+
+	runTick := func() {
+		if err := r.RunOnceAll(ctx); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			slog.Warn("job runtime poll cycle failed", "error", err)
+		}
+	}
+
+	runTick()
+	ticker := time.NewTicker(r.cfg.PollInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			runTick()
+		}
+	}
+}

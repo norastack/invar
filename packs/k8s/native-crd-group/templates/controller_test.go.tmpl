@@ -1,3 +1,81 @@
+{{- if eq .runtime "controller-runtime" -}}
+package {{ .kind_lower }}_test
+
+import (
+	"context"
+	"testing"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"{{ .modulePath }}/internal/controller/{{ .group_lower }}/{{ .kind_lower }}"
+	{{ .group_lower }}{{ .version }} "{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}"
+)
+
+func TestReconcilerLifecycle(t *testing.T) {
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	if err := {{ .group_lower }}{{ .version }}.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	obj := &{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{
+		ObjectMeta: metav1.ObjectMeta{
+			Namespace:  "default",
+			Name:       "pool-a",
+			Generation: 3,
+		},
+		Spec: {{ .group_lower }}{{ .version }}.{{ .kind_pascal }}Spec{Replicas: 2},
+	}
+
+	cl := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithStatusSubresource(&{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{}).
+		WithObjects(obj).
+		Build()
+
+	rec := {{ .kind_lower }}.NewReconciler(cl)
+	key := types.NamespacedName{Namespace: "default", Name: "pool-a"}
+
+	// Step 1: attaches finalizer
+	if _, err := rec.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err != nil {
+		t.Fatalf("first reconcile failed: %v", err)
+	}
+	var got {{ .group_lower }}{{ .version }}.{{ .kind_pascal }}
+	if err := cl.Get(ctx, key, &got); err != nil {
+		t.Fatalf("get after finalizer attach: %v", err)
+	}
+	if len(got.Finalizers) != 1 || got.Finalizers[0] != {{ .kind_lower }}.FinalizerName {
+		t.Fatalf("expected finalizer %q, got %v", {{ .kind_lower }}.FinalizerName, got.Finalizers)
+	}
+
+	// Step 2: reconciles desired state and patches /status
+	if _, err := rec.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err != nil {
+		t.Fatalf("second reconcile failed: %v", err)
+	}
+	if err := cl.Get(ctx, key, &got); err != nil {
+		t.Fatalf("get after sync reconcile: %v", err)
+	}
+	if got.Status.ObservedGeneration != 3 || got.Status.Phase != "Ready" || got.Status.ReadyReplicas != 2 {
+		t.Fatalf("unexpected status after reconcile: %+v", got.Status)
+	}
+
+	// Step 3: deletion runs cleanup and removes finalizer so object disappears
+	if err := cl.Delete(ctx, &got); err != nil {
+		t.Fatalf("delete object: %v", err)
+	}
+	if _, err := rec.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err != nil {
+		t.Fatalf("deletion reconcile failed: %v", err)
+	}
+	if err := cl.Get(ctx, key, &got); !apierrors.IsNotFound(err) {
+		t.Fatalf("expected object deleted after finalizer removal, got err=%v", err)
+	}
+}
+{{- else -}}
 package {{ .kind_lower }}_test
 
 import (
@@ -76,3 +154,4 @@ func TestReconcilerLifecycle(t *testing.T) {
 		t.Fatalf("expected finalizer removed after cleanup, got %v", fc.obj.Finalizers)
 	}
 }
+{{- end -}}

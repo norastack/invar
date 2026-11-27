@@ -17,7 +17,7 @@ Invar 吸收本地 `harness` CLI 已验证成熟的六大架构与交互设计�
 |---|---|
 | 分组命令自注册表 + `$PATH` `<bin>-<subcmd>` 插件机制 | 零重型依赖自研实现，原生承载 `invar-lang-ts` / `python` 跨语言驱动插件，严格落地 `0/1/2/3` 门禁退出码 |
 | 抽象文件系统管理器（`fsx`）+ `embed.FS` 模板渲染管线 | 自带磁盘与内存双实现 `FS`：支撑 `invar new <pack>` 多变体/动作生成、`--dry-run` 及全变体 `pack test` 同构性校验 |
-| 多传输层 MCP（`stdio`/`streamable-http`/`sse`）+ 确定性工具表 | 100% 标准库 `net/http` + JSON-RPC 2.0 自研实现，字典序暴露 **9 个**高信噪比架构记忆、生成与门禁工具 |
+| 多传输层 MCP（`stdio`/`streamable-http`/`sse`）+ 确定性工具表 | 100% 标准库 `net/http` + JSON-RPC 2.0 自研实现，字典序暴露 **10 个**高信噪比架构记忆、蓝图、生成与门禁工具 |
 | `ide init`（`.mcp.json` 无损合并 + Skill + `AGENTS.md` HTML 锚点） | 在软引导之上**新增全生命周期四段式拦截 Hooks**（`T0 立轨 → T1 PreToolUse 写前预拦 → T2 PostToolUse 单步秒查 → T3 Stop/Git 收尾合龙`），写中实时纠偏 |
 | 三层架构记忆目录 + 渐进式深潜（`ConventionCard` + `Playbooks`） | 打通 `builtin` → `~/.invar/`（个人跨项目记忆）→ `.invar/` 三层覆盖：`T0` 仅返回轻量摘要与触发目录省 Token，按需展开两段式装配、有状态退出、Hub-Spoke、控制器契约等深潜 Playbook |
 | Slot-Based `PatternPack`（`DecisionContract` + 固定基建 + 槽位填空） | **升级为多变体/多动作 Slot-Based Fill-in-the-Blank + Plumbing Lock**（详见[实测拆解](docs/harness-scaffold-anatomy.md)）：生成 90% 确定性基建与 `fillSlots` 清单，`invar check` 在 Day-2~N 永久锁死外围 `Protected Plumbing` |
@@ -28,7 +28,7 @@ Invar 吸收本地 `harness` CLI 已验证成熟的六大架构与交互设计�
 
 1. **三层可执行架构记忆（`builtin` → `~/.invar` → `.invar`）**：一次提炼好架构（`Card + Playbook + Pack + Rule`），通过 `~/.invar/` 自动跨项目、跨 Agent（Claude Code / Codex / Cursor / Antigravity）永久生效，彻底替代零散的工程类 Skills。
 2. **语言无关架构 IR + 可插拔驱动**：内核在统一的 `ProjectGraph IR` 上求值拓扑与范式不变量；内置 **Go（`go/packages` + `go/types` + 领域语义分析器）** 与 **K8s/CRD/Manifest 驱动**，并通过 `invar-lang-*` JSON-over-stdio 协议扩展多语言。
-3. **13 个内置 `PatternPack` 与同源生成门禁同构（Generator-Gate Isomorphism）**：内置 Go 应用两段式装配与四层有状态退出（`go/cmd-app`）、单包显式注册六边形适配器（`hexagonal/adapter`）、Kubernetes 聚合层 APIServer（`k8s/apiserver-group`）、版本化 `ComponentConfig`（`k8s/component-config`）、四变体控制器（`k8s/controller`）、黑盒收敛 E2E（`k8s/e2e-spec`）等 13 套生产级范式包；`invar pack test` 对每个变体做真实编译与门禁闭环验证。
+3. **17 个内置 `PatternPack`、锚点式受控接线（`wiringPatches`）与同源生成门禁同构（Generator-Gate Isomorphism）**：内置 Go 应用两段式装配与四层有状态退出（`go/cmd-app`）、单包显式注册六边形适配器（`hexagonal/adapter`）、Web/RPC 全栈范式（`service/http-resource`、`service/gin-resource`、`service/echo-resource`、`service/grpc-resource`、`service/kratos-resource`）、可运行异步任务/MQ 消费引擎（`worker/async-job`、`event/mq-consumer`）、Kubernetes 聚合层 APIServer（`k8s/apiserver-group`）、版本化 `ComponentConfig`（`k8s/component-config`）、四变体真实 `controller-runtime` 控制器（`k8s/controller`）、原生 CRD Operator（`k8s/native-crd-group`）、黑盒收敛 E2E（`k8s/e2e-spec`）等 17 套生产级范式包；支持对 Plumbing 接线文件内的 `// +invar:wiring:<slot>` 区块做幂等增量修补与无锚点优雅降级，`invar pack test` 对每个变体做同构性闭环验证。
 4. **100% 包归属铁律（`INV-ARCH-UNCLAIMED`）**：`cmd/*`、`internal/*`、`pkg/*` 拒绝任何未被契约认领的“法外之地”，倒逼“先立架构，再写业务”。
 5. **组合根图可达性防漏接（`INV-ARCH-ORPHAN`）**：新建 Adapter / API / Controller 子包若只写了实现与单测、却漏注册进对应 `cmd/<binary>` 组合根，静态图可达性分析直接拦截死代码。
 6. **核心层白名单纯净度 + 新依赖强制报备（`INV-ARCH-UNDECLARED-DEP`）**：核心领域层仅放行标准库与基础白名单；`go.mod` 每新增一个第三方直接依赖都必须明确声明其圈定目录。
@@ -40,9 +40,9 @@ Invar 吸收本地 `harness` CLI 已验证成熟的六大架构与交互设计�
 
 ## 内置架构记忆目录速览（`v0.1.0`）
 
-| 领域 | 内置 `PatternPack`（共 13 个） | 内置 `ConventionCard`（共 10 张）与深潜 `Playbooks` | 代表性机器强检分析器 |
+| 领域 | 内置 `PatternPack`（共 17 个） | 内置 `ConventionCard`（共 10 张）与深潜 `Playbooks` | 代表性机器强检分析器 |
 |---|---|---|---|
-| **Go 应用装配与六边形架构** | `go/cmd-app`（`daemon-two-phase` / `oneshot-command`）、`hexagonal/component`、`hexagonal/adapter`、`service/http-resource` | `go/architecture-and-assembly`（含 `two-phase-assembly`、`stateful-shutdown`、`adapter-and-package-layout`）、`go/error-and-context`、`go/concurrency-and-safety`、`go/interfaces-and-testing`、`go/logging-and-security` | `go.automaxprocs-import`、`go.options-hygiene`、`go.no-init-func`、`go.interface-assertion`、`go.error-wrap`、`go.no-panic`、`go.typed-nil`、`go.slog-kv` |
+| **Go 应用装配与六边形架构** | `go/cmd-app`（`daemon-two-phase` / `oneshot-command`）、`hexagonal/component`、`hexagonal/adapter`、`service/http-resource`、`service/gin-resource`（`bootstrap-service` / `add-resource`）、`service/echo-resource`（`bootstrap-service` / `add-resource`）、`service/grpc-resource`（`bootstrap-service` / `add-rpc`）、`service/kratos-resource`（`bootstrap-service` / `add-rpc`） | `go/architecture-and-assembly`（含 `two-phase-assembly`、`stateful-shutdown`、`adapter-and-package-layout`）、`go/error-and-context`、`go/concurrency-and-safety`、`go/interfaces-and-testing`、`go/logging-and-security` | `go.automaxprocs-import`、`go.options-hygiene`、`go.no-init-func`、`go.interface-assertion`、`go.error-wrap`、`go.no-panic`、`go.typed-nil`、`go.slog-kv`、`manifest.proto-contract` |
 | **Kubernetes 全栈控制面** | `k8s/apiserver-group`（`bootstrap-group` / `add-kind`）、`k8s/component-config`（`domain` / `shared`）、`k8s/controller`（`observer` / `owned-resource` / `external-lifecycle` / `aggregate`）、`k8s/native-crd-group`、`k8s/e2e-spec` | `k8s/apiserver-and-crd`（含 `hub-spoke-and-rest`）、`k8s/controller-and-operator`（含 `reconcile-contract`） | `go.k8s-strategy`（含 `ResetObjectMetaForStatus`）、`go.k8s-table-cells`、`go.k8s-reconciler`、`go.exported-doc`、`go.generated-header`、`go.e2e-hygiene`、`manifest.k8s-rbac-binding` |
 | **CLI、MCP 与异步事件** | `cli/kubectl-command`、`mcp/tool-namespace`、`worker/async-job`、`event/mq-consumer` | `go/cli-and-mcp`、`go/async-and-mq`、`common/git-and-refactoring` | `go.stdio-hygiene`、`arch.*` 全套图拓扑与伴生文件门禁 |
 

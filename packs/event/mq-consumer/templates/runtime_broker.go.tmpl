@@ -1,0 +1,374 @@
+// Package runtime provides an in-process partition-ordered MQ broker,
+// idempotency store, dead-letter sink, and post-process-commit consumer engine.
+package runtime
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sort"
+	"sync"
+	"time"
+)
+
+// Record represents one raw broker record delivered from a topic partition.
+type Record struct {
+	// Topic identifies the stream topic carrying this record.
+	Topic string
+	// Partition identifies the zero-based partition index within Topic.
+	Partition int32
+	// Offset is the monotonically increasing sequence number within Partition.
+	Offset int64
+	// Key holds the partition routing key (typically the aggregate entity ID).
+	Key []byte
+	// Value holds the serialized event payload bytes.
+	Value []byte
+}
+
+// RecordHandler processes a single Record and returns nil only when offset commit is safe.
+type RecordHandler func(ctx context.Context, rec Record) error
+
+type partitionLog struct {
+	records   []Record
+	committed int64
+}
+
+// Broker is a thread-safe in-memory partition-ordered log for local execution and E2E testing.
+type Broker struct {
+	mu     sync.Mutex
+	topics map[string]map[int32]*partitionLog
+}
+
+// NewBroker constructs an empty in-memory Broker.
+func NewBroker() *Broker {
+	return &Broker{
+		topics: make(map[string]map[int32]*partitionLog),
+	}
+}
+
+// Publish appends a record to the given topic and partition and returns its assigned offset.
+func (b *Broker) Publish(topic string, partition int32, key, value []byte) int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	parts, ok := b.topics[topic]
+	if !ok {
+		parts = make(map[int32]*partitionLog)
+		b.topics[topic] = parts
+	}
+	pl, ok := parts[partition]
+	if !ok {
+		pl = &partitionLog{}
+		parts[partition] = pl
+	}
+
+	offset := int64(len(pl.records))
+	rec := Record{
+		Topic:     topic,
+		Partition: partition,
+		Offset:    offset,
+		Key:       cloneBytes(key),
+		Value:     cloneBytes(value),
+	}
+	pl.records = append(pl.records, rec)
+	return offset
+}
+
+// CommittedOffset returns the next uncommitted offset for topic and partition.
+func (b *Broker) CommittedOffset(topic string, partition int32) int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	parts, ok := b.topics[topic]
+	if !ok {
+		return 0
+	}
+	pl, ok := parts[partition]
+	if !ok {
+		return 0
+	}
+	return pl.committed
+}
+
+// PendingCount returns the number of uncommitted records waiting on topic and partition.
+func (b *Broker) PendingCount(topic string, partition int32) int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	parts, ok := b.topics[topic]
+	if !ok {
+		return 0
+	}
+	pl, ok := parts[partition]
+	if !ok {
+		return 0
+	}
+	pending := int64(len(pl.records)) - pl.committed
+	if pending < 0 {
+		return 0
+	}
+	return int(pending)
+}
+
+func (b *Broker) partitionIDs(topic string) []int32 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	parts, ok := b.topics[topic]
+	if !ok || len(parts) == 0 {
+		return nil
+	}
+	ids := make([]int32, 0, len(parts))
+	for pid := range parts {
+		ids = append(ids, pid)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids
+}
+
+func (b *Broker) nextPending(topic string, partition int32) (Record, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	parts, ok := b.topics[topic]
+	if !ok {
+		return Record{}, false
+	}
+	pl, ok := parts[partition]
+	if !ok || pl.committed < 0 || pl.committed >= int64(len(pl.records)) {
+		return Record{}, false
+	}
+	rec := pl.records[pl.committed]
+	rec.Key = cloneBytes(rec.Key)
+	rec.Value = cloneBytes(rec.Value)
+	return rec, true
+}
+
+func (b *Broker) commit(topic string, partition int32, nextOffset int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	parts, ok := b.topics[topic]
+	if !ok {
+		return
+	}
+	pl, ok := parts[partition]
+	if !ok {
+		return
+	}
+	if nextOffset > pl.committed {
+		pl.committed = nextOffset
+	}
+}
+
+func cloneBytes(in []byte) []byte {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]byte, len(in))
+	copy(out, in)
+	return out
+}
+
+// MemoryIdempotencyStore is a thread-safe in-memory idempotency store keyed by event_id.
+type MemoryIdempotencyStore struct {
+	mu   sync.RWMutex
+	seen map[string]struct{}
+}
+
+// NewMemoryIdempotencyStore constructs an empty MemoryIdempotencyStore.
+func NewMemoryIdempotencyStore() *MemoryIdempotencyStore {
+	return &MemoryIdempotencyStore{
+		seen: make(map[string]struct{}),
+	}
+}
+
+// AlreadyProcessed reports whether eventID has already completed processing.
+func (s *MemoryIdempotencyStore) AlreadyProcessed(ctx context.Context, eventID string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, ok := s.seen[eventID]
+	return ok, nil
+}
+
+// MarkProcessed records eventID as completed for future duplicate suppression.
+func (s *MemoryIdempotencyStore) MarkProcessed(ctx context.Context, eventID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seen[eventID] = struct{}{}
+	return nil
+}
+
+// DeadLetterEntry pairs a dead-lettered Record with its failure reason.
+type DeadLetterEntry struct {
+	// Record is the raw broker record that could not be processed normally.
+	Record Record
+	// Reason describes why the consumer routed Record to the dead-letter sink.
+	Reason string
+}
+
+// MemoryDeadLetterSink is a thread-safe in-memory dead-letter sink.
+type MemoryDeadLetterSink struct {
+	mu      sync.Mutex
+	entries []DeadLetterEntry
+}
+
+// NewMemoryDeadLetterSink constructs an empty MemoryDeadLetterSink.
+func NewMemoryDeadLetterSink() *MemoryDeadLetterSink {
+	return &MemoryDeadLetterSink{}
+}
+
+// PublishDeadLetter appends a failed record and reason to the dead-letter sink.
+func (d *MemoryDeadLetterSink) PublishDeadLetter(ctx context.Context, rec Record, reason string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	copied := rec
+	copied.Key = cloneBytes(rec.Key)
+	copied.Value = cloneBytes(rec.Value)
+	d.entries = append(d.entries, DeadLetterEntry{
+		Record: copied,
+		Reason: reason,
+	})
+	return nil
+}
+
+// Entries returns a snapshot of all captured dead-letter entries.
+func (d *MemoryDeadLetterSink) Entries() []DeadLetterEntry {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := make([]DeadLetterEntry, len(d.entries))
+	copy(out, d.entries)
+	return out
+}
+
+// Engine polls a Broker in strict per-partition offset order and commits offsets
+// strictly after the registered RecordHandler returns nil.
+type Engine struct {
+	broker   *Broker
+	mu       sync.RWMutex
+	handlers map[string]RecordHandler
+}
+
+// NewBrokerEngine constructs an Engine attached to broker without pre-wired consumers.
+func NewBrokerEngine(broker *Broker) *Engine {
+	if broker == nil {
+		broker = NewBroker()
+	}
+	return &Engine{
+		broker:   broker,
+		handlers: make(map[string]RecordHandler),
+	}
+}
+
+// Register binds handler to topic and rejects empty or duplicate registrations.
+func (e *Engine) Register(topic string, handler RecordHandler) error {
+	if topic == "" {
+		return errors.New("mq runtime: topic name is required")
+	}
+	if handler == nil {
+		return fmt.Errorf("mq runtime: handler for topic %q is nil", topic)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, exists := e.handlers[topic]; exists {
+		return fmt.Errorf("mq runtime: topic %q already registered", topic)
+	}
+	e.handlers[topic] = handler
+	return nil
+}
+
+// KnownTopics returns the sorted list of topics registered on the Engine.
+func (e *Engine) KnownTopics() []string {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	topics := make([]string, 0, len(e.handlers))
+	for topic := range e.handlers {
+		topics = append(topics, topic)
+	}
+	sort.Strings(topics)
+	return topics
+}
+
+// DrainOnce processes pending records across all registered topics in strict partition offset order.
+// An offset is committed (offset+1) ONLY when the topic handler returns nil; on error, that partition
+// stops advancing so the next poll redelivers the exact same offset.
+func (e *Engine) DrainOnce(ctx context.Context) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+
+	e.mu.RLock()
+	topics := make([]string, 0, len(e.handlers))
+	handlers := make(map[string]RecordHandler, len(e.handlers))
+	for topic, h := range e.handlers {
+		topics = append(topics, topic)
+		handlers[topic] = h
+	}
+	e.mu.RUnlock()
+	sort.Strings(topics)
+
+	processed := 0
+	var firstErr error
+	for _, topic := range topics {
+		handler := handlers[topic]
+		for _, pid := range e.broker.partitionIDs(topic) {
+			for {
+				if err := ctx.Err(); err != nil {
+					return processed, err
+				}
+				rec, ok := e.broker.nextPending(topic, pid)
+				if !ok {
+					break
+				}
+				if err := handler(ctx, rec); err != nil {
+					if firstErr == nil {
+						firstErr = fmt.Errorf("consume topic %s partition %d offset %d: %w", topic, pid, rec.Offset, err)
+					}
+					break
+				}
+				e.broker.commit(topic, pid, rec.Offset+1)
+				processed++
+			}
+		}
+	}
+	return processed, firstErr
+}
+
+// Run continuously polls DrainOnce at pollInterval until ctx is canceled, returning nil on clean cancellation.
+func (e *Engine) Run(ctx context.Context, pollInterval time.Duration) error {
+	if pollInterval <= 0 {
+		pollInterval = 50 * time.Millisecond
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+
+	runTick := func() {
+		if _, err := e.DrainOnce(ctx); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			slog.Warn("mq runtime drain error; offset commit withheld", "error", err)
+		}
+	}
+
+	runTick()
+	ticker := time.NewTicker(pollInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			runTick()
+		}
+	}
+}

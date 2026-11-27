@@ -70,8 +70,17 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 			for _, cf := range res.CreatedFiles {
 				fmt.Fprintf(ioStreams.Out, "  CREATED  %s\n", cf)
 			}
+			for _, pf := range res.PatchedFiles {
+				fmt.Fprintf(ioStreams.Out, "  PATCHED  %s\n", pf)
+			}
 			for _, sf := range res.SkippedFiles {
 				fmt.Fprintf(ioStreams.Out, "  SKIPPED  %s\n", sf)
+			}
+			if len(res.WiringFallbacks) > 0 {
+				fmt.Fprintln(ioStreams.Out, "\nWiring Fallbacks (No wiring anchor found; manual wiring required):")
+				for i, fb := range res.WiringFallbacks {
+					fmt.Fprintf(ioStreams.Out, "  %d. %s\n", i+1, fb)
+				}
 			}
 			if len(res.FillSlots) > 0 {
 				fmt.Fprintln(ioStreams.Out, "\nFill Slots (Code evolves here):")

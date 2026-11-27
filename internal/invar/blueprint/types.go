@@ -2,10 +2,11 @@
 // scaffolding from a declarative `.invar/blueprint.yaml` specification.
 //
 // Unlike traditional one-shot project generators that leave behind a static ledger,
-// `blueprint.Apply` atomically scaffolds clean stdlib Go service entrypoints,
-// build/container/deployment plumbing, AND synchronizes `.invar/architecture.yaml`
-// (composition roots, hexagonal/layered rings, and PatternPack bindings) so every
-// service is governed from its very first commit.
+// `blueprint.Apply` atomically scaffolds clean Go service entrypoints (HTTP, gRPC,
+// controller-runtime Managers/Operators, async workers, CLI, MCP), build/container/
+// deployment plumbing, AND synchronizes `.invar/architecture.yaml` (composition roots,
+// hexagonal/layered rings, external dependency confinements, and PatternPack bindings)
+// so every service is governed from its very first commit.
 package blueprint
 
 const (
@@ -17,6 +18,15 @@ const (
 	ArchetypeAPIServer         = "apiserver"
 	ArchetypeControllerManager = "controller-manager"
 	ArchetypeOperator          = "operator"
+
+	TransportHTTP   = "http"
+	TransportGin    = "gin"
+	TransportEcho   = "echo"
+	TransportGRPC   = "grpc"
+	TransportKratos = "kratos"
+
+	RuntimePortable          = "portable"
+	RuntimeControllerRuntime = "controller-runtime"
 )
 
 // Blueprint models `.invar/blueprint.yaml`.
@@ -57,6 +67,8 @@ type ServiceSpec struct {
 	Name        string   `yaml:"name" json:"name"`
 	BinaryName  string   `yaml:"binaryName" json:"binaryName"`
 	Archetype   string   `yaml:"archetype" json:"archetype"`
+	Transport   string   `yaml:"transport,omitempty" json:"transport,omitempty"` // http | gin | echo | grpc | kratos (for webserver)
+	Runtime     string   `yaml:"runtime,omitempty" json:"runtime,omitempty"`     // portable | controller-runtime (for controller-manager / operator)
 	Domain      string   `yaml:"domain,omitempty" json:"domain,omitempty"`
 	APIVersion  string   `yaml:"apiVersion,omitempty" json:"apiVersion,omitempty"`
 	Groups      []string `yaml:"groups,omitempty" json:"groups,omitempty"`

@@ -1,0 +1,211 @@
+package runtime_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"{{ .modulePath }}/{{ .mqRoot }}/consumer/{{ .kind_lower }}"
+	"{{ .modulePath }}/{{ .mqRoot }}/runtime"
+)
+
+func Test{{ .kind_pascal }}MQRuntimeEndToEnd(t *testing.T) {
+	ctx := context.Background()
+	broker := runtime.NewBroker()
+	idem := runtime.NewMemoryIdempotencyStore()
+	dlq := runtime.NewMemoryDeadLetterSink()
+
+	eng, err := runtime.NewEngine(broker, idem, dlq)
+	if err != nil {
+		t.Fatalf("NewEngine failed: %v", err)
+	}
+	if !slices.Contains(eng.KnownTopics(), {{ .kind_lower }}.TopicName) {
+		t.Fatalf("expected %q in KnownTopics(), got %v", {{ .kind_lower }}.TopicName, eng.KnownTopics())
+	}
+
+	marshalEnvelope := func(env {{ .kind_lower }}.EventEnvelope) []byte {
+		t.Helper()
+		raw, mErr := json.Marshal(env)
+		if mErr != nil {
+			t.Fatalf("marshal envelope: %v", mErr)
+		}
+		return raw
+	}
+
+	// 1. Ordered Created -> Updated -> Deleted events on partition 0.
+	createdRaw := marshalEnvelope({{ .kind_lower }}.EventEnvelope{
+		EventID:   "{{ .kind_lower }}-evt-1",
+		Timestamp: 1700000001,
+		Type:      {{ .kind_lower }}.EventCreated,
+		Payload:   {{ .kind_lower }}.{{ .kind_pascal }}Payload{EntityID: "ent-1", Version: 1},
+	})
+	updatedRaw := marshalEnvelope({{ .kind_lower }}.EventEnvelope{
+		EventID:   "{{ .kind_lower }}-evt-2",
+		Timestamp: 1700000002,
+		Type:      {{ .kind_lower }}.EventUpdated,
+		Payload:   {{ .kind_lower }}.{{ .kind_pascal }}Payload{EntityID: "ent-1", Version: 2},
+	})
+	deletedRaw := marshalEnvelope({{ .kind_lower }}.EventEnvelope{
+		EventID:   "{{ .kind_lower }}-evt-3",
+		Timestamp: 1700000003,
+		Type:      {{ .kind_lower }}.EventDeleted,
+		Payload:   {{ .kind_lower }}.{{ .kind_pascal }}Payload{EntityID: "ent-1", Version: 3},
+	})
+	broker.Publish({{ .kind_lower }}.TopicName, 0, []byte("ent-1"), createdRaw)
+	broker.Publish({{ .kind_lower }}.TopicName, 0, []byte("ent-1"), updatedRaw)
+	broker.Publish({{ .kind_lower }}.TopicName, 0, []byte("ent-1"), deletedRaw)
+
+	processed, err := eng.DrainOnce(ctx)
+	if err != nil {
+		t.Fatalf("DrainOnce ordered events failed: %v", err)
+	}
+	if processed != 3 {
+		t.Fatalf("expected 3 processed records, got %d", processed)
+	}
+	if got := broker.CommittedOffset({{ .kind_lower }}.TopicName, 0); got != 3 {
+		t.Fatalf("expected committed offset 3, got %d", got)
+	}
+	if got := broker.PendingCount({{ .kind_lower }}.TopicName, 0); got != 0 {
+		t.Fatalf("expected 0 pending records, got %d", got)
+	}
+
+	// 2. Duplicate event_id redelivery is skipped by idempotency gate while advancing offset to 4.
+	broker.Publish({{ .kind_lower }}.TopicName, 0, []byte("ent-1"), createdRaw)
+	if _, err := eng.DrainOnce(ctx); err != nil {
+		t.Fatalf("DrainOnce duplicate event failed: %v", err)
+	}
+	if got := broker.CommittedOffset({{ .kind_lower }}.TopicName, 0); got != 4 {
+		t.Fatalf("expected committed offset 4 after duplicate, got %d", got)
+	}
+	if len(dlq.Entries()) != 0 {
+		t.Fatalf("expected 0 DLQ entries after valid/duplicate events, got %d", len(dlq.Entries()))
+	}
+
+	// 3. Poison malformed JSON + unknown event type route to DLQ and advance offset to 6.
+	unknownRaw := marshalEnvelope({{ .kind_lower }}.EventEnvelope{
+		EventID:   "{{ .kind_lower }}-evt-unknown",
+		Timestamp: 1700000004,
+		Type:      {{ .kind_lower }}.EventType("{{ .kind_snake }}.unsupported"),
+		Payload:   {{ .kind_lower }}.{{ .kind_pascal }}Payload{EntityID: "ent-2", Version: 1},
+	})
+	broker.Publish({{ .kind_lower }}.TopicName, 0, []byte("bad"), []byte("{malformed-json"))
+	broker.Publish({{ .kind_lower }}.TopicName, 0, []byte("ent-2"), unknownRaw)
+
+	if _, err := eng.DrainOnce(ctx); err != nil {
+		t.Fatalf("DrainOnce poison records failed: %v", err)
+	}
+	if got := broker.CommittedOffset({{ .kind_lower }}.TopicName, 0); got != 6 {
+		t.Fatalf("expected committed offset 6 after DLQ routing, got %d", got)
+	}
+	if got := len(dlq.Entries()); got != 2 {
+		t.Fatalf("expected 2 DLQ entries, got %d", got)
+	}
+
+	// 4. Transient error withholds offset commit, succeeds on retry, and deduplicates subsequent redelivery.
+	retryBroker := runtime.NewBroker()
+	retryIdem := runtime.NewMemoryIdempotencyStore()
+	retryDLQ := runtime.NewMemoryDeadLetterSink()
+	retryConsumer := {{ .kind_lower }}.NewConsumer(
+		retryIdem,
+		{{ .kind_lower }}.DeadLetterSinkFunc(func(ctx context.Context, rec {{ .kind_lower }}.Record, reason string) error {
+			return retryDLQ.PublishDeadLetter(ctx, runtime.Record{
+				Topic:     rec.Topic,
+				Partition: rec.Partition,
+				Offset:    rec.Offset,
+				Key:       rec.Key,
+				Value:     rec.Value,
+			}, reason)
+		}),
+	)
+	var attempts atomic.Int64
+	retryConsumer.SetEventHook(func(_ context.Context, _ {{ .kind_lower }}.EventEnvelope) error {
+		if attempts.Add(1) == 1 {
+			return errors.New("transient downstream timeout")
+		}
+		return nil
+	})
+	retryEng := runtime.NewBrokerEngine(retryBroker)
+	if err := retryEng.Register({{ .kind_lower }}.TopicName, func(ctx context.Context, rec runtime.Record) error {
+		return retryConsumer.HandleRecord(ctx, {{ .kind_lower }}.Record{
+			Topic:     rec.Topic,
+			Partition: rec.Partition,
+			Offset:    rec.Offset,
+			Key:       rec.Key,
+			Value:     rec.Value,
+		})
+	}); err != nil {
+		t.Fatalf("register retry consumer: %v", err)
+	}
+	retryRaw := marshalEnvelope({{ .kind_lower }}.EventEnvelope{
+		EventID:   "{{ .kind_lower }}-evt-retry",
+		Timestamp: 1700000005,
+		Type:      {{ .kind_lower }}.EventCreated,
+		Payload:   {{ .kind_lower }}.{{ .kind_pascal }}Payload{EntityID: "ent-retry", Version: 1},
+	})
+	retryBroker.Publish({{ .kind_lower }}.TopicName, 0, []byte("ent-retry"), retryRaw)
+
+	if _, err := retryEng.DrainOnce(ctx); err == nil {
+		t.Fatal("expected first DrainOnce to return transient error")
+	}
+	if got := retryBroker.CommittedOffset({{ .kind_lower }}.TopicName, 0); got != 0 {
+		t.Fatalf("expected committed offset withheld at 0 on error, got %d", got)
+	}
+	if retryConsumer.ProcessedCount() != 0 {
+		t.Fatalf("expected 0 processed count before retry succeeds, got %d", retryConsumer.ProcessedCount())
+	}
+
+	if _, err := retryEng.DrainOnce(ctx); err != nil {
+		t.Fatalf("expected second DrainOnce retry to succeed, got: %v", err)
+	}
+	if got := retryBroker.CommittedOffset({{ .kind_lower }}.TopicName, 0); got != 1 {
+		t.Fatalf("expected committed offset 1 after retry success, got %d", got)
+	}
+	if retryConsumer.ProcessedCount() != 1 {
+		t.Fatalf("expected 1 processed event after retry, got %d", retryConsumer.ProcessedCount())
+	}
+
+	// Re-publish same event_id to verify duplicate side effect is skipped.
+	retryBroker.Publish({{ .kind_lower }}.TopicName, 0, []byte("ent-retry"), retryRaw)
+	if _, err := retryEng.DrainOnce(ctx); err != nil {
+		t.Fatalf("expected duplicate DrainOnce to succeed, got: %v", err)
+	}
+	if got := retryBroker.CommittedOffset({{ .kind_lower }}.TopicName, 0); got != 2 {
+		t.Fatalf("expected committed offset 2 after duplicate, got %d", got)
+	}
+	if retryConsumer.ProcessedCount() != 1 {
+		t.Fatalf("expected duplicate redelivery to skip side effects (count=1), got %d", retryConsumer.ProcessedCount())
+	}
+
+	// 5. Live Run loop processes newly published event and shuts down cleanly on ctx cancel.
+	runCtx, cancel := context.WithCancel(ctx)
+	runErrCh := make(chan error, 1)
+	go func() {
+		runErrCh <- eng.Run(runCtx, 5*time.Millisecond)
+	}()
+
+	liveRaw := marshalEnvelope({{ .kind_lower }}.EventEnvelope{
+		EventID:   "{{ .kind_lower }}-evt-live",
+		Timestamp: 1700000006,
+		Type:      {{ .kind_lower }}.EventUpdated,
+		Payload:   {{ .kind_lower }}.{{ .kind_pascal }}Payload{EntityID: "ent-live", Version: 1},
+	})
+	broker.Publish({{ .kind_lower }}.TopicName, 0, []byte("ent-live"), liveRaw)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for broker.CommittedOffset({{ .kind_lower }}.TopicName, 0) < 7 {
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("timed out waiting for live Run loop to commit offset 7 (current=%d)", broker.CommittedOffset({{ .kind_lower }}.TopicName, 0))
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	cancel()
+	if err := <-runErrCh; err != nil {
+		t.Fatalf("Run returned unexpected error on cancel: %v", err)
+	}
+}

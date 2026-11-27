@@ -417,6 +417,18 @@ func (s *PackScaffoldSpec) ActiveSlots(variant, action string) []EditableSlotSpe
 	return out
 }
 
+// ActiveWiringPatches filters WiringPatches matching the resolved variant and action.
+func (s *PackScaffoldSpec) ActiveWiringPatches(variant, action string) []WiringPatchSpec {
+	var out []WiringPatchSpec
+	for _, item := range s.WiringPatches {
+		if !matchesSelector(item.OnlyVariants, variant) || !matchesSelector(item.OnlyActions, action) {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
 // ActiveWiringSteps returns action-specific wiring steps when defined, else default steps.
 func (s *PackScaffoldSpec) ActiveWiringSteps(action string) []string {
 	if s.WiringContract == nil {

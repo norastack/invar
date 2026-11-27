@@ -1,0 +1,16 @@
+package server
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/handler"
+	"{{ .modulePath }}/{{ .serviceRoot }}/store"
+	// +invar:wiring:begin gin-imports
+	// +invar:wiring:end gin-imports
+)
+
+func registerRoutes(engine *gin.Engine) {
+	v1 := engine.Group("/api/v1")
+	// +invar:wiring:begin gin-register
+	// +invar:wiring:end gin-register
+}

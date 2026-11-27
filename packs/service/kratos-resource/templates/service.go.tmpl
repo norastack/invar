@@ -1,0 +1,83 @@
+package service
+
+import (
+	"context"
+	"errors"
+
+	kerrors "github.com/go-kratos/kratos/v2/errors"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/biz/{{ .kind_lower }}"
+	"{{ .modulePath }}/{{ .serviceRoot }}/model"
+	{{ .apiVersion }} "{{ .modulePath }}/{{ .protoRoot }}/{{ .apiPackage_lower }}/{{ .apiVersion }}"
+)
+
+// {{ .kind_pascal }}Service implements both the gRPC and Kratos HTTP interfaces for {{ .kind_pascal }}.
+// SLOT(SLOT-KRATOS-SERVICE): Translate Protobuf messages and map domain errors to Kratos errors without importing store.
+type {{ .kind_pascal }}Service struct {
+	{{ .apiVersion }}.Unimplemented{{ .kind_pascal }}ServiceServer
+	biz *{{ .kind_lower }}.Service
+}
+
+var (
+	_ {{ .apiVersion }}.{{ .kind_pascal }}ServiceServer     = (*{{ .kind_pascal }}Service)(nil)
+	_ {{ .apiVersion }}.{{ .kind_pascal }}ServiceHTTPServer = (*{{ .kind_pascal }}Service)(nil)
+)
+
+// New{{ .kind_pascal }}Service constructs a dual-protocol {{ .kind_pascal }}Service backed by Biz.
+func New{{ .kind_pascal }}Service(biz *{{ .kind_lower }}.Service) *{{ .kind_pascal }}Service {
+	return &{{ .kind_pascal }}Service{biz: biz}
+}
+
+// Create{{ .kind_pascal }} handles the Create{{ .kind_pascal }} RPC and POST /v1/{{ .kind_plural }} endpoint.
+func (s *{{ .kind_pascal }}Service) Create{{ .kind_pascal }}(ctx context.Context, req *{{ .apiVersion }}.Create{{ .kind_pascal }}Request) (*{{ .apiVersion }}.Create{{ .kind_pascal }}Response, error) {
+	if req == nil {
+		return nil, kerrors.BadRequest("INVALID_ARGUMENT", "request is required")
+	}
+	created, err := s.biz.Create(ctx, &model.{{ .kind_pascal }}{
+		ID:    req.GetId(),
+		Title: req.GetTitle(),
+	})
+	if err != nil {
+		return nil, map{{ .kind_pascal }}Error(err)
+	}
+	return &{{ .apiVersion }}.Create{{ .kind_pascal }}Response{
+		Item: toProto{{ .kind_pascal }}(created),
+	}, nil
+}
+
+// Get{{ .kind_pascal }} handles the Get{{ .kind_pascal }} RPC and GET /v1/{{ .kind_plural }}/{id} endpoint.
+func (s *{{ .kind_pascal }}Service) Get{{ .kind_pascal }}(ctx context.Context, req *{{ .apiVersion }}.Get{{ .kind_pascal }}Request) (*{{ .apiVersion }}.Get{{ .kind_pascal }}Response, error) {
+	if req == nil {
+		return nil, kerrors.BadRequest("INVALID_ARGUMENT", "request is required")
+	}
+	item, err := s.biz.Get(ctx, req.GetId())
+	if err != nil {
+		return nil, map{{ .kind_pascal }}Error(err)
+	}
+	return &{{ .apiVersion }}.Get{{ .kind_pascal }}Response{
+		Item: toProto{{ .kind_pascal }}(item),
+	}, nil
+}
+
+func toProto{{ .kind_pascal }}(m *model.{{ .kind_pascal }}) *{{ .apiVersion }}.{{ .kind_pascal }} {
+	if m == nil {
+		return nil
+	}
+	return &{{ .apiVersion }}.{{ .kind_pascal }}{
+		Id:            m.ID,
+		Title:         m.Title,
+		CreatedAtUnix: m.CreatedAt.Unix(),
+		UpdatedAtUnix: m.UpdatedAt.Unix(),
+	}
+}
+
+func map{{ .kind_pascal }}Error(err error) error {
+	switch {
+	case errors.Is(err, model.Err{{ .kind_pascal }}Invalid):
+		return kerrors.BadRequest("INVALID_ARGUMENT", err.Error())
+	case errors.Is(err, model.Err{{ .kind_pascal }}NotFound):
+		return kerrors.NotFound("NOT_FOUND", err.Error())
+	default:
+		return kerrors.InternalServer("INTERNAL", "internal server error")
+	}
+}

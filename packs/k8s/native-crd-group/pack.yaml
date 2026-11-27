@@ -2,8 +2,8 @@ apiVersion: invar.dev/v1alpha1
 kind: PatternPack
 metadata:
   name: k8s/native-crd-group
-  version: 1.1.0
-  summary: "Kubernetes Native CRD & Operator resource group (*.k8s.<domain>) with level-triggered Reconciler, StatusWriter isolation, CRD manifest, and least-privilege RBAC"
+  version: 2.0.0
+  summary: "Kubernetes Native CRD & Operator resource group (*.k8s.<domain>) with controller-runtime or portable Reconciler, StatusWriter isolation, CRD manifest, least-privilege RBAC, and marker-anchored wiring"
   languages: [go, manifest]
   cardFile: card.md
 spec:
@@ -15,7 +15,27 @@ spec:
     rbacManifestDir:     { type: path, default: "manifests/rbac" }
     mustBeReachableFrom: { type: path_list, default: [] }
 
+  decisionContract:
+    summary: "Choose bootstrap-group for a new CRD API group and add-crd for subsequent Kinds in the same group."
+    requiredFacts:
+      - id: action
+        askWhenMissing: "Are you bootstrapping a new CRD API group (bootstrap-group) or adding a Kind to an existing group (add-crd)?"
+        purpose: "Preserves existing doc.go and register.go while idempotently appending new Kinds and controller registrations"
+        default: "bootstrap-group"
+        options: ["bootstrap-group", "add-crd"]
+      - id: runtime
+        askWhenMissing: "Should the generated CRD and Reconciler target real sigs.k8s.io/controller-runtime (controller-runtime) or zero-dependency stdlib interfaces (portable)?"
+        purpose: "Real Kubernetes operators use controller-runtime Manager, Scheme, and Status().Patch"
+        default: "portable"
+        options: ["controller-runtime", "portable"]
+
   scaffold:
+    defaultAction: bootstrap-group
+    actions:
+      - name: bootstrap-group
+        summary: "Create a new CRD API group (doc.go, register.go) with its first Kind, Reconciler, manifests, and wiring"
+      - name: add-crd
+        summary: "Add a new CRD Kind, Reconciler, manifests, and idempotently patch register.go, scheme.go, and controllers.go"
     params:
       group:           { type: string, required: true }
       version:         { type: string, default: "v1alpha1" }
@@ -24,16 +44,20 @@ spec:
       apisRoot:        { type: path, default: "pkg/apis" }
       crdManifestDir:  { type: path, default: "manifests/crd" }
       rbacManifestDir: { type: path, default: "manifests/rbac" }
+      binaryName:      { type: string, default: "operator" }
+      runtime:         { type: string, default: "portable" }
       modulePath:      { type: string, default: "example.com/app" }
     outputs:
       - template: templates/doc.go.tmpl
         to: "${apisRoot}/${group_lower}/${version}/doc.go"
         role: plumbing
         skipIfExists: true
+        onlyActions: [bootstrap-group]
       - template: templates/register.go.tmpl
         to: "${apisRoot}/${group_lower}/${version}/register.go"
         role: wiring
         skipIfExists: true
+        onlyActions: [bootstrap-group]
       - template: templates/types.go.tmpl
         to: "${apisRoot}/${group_lower}/${version}/${kind_snake}_types.go"
         role: slot
@@ -54,6 +78,37 @@ spec:
         to: "${rbacManifestDir}/${group_lower}_${kind_plural}_rbac.yaml"
         role: plumbing
         skipIfExists: true
+    wiringPatches:
+      - id: crd-known-types
+        file: "${apisRoot}/${group_lower}/${version}/register.go"
+        anchor: "known-types"
+        dedupKey: "&${kind_pascal}{}"
+        template: templates/wiring_known_types.tmpl
+        fallbackStep: "Register &${kind_pascal}{} and &${kind_pascal}List{} in ${apisRoot}/${group_lower}/${version}/register.go"
+      - id: operator-scheme-import
+        file: "cmd/${binaryName}/app/scheme.go"
+        anchor: "scheme-imports"
+        dedupKey: "\"${modulePath}/${apisRoot}/${group_lower}/${version}\""
+        content: "\t{{ .group_lower }}{{ .version }} \"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}\""
+        fallbackStep: "Import \"${modulePath}/${apisRoot}/${group_lower}/${version}\" in cmd/${binaryName}/app/scheme.go"
+      - id: operator-scheme-register
+        file: "cmd/${binaryName}/app/scheme.go"
+        anchor: "scheme-register"
+        dedupKey: "${group_lower}${version}.AddToScheme"
+        template: templates/wiring_scheme.tmpl
+        fallbackStep: "Register ${group_lower}${version}.AddToScheme(scheme) in cmd/${binaryName}/app/scheme.go"
+      - id: operator-controller-import
+        file: "cmd/${binaryName}/app/controllers.go"
+        anchor: "controller-imports"
+        dedupKey: "\"${modulePath}/internal/controller/${group_lower}/${kind_lower}\""
+        content: "\t{{ .kind_lower }}ctrl \"{{ .modulePath }}/internal/controller/{{ .group_lower }}/{{ .kind_lower }}\""
+        fallbackStep: "Import \"${modulePath}/internal/controller/${group_lower}/${kind_lower}\" in cmd/${binaryName}/app/controllers.go"
+      - id: operator-controller-descriptor
+        file: "cmd/${binaryName}/app/controllers.go"
+        anchor: "controller-descriptors"
+        dedupKey: "${kind_lower}ctrl.ControllerName"
+        template: templates/wiring_descriptor.tmpl
+        fallbackStep: "Register ${kind_lower}ctrl.ControllerDescriptor in cmd/${binaryName}/app/controllers.go"
     editableSlots:
       - id: SLOT-CRD-SCHEMA
         path: "${apisRoot}/${group_lower}/${version}/${kind_snake}_types.go"
@@ -73,8 +128,6 @@ spec:
       policy: "Native CRD groups must use the *.k8s.<domain> subdomain and never create unversioned internal Hub types"
     wiringContract:
       steps:
-        - "Register ${kind_pascal} and ${kind_pascal}List in ${apisRoot}/${group_lower}/${version}/register.go"
-        - "Register Reconciler and Scheme in the operator/controller-manager composition root (enforced by PACK-CRD-REACHABLE)"
         - "Review least-privilege verbs in ${rbacManifestDir}/${group_lower}_${kind_plural}_rbac.yaml and sync ${crdManifestDir}/${group_lower}_${kind_plural}.yaml"
 
   invariants:

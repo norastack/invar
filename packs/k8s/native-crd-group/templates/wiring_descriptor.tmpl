@@ -1,0 +1,9 @@
+		{
+			Name: {{ .kind_lower }}ctrl.ControllerName,
+			SetupWithManager: func(ctx context.Context, mgr ctrl.Manager, opts controller.Options) error {
+				return {{ .kind_lower }}ctrl.NewReconciler(mgr.GetClient()).SetupWithManager(ctx, mgr, opts)
+			},
+			NewReconcilerFunc: func(cl client.Client) reconcile.Reconciler {
+				return {{ .kind_lower }}ctrl.NewReconciler(cl)
+			},
+		},

@@ -10,7 +10,9 @@ import (
 
 type memIdem struct{ seen map[string]bool }
 
-func (m *memIdem) AlreadyProcessed(_ context.Context, id string) (bool, error) { return m.seen[id], nil }
+func (m *memIdem) AlreadyProcessed(_ context.Context, id string) (bool, error) {
+	return m.seen[id], nil
+}
 func (m *memIdem) MarkProcessed(_ context.Context, id string) error {
 	m.seen[id] = true
 	return nil

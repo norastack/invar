@@ -1,0 +1,96 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"net"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	grpc_health_v1 "google.golang.org/grpc/health/grpc_health_v1"
+)
+
+// Config configures the gRPC server transport.
+type Config struct {
+	Addr string
+}
+
+// Server hosts the gRPC transport, health probe service, and registered handlers.
+type Server struct {
+	addr         string
+	grpcServer   *grpc.Server
+	healthServer *health.Server
+}
+
+// New constructs a gRPC Server with default recovery/logging interceptors,
+// standard health probe service, and all registered resource handlers.
+func New(cfg Config, extraOpts ...grpc.ServerOption) *Server {
+	addr := cfg.Addr
+	if addr == "" {
+		addr = "127.0.0.1:9090"
+	}
+	opts := []grpc.ServerOption{
+		grpc.ChainUnaryInterceptor(
+			RecoveryUnaryInterceptor(),
+			RequestIDAndLogUnaryInterceptor(),
+		),
+	}
+	opts = append(opts, extraOpts...)
+
+	grpcSrv := grpc.NewServer(opts...)
+	healthSrv := health.NewServer()
+	healthSrv.SetServingStatus("", grpc_health_v1.HealthCheckResponse_SERVING)
+	grpc_health_v1.RegisterHealthServer(grpcSrv, healthSrv)
+
+	RegisterAllServices(grpcSrv)
+
+	return &Server{
+		addr:         addr,
+		grpcServer:   grpcSrv,
+		healthServer: healthSrv,
+	}
+}
+
+// GRPCServer exposes the underlying *grpc.Server for reflection or testing.
+func (s *Server) GRPCServer() *grpc.Server {
+	return s.grpcServer
+}
+
+// Serve serves gRPC connections on lis until stopped.
+func (s *Server) Serve(lis net.Listener) error {
+	if err := s.grpcServer.Serve(lis); err != nil {
+		return fmt.Errorf("serve grpc on %s: %w", lis.Addr().String(), err)
+	}
+	return nil
+}
+
+// ListenAndServe listens on Config.Addr and shuts down gracefully when ctx is cancelled.
+func (s *Server) ListenAndServe(ctx context.Context) error {
+	var lc net.ListenConfig
+	lis, err := lc.Listen(ctx, "tcp", s.addr)
+	if err != nil {
+		return fmt.Errorf("listen grpc %s: %w", s.addr, err)
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- s.Serve(lis)
+	}()
+
+	select {
+	case <-ctx.Done():
+		s.GracefulStop()
+		return nil
+	case serveErr := <-errCh:
+		return serveErr
+	}
+}
+
+// GracefulStop marks health NOT_SERVING and drains in-flight RPCs.
+func (s *Server) GracefulStop() {
+	if s.healthServer != nil {
+		s.healthServer.SetServingStatus("", grpc_health_v1.HealthCheckResponse_NOT_SERVING)
+	}
+	if s.grpcServer != nil {
+		s.grpcServer.GracefulStop()
+	}
+}

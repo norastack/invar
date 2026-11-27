@@ -1,0 +1,20 @@
+package runtime
+
+import (
+	"context"
+	"fmt"
+
+	// +invar:wiring:begin mq-imports
+	// +invar:wiring:end mq-imports
+)
+
+// NewEngine constructs an Engine wired with all registered MQ topic consumers.
+func NewEngine(broker *Broker, idem *MemoryIdempotencyStore, dlq *MemoryDeadLetterSink) (*Engine, error) {
+	if broker == nil {
+		return nil, fmt.Errorf("mq runtime: broker is required")
+	}
+	eng := NewBrokerEngine(broker)
+	// +invar:wiring:begin mq-register
+	// +invar:wiring:end mq-register
+	return eng, nil
+}

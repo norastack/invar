@@ -1,0 +1,9 @@
+	{{ .kind_camel }}Store := {{ .kind_lower }}.NewMemoryJobStore()
+	{{ .kind_camel }}Watcher := {{ .kind_lower }}.NewWatcher({{ .kind_camel }}Store, {{ .kind_lower }}.Config{
+		Concurrency: 4,
+		BatchSize:   50,
+		MaxRetries:  3,
+	})
+	if err := r.Register("{{ .kind_lower }}", {{ .kind_camel }}Watcher.RunOnce); err != nil {
+		return nil, fmt.Errorf("register %s watcher: %w", "{{ .kind_lower }}", err)
+	}

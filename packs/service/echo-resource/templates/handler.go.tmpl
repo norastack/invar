@@ -1,0 +1,88 @@
+package handler
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/labstack/echo/v4"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/biz/{{ .kind_lower }}"
+	"{{ .modulePath }}/{{ .serviceRoot }}/model"
+)
+
+// {{ .kind_pascal }}Handler translates Echo HTTP requests into {{ .kind_pascal }} Biz use-cases.
+// SLOT(SLOT-ECHO-HANDLER): Map REST payloads and HTTP status codes without importing store directly.
+type {{ .kind_pascal }}Handler struct {
+	biz *{{ .kind_lower }}.Service
+}
+
+// New{{ .kind_pascal }}Handler constructs a {{ .kind_pascal }}Handler backed by Biz.
+func New{{ .kind_pascal }}Handler(biz *{{ .kind_lower }}.Service) *{{ .kind_pascal }}Handler {
+	return &{{ .kind_pascal }}Handler{biz: biz}
+}
+
+// RegisterRoutes mounts REST endpoints for {{ .kind_pascal }} onto g.
+func (h *{{ .kind_pascal }}Handler) RegisterRoutes(g *echo.Group) {
+	g.POST("/{{ .kind_plural }}", h.handleCreate)
+	g.GET("/{{ .kind_plural }}/:id", h.handleGet)
+	g.GET("/{{ .kind_plural }}", h.handleList)
+	g.DELETE("/{{ .kind_plural }}/:id", h.handleDelete)
+}
+
+func (h *{{ .kind_pascal }}Handler) handleCreate(c echo.Context) error {
+	var in model.{{ .kind_pascal }}
+	if err := c.Bind(&in); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"code":    "InvalidArgument",
+			"message": "invalid request body",
+		})
+	}
+	created, err := h.biz.Create(c.Request().Context(), &in)
+	if err != nil {
+		return h.writeError(c, err)
+	}
+	return c.JSON(http.StatusCreated, created)
+}
+
+func (h *{{ .kind_pascal }}Handler) handleGet(c echo.Context) error {
+	item, err := h.biz.Get(c.Request().Context(), c.Param("id"))
+	if err != nil {
+		return h.writeError(c, err)
+	}
+	return c.JSON(http.StatusOK, item)
+}
+
+func (h *{{ .kind_pascal }}Handler) handleList(c echo.Context) error {
+	items, err := h.biz.List(c.Request().Context())
+	if err != nil {
+		return h.writeError(c, err)
+	}
+	return c.JSON(http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *{{ .kind_pascal }}Handler) handleDelete(c echo.Context) error {
+	if err := h.biz.Delete(c.Request().Context(), c.Param("id")); err != nil {
+		return h.writeError(c, err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
+func (h *{{ .kind_pascal }}Handler) writeError(c echo.Context, err error) error {
+	switch {
+	case errors.Is(err, model.Err{{ .kind_pascal }}NotFound):
+		return c.JSON(http.StatusNotFound, map[string]string{
+			"code":    "NotFound",
+			"message": "{{ .kind_lower }} not found",
+		})
+	case errors.Is(err, model.ErrInvalid{{ .kind_pascal }}):
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"code":    "InvalidArgument",
+			"message": err.Error(),
+		})
+	default:
+		return c.JSON(http.StatusInternalServerError, map[string]string{
+			"code":    "Internal",
+			"message": "internal server error",
+		})
+	}
+}

@@ -1,3 +1,25 @@
+{{- if eq .runtime "controller-runtime" -}}
+package {{ .kind_lower }}
+
+import (
+	{{ .group_lower }}{{ .version }} "{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}"
+)
+
+const (
+	PhasePending   = "Pending"
+	PhaseRunning   = "Running"
+	PhaseReady     = "Ready"
+	PhaseSuspended = "Suspended"
+	PhaseFailed    = "Failed"
+)
+
+// SLOT(SLOT-STATUS-DERIVATION): Compute Phase, Reason, and Conditions deterministically.
+func deriveStatus(obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}, phase, reason, message string) {
+	obj.Status.Phase = phase
+	obj.Status.Reason = reason
+	obj.Status.Message = message
+}
+{{- else -}}
 package {{ .kind_lower }}
 
 const (
@@ -14,3 +36,4 @@ func deriveStatus(obj *{{ .kind_pascal }}, phase, reason, message string) {
 	obj.Status.Reason = reason
 	obj.Status.Message = message
 }
+{{- end -}}

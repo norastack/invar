@@ -1,0 +1,64 @@
+package {{ .kind_lower }}
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"{{ .modulePath }}/{{ .serviceRoot }}/model"
+)
+
+// Repository is the consumer-owned persistence port for {{ .kind_pascal }} business logic.
+type Repository interface {
+	Save(ctx context.Context, item *model.{{ .kind_pascal }}) error
+	Get(ctx context.Context, id string) (*model.{{ .kind_pascal }}, error)
+}
+
+// Service orchestrates transport-agnostic {{ .kind_pascal }} business rules.
+// SLOT(SLOT-KRATOS-BIZ): Implement domain invariants, authorization checks, and workflows.
+type Service struct {
+	repo Repository
+}
+
+// NewService constructs a {{ .kind_pascal }} business Service.
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
+}
+
+// Validate{{ .kind_pascal }} enforces input rules before persistence.
+func Validate{{ .kind_pascal }}(item *model.{{ .kind_pascal }}) error {
+	if item == nil || strings.TrimSpace(item.ID) == "" {
+		return fmt.Errorf("id is required: %w", model.Err{{ .kind_pascal }}Invalid)
+	}
+	if strings.TrimSpace(item.Title) == "" {
+		return fmt.Errorf("title is required: %w", model.Err{{ .kind_pascal }}Invalid)
+	}
+	return nil
+}
+
+// Create validates and persists a new {{ .kind_pascal }}.
+func (s *Service) Create(ctx context.Context, item *model.{{ .kind_pascal }}) (*model.{{ .kind_pascal }}, error) {
+	if err := Validate{{ .kind_pascal }}(item); err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	item.CreatedAt = now
+	item.UpdatedAt = now
+	if err := s.repo.Save(ctx, item); err != nil {
+		return nil, fmt.Errorf("create {{ .kind_lower }} %s: %w", item.ID, err)
+	}
+	return item, nil
+}
+
+// Get fetches a {{ .kind_pascal }} by ID.
+func (s *Service) Get(ctx context.Context, id string) (*model.{{ .kind_pascal }}, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, fmt.Errorf("id is required: %w", model.Err{{ .kind_pascal }}Invalid)
+	}
+	item, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("get {{ .kind_lower }} %s: %w", id, err)
+	}
+	return item, nil
+}

@@ -1,3 +1,101 @@
+{{- if eq .runtime "controller-runtime" -}}
+// Package {{ .kind_lower }} reconciles {{ .group_lower }}.{{ .domain }}/{{ .kind_pascal }} custom resources.
+package {{ .kind_lower }}
+
+import (
+	"context"
+	"fmt"
+
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+
+	{{ .group_lower }}{{ .version }} "{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}"
+)
+
+const (
+	// ControllerName is the canonical controller identifier for logs and metrics.
+	ControllerName = "{{ .kind_kebab }}-operator"
+
+	// FinalizerName protects external cleanup before Kubernetes deletes {{ .kind_pascal }}.
+	FinalizerName = "{{ .group_lower }}.{{ .domain }}/{{ .kind_kebab }}-finalizer"
+)
+
+// Reconciler reconciles {{ .kind_pascal }} custom resources in a level-triggered loop.
+type Reconciler struct {
+	client client.Client
+}
+
+// NewReconciler constructs a controller-runtime Reconciler for {{ .kind_pascal }}.
+func NewReconciler(cl client.Client) *Reconciler {
+	return &Reconciler{client: cl}
+}
+
+// SetupWithManager registers this operator controller with mgr.
+func (r *Reconciler) SetupWithManager(_ context.Context, mgr ctrl.Manager, opts controller.Options) error {
+	return ctrl.NewControllerManagedBy(mgr).
+		Named(ControllerName).
+		For(&{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{}).
+		WithOptions(opts).
+		Complete(r)
+}
+
+// Reconcile drives actual cluster state toward {{ .kind_pascal }}.Spec across three idempotent branches:
+// 1. Deletion: clean up external resources BEFORE removing FinalizerName.
+// 2. First observation: attach FinalizerName via metadata Update and return immediately.
+// 3. Normal sync: reconcile desired state, advance ObservedGeneration, and persist via Status().Patch.
+func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	obj := &{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}{}
+	if err := r.client.Get(ctx, req.NamespacedName, obj); err != nil {
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+
+	if !obj.DeletionTimestamp.IsZero() {
+		if controllerutil.ContainsFinalizer(obj, FinalizerName) {
+			if err := r.cleanupExternal(ctx, obj); err != nil {
+				return ctrl.Result{}, fmt.Errorf("cleanup {{ .kind_lower }} %s: %w", req.NamespacedName.String(), err)
+			}
+			controllerutil.RemoveFinalizer(obj, FinalizerName)
+			if err := r.client.Update(ctx, obj); err != nil {
+				return ctrl.Result{}, fmt.Errorf("remove finalizer %s: %w", req.NamespacedName.String(), err)
+			}
+		}
+		return ctrl.Result{}, nil
+	}
+
+	if !controllerutil.ContainsFinalizer(obj, FinalizerName) {
+		controllerutil.AddFinalizer(obj, FinalizerName)
+		if err := r.client.Update(ctx, obj); err != nil {
+			return ctrl.Result{}, fmt.Errorf("attach finalizer %s: %w", req.NamespacedName.String(), err)
+		}
+		return ctrl.Result{}, nil
+	}
+
+	statusBase := obj.DeepCopy()
+	res, err := r.reconcileDesired(ctx, obj)
+	if err != nil {
+		return res, err
+	}
+
+	obj.Status.ObservedGeneration = obj.Generation
+	deriveStatus(obj)
+	if err := r.client.Status().Patch(ctx, obj, client.MergeFrom(statusBase)); err != nil {
+		return ctrl.Result{}, fmt.Errorf("patch status %s: %w", req.NamespacedName.String(), err)
+	}
+	return res, nil
+}
+
+// SLOT(SLOT-RECONCILE-LOGIC): Implement idempotent reconciliation and external cleanup without time.Sleep or Spec mutation.
+func (r *Reconciler) reconcileDesired(_ context.Context, obj *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) (ctrl.Result, error) {
+	obj.Status.ReadyReplicas = obj.Spec.Replicas
+	return ctrl.Result{}, nil
+}
+
+func (r *Reconciler) cleanupExternal(_ context.Context, _ *{{ .group_lower }}{{ .version }}.{{ .kind_pascal }}) error {
+	return nil
+}
+{{- else -}}
 // Package {{ .kind_lower }} reconciles {{ .group_lower }}.{{ .domain }}/{{ .kind_pascal }} custom resources.
 package {{ .kind_lower }}
 
@@ -106,3 +204,4 @@ func removeString(items []string, target string) []string {
 	}
 	return out
 }
+{{- end -}}

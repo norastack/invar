@@ -4,15 +4,22 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync"
+	"sync/atomic"
 )
 
 // Record represents one raw broker record delivered from a partition.
 type Record struct {
-	Topic     string
+	// Topic identifies the stream topic carrying this record.
+	Topic string
+	// Partition identifies the zero-based partition index.
 	Partition int32
-	Offset    int64
-	Key       []byte
-	Value     []byte
+	// Offset is the monotonically increasing offset within Partition.
+	Offset int64
+	// Key holds the partition routing key.
+	Key []byte
+	// Value holds the serialized JSON EventEnvelope payload.
+	Value []byte
 }
 
 // IdempotencyStore guards against duplicate redeliveries under at-least-once consumption.
@@ -26,15 +33,40 @@ type DeadLetterSink interface {
 	PublishDeadLetter(ctx context.Context, rec Record, reason string) error
 }
 
+// DeadLetterSinkFunc adapts an ordinary function into a DeadLetterSink.
+type DeadLetterSinkFunc func(ctx context.Context, rec Record, reason string) error
+
+// PublishDeadLetter invokes f with the dead-lettered record and failure reason.
+func (f DeadLetterSinkFunc) PublishDeadLetter(ctx context.Context, rec Record, reason string) error {
+	return f(ctx, rec, reason)
+}
+
 // Consumer processes {{ .kind_pascal }} events synchronously before partition offset commit.
 type Consumer struct {
-	idem IdempotencyStore
-	dlq  DeadLetterSink
+	idem      IdempotencyStore
+	dlq       DeadLetterSink
+	mu        sync.RWMutex
+	onEvent   func(ctx context.Context, env EventEnvelope) error
+	processed atomic.Int64
 }
 
 // NewConsumer constructs a {{ .kind_pascal }} event Consumer.
 func NewConsumer(idem IdempotencyStore, dlq DeadLetterSink) *Consumer {
 	return &Consumer{idem: idem, dlq: dlq}
+}
+
+// SetEventHook installs an optional callback invoked after type-specific handling
+// and before marking the event as processed. Returning a non-nil error rejects the
+// record so the partition runner withholds offset commit for retry.
+func (c *Consumer) SetEventHook(fn func(ctx context.Context, env EventEnvelope) error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.onEvent = fn
+}
+
+// ProcessedCount returns the number of non-duplicate domain events handled successfully.
+func (c *Consumer) ProcessedCount() int64 {
+	return c.processed.Load()
 }
 
 // HandleRecord decodes, deduplicates, and dispatches one Record.
@@ -78,6 +110,14 @@ func (c *Consumer) HandleRecord(ctx context.Context, rec Record) error {
 		}
 		return nil
 	}
+	if err == nil {
+		c.mu.RLock()
+		hook := c.onEvent
+		c.mu.RUnlock()
+		if hook != nil {
+			err = hook(ctx, env)
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("handle {{ .kind_lower }} event %s (%s): %w", env.EventID, env.Type, err)
 	}
@@ -87,6 +127,7 @@ func (c *Consumer) HandleRecord(ctx context.Context, rec Record) error {
 			return fmt.Errorf("mark processed %s: %w", env.EventID, err)
 		}
 	}
+	c.processed.Add(1)
 	return nil
 }
 

@@ -1,0 +1,207 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"sync"
+	"time"
+
+	"github.com/go-kratos/kratos/v2"
+	krtlog "github.com/go-kratos/kratos/v2/log"
+	"github.com/go-kratos/kratos/v2/middleware"
+	kgrpc "github.com/go-kratos/kratos/v2/transport/grpc"
+	khttp "github.com/go-kratos/kratos/v2/transport/http"
+)
+
+// initKratosLoggerOnce guards Kratos's package-global logger so concurrent or sequential
+// server lifecycles never race during HTTP/gRPC shutdown logs.
+var initKratosLoggerOnce sync.Once
+
+// Config configures the combined Kratos HTTP + gRPC transport server.
+type Config struct {
+	ServiceID      string
+	ServiceName    string
+	Version        string
+	HTTPAddr       string
+	GRPCAddr       string
+	Timeout        time.Duration
+	ReadinessCheck func(ctx context.Context) error
+}
+
+// Bundle holds the Kratos app and its underlying HTTP and gRPC transport servers.
+type Bundle struct {
+	App  *kratos.App
+	HTTP *khttp.Server
+	GRPC *kgrpc.Server
+
+	mu         sync.Mutex
+	runStarted bool
+	runDone    chan struct{}
+}
+
+// New constructs the combined Kratos HTTP and gRPC servers with unified middleware,
+// /healthz + /readyz probes, and all registered resource services.
+func New(ctx context.Context, cfg Config, extraMW ...middleware.Middleware) (*Bundle, error) {
+	if cfg.ServiceName == "" {
+		cfg.ServiceName = "{{ .apiPackage_lower }}"
+	}
+	if cfg.ServiceID == "" {
+		cfg.ServiceID = cfg.ServiceName
+	}
+	if cfg.HTTPAddr == "" {
+		cfg.HTTPAddr = "127.0.0.1:8080"
+	}
+	if cfg.GRPCAddr == "" {
+		cfg.GRPCAddr = "127.0.0.1:9090"
+	}
+
+	logger := krtlog.With(slogKratosLogger{log: slog.Default()},
+		"service.id", cfg.ServiceID,
+		"service.name", cfg.ServiceName,
+		"service.version", cfg.Version,
+	)
+	initKratosLoggerOnce.Do(func() {
+		krtlog.SetLogger(logger)
+	})
+
+	mws := DefaultMiddlewares(extraMW...)
+
+	grpcOpts := []kgrpc.ServerOption{
+		kgrpc.Middleware(mws...),
+		kgrpc.Address(cfg.GRPCAddr),
+	}
+	httpOpts := []khttp.ServerOption{
+		khttp.Middleware(mws...),
+		khttp.Address(cfg.HTTPAddr),
+	}
+	if cfg.Timeout > 0 {
+		grpcOpts = append(grpcOpts, kgrpc.Timeout(cfg.Timeout))
+		httpOpts = append(httpOpts, khttp.Timeout(cfg.Timeout))
+	}
+
+	grpcSrv := kgrpc.NewServer(grpcOpts...)
+	httpSrv := khttp.NewServer(httpOpts...)
+
+	RegisterAllServices(grpcSrv, httpSrv)
+	registerProbeRoutes(httpSrv, cfg)
+
+	app := kratos.New(
+		kratos.Context(ctx),
+		kratos.ID(cfg.ServiceID+"."+cfg.ServiceName),
+		kratos.Name(cfg.ServiceName),
+		kratos.Version(cfg.Version),
+		kratos.Logger(logger),
+		kratos.Server(grpcSrv, httpSrv),
+	)
+
+	return &Bundle{
+		App:     app,
+		HTTP:    httpSrv,
+		GRPC:    grpcSrv,
+		runDone: make(chan struct{}),
+	}, nil
+}
+
+// HTTPEndpoint binds (if needed) and returns the concrete HTTP listening URL.
+func (b *Bundle) HTTPEndpoint() (*url.URL, error) {
+	ep, err := b.HTTP.Endpoint()
+	if err != nil {
+		return nil, fmt.Errorf("resolve kratos http endpoint: %w", err)
+	}
+	return ep, nil
+}
+
+// GRPCEndpoint binds (if needed) and returns the concrete gRPC listening URL.
+func (b *Bundle) GRPCEndpoint() (*url.URL, error) {
+	ep, err := b.GRPC.Endpoint()
+	if err != nil {
+		return nil, fmt.Errorf("resolve kratos grpc endpoint: %w", err)
+	}
+	return ep, nil
+}
+
+// Run starts both Kratos HTTP and gRPC servers and blocks until ctx is cancelled or a server exits.
+func (b *Bundle) Run() error {
+	b.mu.Lock()
+	b.runStarted = true
+	done := b.runDone
+	b.mu.Unlock()
+
+	defer close(done)
+	if err := b.App.Run(); err != nil {
+		return fmt.Errorf("run kratos app: %w", err)
+	}
+	return nil
+}
+
+// Stop initiates graceful Kratos shutdown and waits for Run to drain both transports.
+func (b *Bundle) Stop(ctx context.Context) error {
+	if b == nil || b.App == nil {
+		return nil
+	}
+	stopErr := b.App.Stop()
+	b.mu.Lock()
+	started := b.runStarted
+	done := b.runDone
+	b.mu.Unlock()
+	if !started {
+		return stopErr
+	}
+	if ctx == nil {
+		<-done
+		return stopErr
+	}
+	select {
+	case <-done:
+		return stopErr
+	case <-ctx.Done():
+		if stopErr != nil {
+			return stopErr
+		}
+		return fmt.Errorf("await kratos shutdown: %w", ctx.Err())
+	}
+}
+
+func registerProbeRoutes(srv *khttp.Server, cfg Config) {
+	route := srv.Route("/")
+	route.GET("/healthz", func(ctx khttp.Context) error {
+		return ctx.JSON(http.StatusOK, map[string]string{"status": "ok"})
+	})
+	route.GET("/readyz", func(ctx khttp.Context) error {
+		if cfg.ReadinessCheck != nil {
+			if err := cfg.ReadinessCheck(ctx.Request().Context()); err != nil {
+				return ctx.JSON(http.StatusServiceUnavailable, map[string]string{
+					"status": "not_ready",
+					"error":  err.Error(),
+				})
+			}
+		}
+		return ctx.JSON(http.StatusOK, map[string]string{"status": "ready"})
+	})
+}
+
+type slogKratosLogger struct {
+	log *slog.Logger
+}
+
+func (l slogKratosLogger) Log(level krtlog.Level, keyvals ...any) error {
+	if l.log == nil {
+		return nil
+	}
+	var slogLevel slog.Level
+	switch level {
+	case krtlog.LevelDebug:
+		slogLevel = slog.LevelDebug
+	case krtlog.LevelWarn:
+		slogLevel = slog.LevelWarn
+	case krtlog.LevelError, krtlog.LevelFatal:
+		slogLevel = slog.LevelError
+	default:
+		slogLevel = slog.LevelInfo
+	}
+	l.log.Log(context.Background(), slogLevel, "kratos", keyvals...)
+	return nil
+}

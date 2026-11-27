@@ -161,10 +161,12 @@ type ScaffoldResult struct {
 	Action            string            `json:"action,omitempty"`
 	DryRun            bool              `json:"dryRun,omitempty"`
 	CreatedFiles      []string          `json:"createdFiles"`
+	PatchedFiles      []string          `json:"patchedFiles,omitempty"`
 	SkippedFiles      []string          `json:"skippedFiles,omitempty"`
 	FillSlots         []SlotInstruction `json:"fillSlots,omitempty"`
 	ProtectedPlumbing []string          `json:"protectedPlumbing,omitempty"`
 	WiringChecklist   []string          `json:"wiringChecklist,omitempty"`
+	WiringFallbacks   []string          `json:"wiringFallbacks,omitempty"`
 }
 
 // Report is the top-level structured output of invar check and invar verify.

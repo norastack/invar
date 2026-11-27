@@ -2,23 +2,32 @@ package {{ .kind_lower }}
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 )
 
 const (
-	StatusPending   = "Pending"
+	// StatusPending marks a job eligible for bounded watcher polling.
+	StatusPending = "Pending"
+	// StatusSucceeded marks a job that completed without error.
 	StatusSucceeded = "Succeeded"
-	StatusFailed    = "Failed"
+	// StatusFailed marks a job that exhausted its MaxRetries budget.
+	StatusFailed = "Failed"
 )
 
 // JobRecord represents a persisted {{ .kind_pascal }} task row.
 type JobRecord struct {
-	ID         string
-	Payload    string
-	Status     string
+	// ID uniquely identifies the job record.
+	ID string
+	// Payload carries the serialized task arguments.
+	Payload string
+	// Status tracks the current lifecycle state (Pending, Succeeded, or Failed).
+	Status string
+	// RetryCount counts prior failed processing attempts.
 	RetryCount int
-	LastError  string
+	// LastError records the most recent processing error message.
+	LastError string
 }
 
 // JobStore persists state-driven {{ .kind_pascal }} task transitions.
@@ -28,17 +37,118 @@ type JobStore interface {
 	MarkFailed(ctx context.Context, id string, retryCount int, lastError string, terminal bool) error
 }
 
+// MemoryJobStore is a thread-safe in-memory JobStore for local execution and E2E testing.
+type MemoryJobStore struct {
+	mu    sync.Mutex
+	order []string
+	rows  map[string]JobRecord
+}
+
+// NewMemoryJobStore constructs an empty MemoryJobStore.
+func NewMemoryJobStore() *MemoryJobStore {
+	return &MemoryJobStore{
+		rows: make(map[string]JobRecord),
+	}
+}
+
+// Enqueue inserts a new Pending job record into the in-memory store.
+func (m *MemoryJobStore) Enqueue(id, payload string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.rows[id]; !exists {
+		m.order = append(m.order, id)
+	}
+	m.rows[id] = JobRecord{
+		ID:      id,
+		Payload: payload,
+		Status:  StatusPending,
+	}
+}
+
+// Get retrieves the JobRecord with the given id if it exists.
+func (m *MemoryJobStore) Get(id string) (JobRecord, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rec, ok := m.rows[id]
+	return rec, ok
+}
+
+// ListPending returns up to limit Pending jobs whose RetryCount is below maxRetries.
+func (m *MemoryJobStore) ListPending(ctx context.Context, limit int, maxRetries int) ([]JobRecord, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if limit <= 0 {
+		return nil, nil
+	}
+	out := make([]JobRecord, 0, limit)
+	for _, id := range m.order {
+		r := m.rows[id]
+		if r.Status == StatusPending && r.RetryCount < maxRetries {
+			out = append(out, r)
+			if len(out) >= limit {
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// MarkSucceeded transitions the specified job record to StatusSucceeded.
+func (m *MemoryJobStore) MarkSucceeded(ctx context.Context, id string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	row, ok := m.rows[id]
+	if !ok {
+		return nil
+	}
+	row.Status = StatusSucceeded
+	row.LastError = ""
+	m.rows[id] = row
+	return nil
+}
+
+// MarkFailed records retry metadata and marks StatusFailed when terminal is true.
+func (m *MemoryJobStore) MarkFailed(ctx context.Context, id string, retryCount int, lastError string, terminal bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	row, ok := m.rows[id]
+	if !ok {
+		return nil
+	}
+	row.RetryCount = retryCount
+	row.LastError = lastError
+	if terminal {
+		row.Status = StatusFailed
+	}
+	m.rows[id] = row
+	return nil
+}
+
 // Config tunes concurrency, batch polling size, and retry budget.
 type Config struct {
+	// Concurrency bounds the number of jobs processed simultaneously per poll cycle.
 	Concurrency int
-	BatchSize   int
-	MaxRetries  int
+	// BatchSize bounds the number of Pending rows fetched per poll cycle.
+	BatchSize int
+	// MaxRetries caps processing attempts before transitioning a job to StatusFailed.
+	MaxRetries int
 }
 
 // Watcher polls Pending {{ .kind_pascal }} jobs with bounded concurrency and idempotent transitions.
 type Watcher struct {
-	store JobStore
-	cfg   Config
+	store     JobStore
+	cfg       Config
+	mu        sync.RWMutex
+	processor func(ctx context.Context, job JobRecord) error
 }
 
 // NewWatcher constructs a {{ .kind_pascal }} Watcher with safe defaults.
@@ -55,8 +165,21 @@ func NewWatcher(store JobStore, cfg Config) *Watcher {
 	return &Watcher{store: store, cfg: cfg}
 }
 
+// SetProcessor overrides the job execution callback used by RunOnce. Passing nil restores the default processJob slot.
+func (w *Watcher) SetProcessor(fn func(ctx context.Context, job JobRecord) error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.processor = fn
+}
+
 // RunOnce executes one bounded polling cycle over Pending {{ .kind_pascal }} jobs.
 func (w *Watcher) RunOnce(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if w.store == nil {
+		return errors.New("{{ .kind_lower }} watcher: job store is required")
+	}
 	jobs, err := w.store.ListPending(ctx, w.cfg.BatchSize, w.cfg.MaxRetries)
 	if err != nil {
 		return fmt.Errorf("list pending {{ .kind_plural }}: %w", err)
@@ -65,16 +188,28 @@ func (w *Watcher) RunOnce(ctx context.Context) error {
 		return nil
 	}
 
+	w.mu.RLock()
+	proc := w.processor
+	w.mu.RUnlock()
+	if proc == nil {
+		proc = w.processJob
+	}
+
 	sem := make(chan struct{}, w.cfg.Concurrency)
 	var wg sync.WaitGroup
 	for _, job := range jobs {
 		job := job
-		sem <- struct{}{}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			wg.Wait()
+			return ctx.Err()
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			if procErr := w.processJob(ctx, job); procErr != nil {
+			if procErr := proc(ctx, job); procErr != nil {
 				nextRetry := job.RetryCount + 1
 				terminal := nextRetry >= w.cfg.MaxRetries
 				_ = w.store.MarkFailed(ctx, job.ID, nextRetry, procErr.Error(), terminal)
