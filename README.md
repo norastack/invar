@@ -78,8 +78,9 @@ invar verify --profile ci --trusted-policy-ref origin/main -o json
 
 ## 文档导航
 
-完整设计基线与协议规范见 [`docs/`](docs/README.md)：
+完整用户手册与设计规范见 [`docs/`](docs/README.md)：
 
+- **[Invar 实战用户指南（11 章完整手册）](docs/guide/README.md)**：从安装与四段式工作流出发，逐章演练 Web/RPC（`http`/`gin`/`echo`/`grpc`/`kratos`）、多服务 Blueprint、JobServer、MQServer、CLITool、MCPServer、APIServer、Controller-Manager、Kubernetes Operator 以及三层架构治理与 CI 门禁。
 - **[Invar 总体架构设计 (`v1.0`)](docs/invar-architecture.md)**：设计哲学、`harness` 吸收边界、语言无关 IR、核心约束机制、CLI/MCP 与演进路线图。
 - **[Harness 填空式代码架构深度拆解](docs/harness-scaffold-anatomy.md)**：实测拆解 `harness create` 六大原型、`PROJECT` 状态机、两类接线方式、90% 固定基建 vs 10% LLM 填空槽位及 Day-2 闭环升级方案。
 - **[架构契约、范式包、行为地图与报告规范 (`v1alpha1`)](docs/contracts-and-schemas.md)**：`.invar/` 与 `~/.invar/` 全套 Schema、`PatternPack`、`ConventionCard`、`ArchDiffReport` 与 `Report` 协议。
