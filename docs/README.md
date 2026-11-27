@@ -2,7 +2,13 @@
 
 > **Code evolves. Architecture holds.**
 
-本目录维护 Invar 的 `v1.0` 定稿架构设计、声明式契约规范，以及“Nora × Invar”双阶段全景落地蓝图。
+本目录维护 Invar 的**实战用户指南系列（11 章）**、`v1.0` 定稿架构设计、声明式契约规范，以及“Nora × Invar”双阶段全景落地蓝图。
+
+## 实战用户指南（推荐入门与日常查阅）
+
+| 文档 | 内容与职责 |
+|---|---|
+| **[Invar 实战用户指南总览（01–11 章）](guide/README.md)** | 面向 Go / 云原生与 AI Coding 工程师的 11 章全栈实战手册：覆盖安装与四段式工作流、Web/RPC（HTTP/Gin/Echo/gRPC/Kratos）、多服务 Blueprint、异步 JobServer、MQServer、kubectl 风格 CLI、MCP 服务、聚合 APIServer、Controller-Manager、Kubernetes Operator、以及三层架构记忆与 CI 确定性门禁体系 |
 
 ## 正式设计文档
 
