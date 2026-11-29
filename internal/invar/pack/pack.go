@@ -391,6 +391,10 @@ func testPackVariant(ctx context.Context, entry Entry, variant string) TestResul
 	scaffoldParams, bindingWith, rootImports := syntheticFixtureForPack(entry.Pack, variant, modPath)
 
 	var created []string
+	initialAction := ""
+	if entry.Name == "cli/kubectl-command" {
+		initialAction = "bootstrap-cli"
+	}
 	if entry.Pack.Spec.Scaffold != nil {
 		// Materialize pack files into tmpDir/.invar/packs/<name> so Scaffold resolves identical templates
 		if err := copyPackIntoTemp(entry, tmpDir); err != nil {
@@ -398,13 +402,53 @@ func testPackVariant(ctx context.Context, entry Entry, variant string) TestResul
 		}
 		scafRes, scafErr := ScaffoldWithOptions(tmpDir, entry.Name, ScaffoldOptions{
 			Variant: variant,
+			Action:  initialAction,
 			Params:  scaffoldParams,
 			Force:   true,
 		})
 		if scafErr != nil {
 			return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: fmt.Sprintf("scaffold failed: %v", scafErr)}
 		}
-		created = scafRes.CreatedFiles
+		created = append(created, scafRes.CreatedFiles...)
+
+		// Also verify incremental add-command action & idempotent wiring for cli/kubectl-command
+		if entry.Name == "cli/kubectl-command" {
+			if len(scafRes.WiringFallbacks) > 0 {
+				return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", CreatedFiles: scafRes.CreatedFiles, Error: fmt.Sprintf("unexpected wiring fallbacks on bootstrap-cli: %v", scafRes.WiringFallbacks)}
+			}
+			addParams := make(map[string]any, len(scaffoldParams))
+			for k, v := range scaffoldParams {
+				addParams[k] = v
+			}
+			addParams["name"] = "list-items"
+			addRes, addErr := ScaffoldWithOptions(tmpDir, entry.Name, ScaffoldOptions{
+				Variant: variant,
+				Action:  "add-command",
+				Params:  addParams,
+			})
+			if addErr != nil {
+				return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", CreatedFiles: created, Error: fmt.Sprintf("add-command scaffold failed: %v", addErr)}
+			}
+			if len(addRes.WiringFallbacks) > 0 {
+				return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", CreatedFiles: created, Error: fmt.Sprintf("add-command produced wiring fallbacks: %v", addRes.WiringFallbacks)}
+			}
+			if len(addRes.PatchedFiles) == 0 {
+				return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", CreatedFiles: created, Error: "expected add-command to patch all/all.go via cli-imports anchor"}
+			}
+			created = append(created, addRes.CreatedFiles...)
+
+			addRes2, addErr2 := ScaffoldWithOptions(tmpDir, entry.Name, ScaffoldOptions{
+				Variant: variant,
+				Action:  "add-command",
+				Params:  addParams,
+			})
+			if addErr2 != nil {
+				return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", CreatedFiles: created, Error: fmt.Sprintf("idempotent add-command failed: %v", addErr2)}
+			}
+			if len(addRes2.PatchedFiles) != 0 {
+				return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", CreatedFiles: created, Error: fmt.Sprintf("add-command wiringPatches not idempotent: patched=%v", addRes2.PatchedFiles)}
+			}
+		}
 	}
 
 	// Write synthetic composition root cmd/testroot/main.go wiring generated packages so reachability passes
@@ -449,6 +493,7 @@ spec:
 		if len(entry.Pack.Spec.Scaffold.WiringPatches) > 0 {
 			res2, err2 := ScaffoldWithOptions(tmpDir, entry.Name, ScaffoldOptions{
 				Variant: variant,
+				Action:  initialAction,
 				Params:  scaffoldParams,
 			})
 			if err2 != nil {
@@ -746,13 +791,18 @@ func syntheticFixtureForPack(p *compiler.PatternPack, variant, modPath string) (
 	case "cli/kubectl-command":
 		return map[string]any{
 			"name":       "get-profile",
+			"binary":     "testctl",
+			"cmdRoot":    "cmd",
 			"cliRoot":    "internal/cli/cmd",
+			"group":      "core",
 			"modulePath": modPath,
 		}, map[string]any{
 			"cliRoot":             "internal/cli/cmd",
-			"mustBeReachableFrom": []string{"cmd/testroot"},
+			"mustBeReachableFrom": []string{"cmd/testroot", "cmd/testctl"},
 		}, []string{
-			modPath + "/internal/cli/cmd/get-profile",
+			modPath + "/internal/cli/cmd",
+			modPath + "/internal/cli/cmd/all",
+			modPath + "/internal/cli/cmd/util",
 		}
 
 	case "mcp/tool-namespace":

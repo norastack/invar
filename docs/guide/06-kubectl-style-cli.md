@@ -92,39 +92,52 @@ spec:
 
 执行 `invar blueprint apply`：
 - 与服务端 archetype 不同，Invar 识别到 `archetype: clitool` 后**不会**为其生成多余的 `manifests/deploy/acmectl.yaml` 或 `docker-compose` 服务项，但会将其纳入 `Makefile` 的 `BINS` 构建目标。
-- 生成 `cmd/acmectl/main.go`、`internal/cli/cmd/status/{doc.go,status.go,status_test.go}`。
-- 在 `.invar/architecture.yaml` 中自动注册 `cli` 组件（`pattern: layered`、`commands` 环覆盖 `internal/cli/cmd/**`，开启 `isolateSiblings: true` 与 `requireReachableFromComposedBy: true`）以及绑定 `cli-cli-commands`（`uses: cli/kubectl-command`）。
+- 直接调用 `cli/kubectl-command --action=bootstrap-cli` 一步生成完整六层根骨架：`cmd/acmectl/main.go`、`internal/cli/cmd/cmd.go`、`internal/cli/cmd/all/all.go`（含 `// +invar:wiring:begin cli-imports` 锚点）、`internal/cli/cmd/util/{iostreams,exiterror,factory,registry}.go` 以及起步子命令 `internal/cli/cmd/status/{doc.go,status.go,status_test.go}`。
+- 在 `.invar/architecture.yaml` 中自动注册 `INV-CLI-COBRA-CONFINED` 隔离规则、`cli` 组件（`core` 共享基础环、`commands` 子命令环开启 `isolateSiblings: true` 与 `requireReachableFromComposedBy: true`、`wiring` 聚合环）以及绑定 `cli-cli-commands`（`uses: cli/kubectl-command`）。
 
-### 3.2 用 `invar new cli/kubectl-command` 追加新子命令
+### 3.2 用 `invar new cli/kubectl-command` 追加标准与流式子命令
 
-先通过 T0 检查目标路径与 Pack 契约，再生成 `get-cluster` 子命令：
+先通过 T0 检查目标路径、Pack 契约与按需 Playbook，再分别生成标准命令 `get-cluster`（`--variant=standard`）与 SSE 流式命令 `watch-events`（`--variant=streaming`）：
 
 ```bash
 invar arch map internal/cli/cmd
 invar pack explain cli/kubectl-command
-invar new cli/kubectl-command -p name=get-cluster -p cliRoot=internal/cli/cmd
+invar convention go/cli-and-mcp --playbook cli-streaming-and-tui
+
+# 追加标准请求-响应子命令（复用 util.IOStreams/Factory/Register，自动幂等补丁 all/all.go）
+invar new cli/kubectl-command --action=add-command --variant=standard -p name=get-cluster -p cliRoot=internal/cli/cmd
+
+# 追加 SSE / --wait / watch 长流式子命令（预置 Stage 1 活动门控、Last-Event-ID 续订、心跳看门狗与 TTY 清理槽位）
+invar new cli/kubectl-command --action=add-command --variant=streaming -p name=watch-events -p cliRoot=internal/cli/cmd -p group=operations
 ```
 
-输出清晰标出了 `Fill Slots`、`Protected Plumbing` 与 `Wiring Checklist`：
+输出清晰标出了 `Created`、`Patched`、`Fill Slots`、`Protected Plumbing` 与 `Wiring Checklist`：
 
 ```text
-Scaffolded PatternPack "cli/kubectl-command"
+Scaffolded PatternPack "cli/kubectl-command" (variant=standard, action=add-command)
   CREATED  internal/cli/cmd/get-cluster/doc.go
   CREATED  internal/cli/cmd/get-cluster/get_cluster.go
   CREATED  internal/cli/cmd/get-cluster/get_cluster_test.go
+  PATCHED  internal/cli/cmd/all/all.go
 
 Fill Slots (Code evolves here):
   - [SLOT-CLI-OPTIONS-RUN] internal/cli/cmd/get-cluster/get_cluster.go (GetClusterOptions.Complete, GetClusterOptions.Validate, GetClusterOptions.Run)
-      Implement Complete -> Validate -> Run writing exclusively to IOStreams.Out/ErrOut without calling fmt.Print* or os.Exit
+      Implement Complete -> Validate -> Run writing exclusively to o.Streams.Out/ErrOut without calling fmt.Print* or os.Exit
 
 Protected Plumbing (Architecture holds here):
+  - cmd/acmectl/main.go
+  - internal/cli/cmd/cmd.go
+  - internal/cli/cmd/util/iostreams.go
+  - internal/cli/cmd/util/exiterror.go
+  - internal/cli/cmd/util/registry.go
   - internal/cli/cmd/get-cluster/doc.go
 
 Wiring Checklist (Required before T3 completion):
-  1. Mount getcluster.NewOptions / subcommand constructor into internal/cli/cmd root command (enforced by PACK-CLI-REACHABLE)
+  1. Confirm internal/cli/cmd/all/all.go blank-imports _ "github.com/acme/cloudops/internal/cli/cmd/get-cluster" via cli-imports anchor
+  2. Run `go test -race -count=1 ./internal/cli/cmd/get-cluster/...` and `invar check --profile fast`
 ```
 
-注意区别：与第 5 章带 `wiringPatches` 的 `event/mq-consumer` 不同，`cli/kubectl-command` 把命令树组装留给主根命令显式挂载，再由 `PACK-CLI-REACHABLE` 在 T3 门禁做兜底验证——如果忘了挂进 `cmd/acmectl` 的可达调用链，`invar check --profile fast` 会直接报错。
+与第 5 章 `event/mq-consumer` 对齐，`cli/kubectl-command` 通过 `wiringPatches` 将新子命令幂等写入 `internal/cli/cmd/all/all.go` 的 `cli-imports` 锚点，同时保留 `PACK-CLI-REACHABLE` 在 T3 门禁做可达性兜底。
 
 ---
 
@@ -373,12 +386,13 @@ func TestGetClusterTableJSONAndBoundedError(t *testing.T) {
 
 在编辑 `internal/cli/cmd/**/*.go` 时，Invar 会在 T2/T3 自动运行以下 AST 级与依赖图级检查（见 `packs/cli/kubectl-command/pack.yaml` 与 `conventions/go/cli-and-mcp.yaml`）：
 
-| 规则 ID | 分析器 | 生效阶段 | 拦截内容与原理 |
+| 规则 ID | 分析器 / 来源 | 生效阶段 | 拦截内容与原理 |
 | :--- | :--- | :--- | :--- |
-| `PACK-CLI-IOSTREAMS` | `go.stdio-hygiene`（`forbidOsStderr: true`） | T2 / T3 | 通过类型化 AST 检查，禁止任何 `fmt.Print`/`Println`/`Printf` 调用，以及直接引用 `os.Stdout` 和 `os.Stderr`；强制统一走 `IOStreams` |
-| `PACK-CLI-NO-EXIT` | `go.no-panic`（`allowInInitRegistration: true`） | T2 / T3 | 禁止子命令调用 `panic`、`os.Exit`、`log.Fatal*` 或 `klog.Fatal*/Exit*`；仅放行 `init()` 中的注册防御与 `main()` |
+| `PACK-CLI-IOSTREAMS` | `go.stdio-hygiene`（`forbidOsStderr: true`，精准排除测试、`cmd.go` 与 `util/iostreams.go`） | T2 / T3 | 通过类型化 AST 检查，禁止子命令调用 `fmt.Print`/`Println`/`Printf` 或直接引用 `os.Stdout`/`os.Stderr`；强制统一走 `util.IOStreams` |
+| `PACK-CLI-NO-EXIT` | `go.no-panic`（`allowInInitRegistration: true`） | T2 / T3 | 禁止子命令调用 `panic`、`os.Exit`、`log.Fatal*` 或 `klog.Fatal*/Exit*`；仅放行 `init()` 注册与 `main()` |
 | `PACK-CLI-REACHABLE` | `arch.reachability` | T3 | 检查 `internal/cli/cmd/*` 下的每个子命令包是否都从 `cmd/acmectl/**` 可达，杜绝漏注册 |
 | `INV-ARCH-HEX` | `isolateSiblings: true` | T2 / T3 | 禁止 `get-cluster` 与 `status` 等同级子命令互相直接导入，公共工具需抽离至共享基础包 |
+| `GO-CLI-002` / `003` / `004` | `go/cli-and-mcp` + Playbook `cli-streaming-and-tui` | T0 / Review | 规范凭据分层封存（`os-keychain`/`0o600`/`env-only`）与 `traceparent`、SSE 两阶段 `--wait`/断线续订/TTY 清理、以及 Bubble Tea `confined` 隔离与 `<=64` 列窄屏 |
 | `GO-SEC-001` | `go.slog-kv` | T2 / T3 | 若引入 `slog` 打调试日志，强制 `snake_case` 键名且禁止明文打印 `token` / `bearer_token` / `password` |
 
 ### 5.2 诚实边界：本地验证 vs 生产级 CLI 交付

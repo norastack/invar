@@ -1,0 +1,34 @@
+package util
+
+import (
+	"os"
+	"time"
+)
+
+// Factory provides shared CLI dependencies to every subcommand without global mutable state.
+// SLOT(SLOT-CLI-FACTORY): Extend Factory with Config, Auth, and Gateway/API client accessors.
+type Factory interface {
+	IOStreams() IOStreams
+	Clock() func() time.Time
+	WorkDir() string
+}
+
+type defaultFactory struct {
+	streams IOStreams
+	clock   func() time.Time
+	workDir string
+}
+
+// NewFactory creates a default Factory bound to the provided IOStreams.
+func NewFactory(streams IOStreams) Factory {
+	wd, _ := os.Getwd()
+	return &defaultFactory{
+		streams: streams,
+		clock:   time.Now,
+		workDir: wd,
+	}
+}
+
+func (f *defaultFactory) IOStreams() IOStreams    { return f.streams }
+func (f *defaultFactory) Clock() func() time.Time { return f.clock }
+func (f *defaultFactory) WorkDir() string         { return f.workDir }

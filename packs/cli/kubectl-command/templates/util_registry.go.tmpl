@@ -1,0 +1,131 @@
+package util
+
+import (
+	"strings"
+	"sync"
+
+	"github.com/spf13/cobra"
+)
+
+// GroupID identifies a display group in grouped `--help` output.
+type GroupID string
+
+const (
+	// GroupCore groups primary day-to-day CLI commands.
+	GroupCore GroupID = "core"
+	// GroupOther groups miscellaneous or diagnostic commands.
+	GroupOther GroupID = "other"
+)
+
+// Group describes a display section rendered in root `--help`.
+type Group struct {
+	ID    GroupID
+	Title string
+}
+
+// CommandConstructor instantiates one Cobra subcommand bound to f.
+type CommandConstructor func(f Factory) *cobra.Command
+
+// Registration pairs a subcommand constructor with its help display group.
+type Registration struct {
+	Group GroupID
+	Ctor  CommandConstructor
+}
+
+var (
+	regMu          sync.RWMutex
+	globalGroups = []Group{
+		{ID: GroupCore, Title: "Core Commands:"},
+		{ID: GroupOther, Title: "Other Commands:"},
+	}
+	globalRegistry []Registration
+)
+
+// RegisterGroup adds or updates a display group in root `--help`.
+func RegisterGroup(g Group) {
+	if g.ID == "" {
+		return
+	}
+	regMu.Lock()
+	defer regMu.Unlock()
+	for i := range globalGroups {
+		if globalGroups[i].ID == g.ID {
+			if g.Title != "" {
+				globalGroups[i].Title = g.Title
+			}
+			return
+		}
+	}
+	title := g.Title
+	if title == "" {
+		title = defaultGroupTitle(g.ID)
+	}
+	globalGroups = append(globalGroups, Group{ID: g.ID, Title: title})
+}
+
+// Register appends a subcommand constructor into its display group at init() time.
+func Register(groupID GroupID, ctor CommandConstructor) {
+	if ctor == nil {
+		return
+	}
+	if groupID == "" {
+		groupID = GroupOther
+	}
+	regMu.Lock()
+	defer regMu.Unlock()
+	globalRegistry = append(globalRegistry, Registration{
+		Group: groupID,
+		Ctor:  ctor,
+	})
+}
+
+// Registered returns a snapshot of all registered subcommand entries.
+func Registered() []Registration {
+	regMu.RLock()
+	defer regMu.RUnlock()
+	out := make([]Registration, len(globalRegistry))
+	copy(out, globalRegistry)
+	return out
+}
+
+// BuildRegistered attaches all declared groups and registered subcommands onto root.
+func BuildRegistered(root *cobra.Command, f Factory) {
+	regMu.RLock()
+	groups := make([]Group, len(globalGroups))
+	copy(groups, globalGroups)
+	entries := make([]Registration, len(globalRegistry))
+	copy(entries, globalRegistry)
+	regMu.RUnlock()
+
+	addedGroups := make(map[string]bool, len(groups))
+	for _, g := range groups {
+		root.AddGroup(&cobra.Group{ID: string(g.ID), Title: g.Title})
+		addedGroups[string(g.ID)] = true
+	}
+	for _, item := range entries {
+		sub := item.Ctor(f)
+		if sub == nil {
+			continue
+		}
+		gid := string(item.Group)
+		if gid == "" {
+			gid = string(GroupOther)
+		}
+		if !addedGroups[gid] {
+			root.AddGroup(&cobra.Group{ID: gid, Title: defaultGroupTitle(GroupID(gid))})
+			addedGroups[gid] = true
+		}
+		sub.GroupID = gid
+		sub.SilenceUsage = true
+		sub.SilenceErrors = true
+		root.AddCommand(sub)
+	}
+}
+
+func defaultGroupTitle(id GroupID) string {
+	raw := strings.TrimSpace(string(id))
+	if raw == "" {
+		return "Commands:"
+	}
+	return strings.ToUpper(raw[:1]) + raw[1:] + " Commands:"
+}

@@ -2,13 +2,25 @@ apiVersion: invar.dev/v1alpha1
 kind: ConventionCard
 metadata:
   name: go/cli-and-mcp
-  title: "kubectl-Style CLI Architecture & Model Context Protocol (MCP) Server Hygiene"
+  title: "kubectl-Style CLI Architecture, Streaming/TUI Hygiene & MCP Server Discipline"
   language: go
-  summary: "Enforce Complete -> Validate -> Run CLI structure with IOStreams, protect MCP stdio JSON-RPC frames from stdout pollution, and author LLM-grade JSON Schemas."
+  summary: "Enforce Complete -> Validate -> Run CLI structure with IOStreams, credential/tracing safety, two-phase SSE streaming & TTY recovery, confined Bubble Tea TUI boundaries, and stdout-safe MCP servers."
 spec:
   triggers:
-    paths: ["internal/**/cmd/**/*.go", "internal/*mcp*/**/*.go", "**/tool/**/*.go"]
-    imports: ["github.com/spf13/cobra"]
+    paths:
+      - "cmd/**/main.go"
+      - "internal/cli/**/*.go"
+      - "internal/**/cmd/**/*.go"
+      - "internal/*mcp*/**/*.go"
+      - "**/tool/**/*.go"
+    imports:
+      - "github.com/spf13/cobra"
+      - "github.com/charmbracelet/bubbletea/**"
+  playbooks:
+    - id: cli-streaming-and-tui
+      title: "Production Go CLI: Credentials, SSE Streaming, Two-Phase Wait & Bubble Tea TUI"
+      whenToRead: "Read before implementing CLI authentication/credential storage, SSE attach/watch/--wait streaming commands, TTY raw-mode cleanup, or Bubble Tea interactive TUI screens"
+      file: playbooks/cli-streaming-and-tui.md
   rules:
     - id: GO-MCP-001
       level: mandatory
@@ -23,7 +35,22 @@ spec:
 
     - id: GO-CLI-001
       level: mandatory
-      summary: "Structure CLI subcommands around Options{Complete -> Validate -> Run}, inject dependencies via Factory + IOStreams (Out/ErrOut), and return errors to the root runner instead of calling os.Exit inside subcommands."
+      summary: "Structure CLI subcommands around Options{Complete -> Validate -> Run}, inject dependencies via Factory + IOStreams (Out/ErrOut), and return typed ExitError (0/1/2/3) to the root runner instead of calling os.Exit inside subcommands."
+
+    - id: GO-CLI-002
+      level: mandatory
+      summary: "Never place Bearer tokens, API keys, or secrets in URL query strings, CLI flags logged to history, or world-readable files; store local credentials with explicit protection tiers (os-keychain / file-0600 atomic write under 0700 dir / env-only) and propagate W3C traceparent plus idempotent clientRequestId on outbound requests."
+      remediation: "Pass secrets via Authorization headers or stdin/file descriptors, enforce 0700 dir + 0600 atomic temp-file rename for disk tokens, and inject traceparent + UUIDv7 clientRequestId in the shared HTTP client."
+
+    - id: GO-CLI-003
+      level: mandatory
+      summary: "Streaming CLI commands (--wait / attach / watch) must record baseline cursor before mutating submission, enforce a Stage 1 liveness gate timeout (preventing silent hangs), support Last-Event-ID reconnect resume plus heartbeat watchdogs, distinguish local detach vs remote /interrupt on Ctrl+C, restore TTY state via defer cleanup, and cap buffered output to prevent OOM."
+      remediation: "Scaffold streaming commands with `invar new cli/kubectl-command --action=add-command --variant=streaming` and read the `cli-streaming-and-tui` playbook."
+
+    - id: GO-CLI-004
+      level: recommended
+      summary: "Confine interactive TUI frameworks (e.g. Bubble Tea/Lip Gloss) to an isolated `tui` ring via `.invar/architecture.yaml` externalDependencies.confined so server binaries never link them; perform all network/disk I/O asynchronously via tea.Cmd (never block Update/View), throttle streaming redraws to 100-150ms coalesced frames, suppress inactive session renders, and support <=64-column narrow SSH layouts."
+      remediation: "Place TUI models inside `internal/cli/tui/**`, dispatch I/O via `tea.Cmd`, batch high-frequency deltas on a 120ms tick, and collapse sidebars into single-column tabs when width <= 64."
 
     - id: GO-MCP-002
       level: mandatory

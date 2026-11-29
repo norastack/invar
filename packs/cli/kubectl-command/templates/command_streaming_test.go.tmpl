@@ -1,0 +1,117 @@
+package {{ .name_lower }}_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	{{ .name_lower }} "{{ .modulePath }}/{{ .cliRoot }}/{{ .name_kebab }}"
+	cmdutil "{{ .modulePath }}/{{ .cliRoot }}/util"
+)
+
+func Test{{ .name_pascal }}StreamingResumeWithLastEventID(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		n := attempts.Add(1)
+		if n == 1 {
+			_, _ = fmt.Fprint(w, "id: 1\nevent: delta\ndata: part-one\n\n")
+			flusher.Flush()
+			return // simulate transient disconnect before terminal event
+		}
+		if got := r.Header.Get("Last-Event-ID"); got != "1" {
+			http.Error(w, "missing Last-Event-ID=1, got="+got, http.StatusBadRequest)
+			return
+		}
+		_, _ = fmt.Fprint(w, "id: 2\nevent: done\ndata: part-two\n\n")
+		flusher.Flush()
+	}))
+	defer srv.Close()
+
+	var out, errOut bytes.Buffer
+	var cleaned atomic.Bool
+	f := cmdutil.NewFactory(cmdutil.IOStreams{Out: &out, ErrOut: &errOut})
+	opts := {{ .name_lower }}.New{{ .name_pascal }}Options(f)
+	opts.Endpoint = srv.URL
+	opts.WaitStartTimeout = 2 * time.Second
+	opts.HeartbeatTimeout = 2 * time.Second
+	opts.OnCleanup = func() { cleaned.Store(true) }
+
+	if err := opts.Complete(nil); err != nil {
+		t.Fatalf("Complete failed: %v", err)
+	}
+	if err := opts.Validate(); err != nil {
+		t.Fatalf("Validate failed: %v", err)
+	}
+	if err := opts.Run(context.Background()); err != nil {
+		t.Fatalf("Run failed: %v", err)
+	}
+	if !cleaned.Load() {
+		t.Fatal("expected OnCleanup hook to run on normal exit")
+	}
+	if !strings.Contains(out.String(), "part-one") || !strings.Contains(out.String(), "part-two") {
+		t.Fatalf("expected resumed SSE output, got %q", out.String())
+	}
+	if opts.LastEventID != "2" {
+		t.Fatalf("expected LastEventID=2, got %q", opts.LastEventID)
+	}
+}
+
+func Test{{ .name_pascal }}Stage1WaitStartTimeoutExits3(t *testing.T) {
+	block := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
+		select {
+		case <-r.Context().Done():
+		case <-block:
+		}
+	}))
+	defer func() {
+		close(block)
+		srv.Close()
+	}()
+
+	var out, errOut bytes.Buffer
+	var cleaned atomic.Bool
+	f := cmdutil.NewFactory(cmdutil.IOStreams{Out: &out, ErrOut: &errOut})
+	opts := {{ .name_lower }}.New{{ .name_pascal }}Options(f)
+	opts.Endpoint = srv.URL
+	opts.Wait = true
+	opts.WaitStartTimeout = 80 * time.Millisecond
+	opts.HeartbeatTimeout = 2 * time.Second
+	opts.OnCleanup = func() { cleaned.Store(true) }
+
+	if err := opts.Complete(nil); err != nil {
+		t.Fatalf("Complete failed: %v", err)
+	}
+	if err := opts.Validate(); err != nil {
+		t.Fatalf("Validate failed: %v", err)
+	}
+	err := opts.Run(context.Background())
+	if err == nil {
+		t.Fatal("expected Stage 1 timeout error, got nil")
+	}
+	var exitErr *cmdutil.ExitError
+	if !errors.As(err, &exitErr) || exitErr.Code != cmdutil.ExitTimeout {
+		t.Fatalf("expected ExitTimeout (3), got %v", err)
+	}
+	if !cleaned.Load() {
+		t.Fatal("expected OnCleanup hook to run on timeout")
+	}
+}

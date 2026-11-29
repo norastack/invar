@@ -1,0 +1,16 @@
+package main
+
+import (
+	"os"
+
+	cmd "{{ .modulePath }}/{{ .cliRoot }}"
+	_ "{{ .modulePath }}/{{ .cliRoot }}/all"
+	cmdutil "{{ .modulePath }}/{{ .cliRoot }}/util"
+)
+
+func main() {
+	streams := cmdutil.StandardIOStreams()
+	factory := cmdutil.NewFactory(streams)
+	code := cmd.Execute(factory, os.Args[1:], streams)
+	os.Exit(code)
+}

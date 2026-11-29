@@ -94,12 +94,19 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 		}
 	}
 
-	// 1. Ensure go.mod exists
+	// 1. Ensure go.mod (and companion go.sum when built-in CLI deps are included) exists
 	goModContent := renderGoMod(&bp)
 	if op, err := fm.WriteManaged("go.mod", []byte(goModContent), true); err != nil {
 		return nil, err
 	} else {
 		recordOp("go.mod", op)
+	}
+	if goSumContent := renderGoSum(&bp); goSumContent != "" {
+		if op, err := fm.WriteManaged("go.sum", []byte(goSumContent), true); err != nil {
+			return nil, err
+		} else {
+			recordOp("go.sum", op)
+		}
 	}
 
 	// 2. Scaffold per-service starter slices via PatternPacks + binary entrypoints
@@ -110,7 +117,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 
 	for _, svc := range bp.Spec.Services {
 		appliedSvcs = append(appliedSvcs, fmt.Sprintf("%s (%s)", svc.BinaryName, svc.Archetype))
-		packName, packParams, extraFiles, mainSrc, cfgSrc, err := buildServicePlan(bp.Metadata.ModulePath, svc)
+		packName, packAction, packParams, extraFiles, mainSrc, cfgSrc, err := buildServicePlan(bp.Metadata.ModulePath, svc)
 		if err != nil {
 			return nil, err
 		}
@@ -141,7 +148,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 			if err != nil {
 				return nil, fmt.Errorf("service %s (%s): %w", svc.Name, packName, err)
 			}
-			action, err := entry.Pack.Spec.Scaffold.ResolveAction("")
+			action, err := entry.Pack.Spec.Scaffold.ResolveAction(packAction)
 			if err != nil {
 				return nil, fmt.Errorf("service %s (%s): %w", svc.Name, packName, err)
 			}
@@ -209,11 +216,13 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 			}
 		}
 
-		mainPath := path.Join("cmd", svc.BinaryName, "main.go")
-		if op, err := fm.WriteManaged(mainPath, []byte(mainSrc), true); err != nil {
-			return nil, err
-		} else {
-			recordOp(mainPath, op)
+		if mainSrc != "" {
+			mainPath := path.Join("cmd", svc.BinaryName, "main.go")
+			if op, err := fm.WriteManaged(mainPath, []byte(mainSrc), true); err != nil {
+				return nil, err
+			} else {
+				recordOp(mainPath, op)
+			}
 		}
 
 		if cfgSrc != "" {
@@ -361,7 +370,7 @@ func validateBlueprint(bp *Blueprint, file string) error {
 	return nil
 }
 
-func buildServicePlan(modPath string, svc ServiceSpec) (packName string, params map[string]any, extraFiles map[string]string, mainSrc string, cfgSrc string, err error) {
+func buildServicePlan(modPath string, svc ServiceSpec) (packName string, packAction string, params map[string]any, extraFiles map[string]string, mainSrc string, cfgSrc string, err error) {
 	svcRoot := "internal/" + svc.Name
 	kindPascal := tpl.ToPascal(svc.StarterKind)
 	kindLower := tpl.ToFlatLower(svc.StarterKind)
@@ -509,37 +518,15 @@ func main() {
 	case ArchetypeCLITool:
 		cliRoot := svcRoot + "/cmd"
 		packName = "cli/kubectl-command"
+		packAction = "bootstrap-cli"
 		params = map[string]any{
 			"name":       kindKebab,
+			"binary":     svc.BinaryName,
+			"cmdRoot":    "cmd",
 			"cliRoot":    cliRoot,
+			"group":      "core",
 			"modulePath": modPath,
 		}
-		mainSrc = fmt.Sprintf(`package main
-
-import (
-	"context"
-	"fmt"
-	"os"
-
-	"%s/%s/%s"
-)
-
-func main() {
-	opts := %s.New%sOptions(%s.IOStreams{In: os.Stdin, Out: os.Stdout, ErrOut: os.Stderr})
-	if err := opts.Complete(os.Args[1:]); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	if err := opts.Validate(); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	if err := opts.Run(context.Background()); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-}
-`, modPath, cliRoot, kindKebab, kindLower, kindPascal, kindLower)
 
 	case ArchetypeAPIServer:
 		regRoot := svcRoot + "/registry"
@@ -645,5 +632,5 @@ func main() {
 		cfgSrc = fmt.Sprintf("operator:\n  name: %s\n  runtime: %s\n  leaderElect: true\n", svc.BinaryName, svc.Runtime)
 	}
 
-	return packName, params, extraFiles, mainSrc, cfgSrc, nil
+	return packName, packAction, params, extraFiles, mainSrc, cfgSrc, nil
 }

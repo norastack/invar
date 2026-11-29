@@ -700,15 +700,42 @@ func syncArchitectureYAML(wsFS fsx.FS, bp *Blueprint) ([]byte, error) {
 			})
 
 		case ArchetypeCLITool:
+			upsertConfined(compiler.ConfinedDepRule{
+				ID:       "INV-CLI-COBRA-CONFINED",
+				Packages: []string{"github.com/spf13/cobra", "github.com/spf13/cobra/**"},
+				AllowIn: []string{
+					compGlob,
+					svcRoot + "/cmd",
+					svcRoot + "/cmd/**",
+				},
+				Rationale: "Cobra CLI framework must remain confined to CLI command trees and composition roots.",
+			})
 			upsertComp(compiler.ComponentSpec{
 				Name:       svc.Name,
 				Root:       svcRoot,
 				ComposedBy: []string{compGlob},
 				Pattern:    "layered",
 				Rings: map[string]compiler.RingSpec{
+					"core": {
+						Paths: []string{
+							svcRoot + "/cmd",
+							svcRoot + "/cmd/util",
+							svcRoot + "/cmd/util/**",
+						},
+						AllowRings: []string{"core"},
+					},
 					"commands": {
-						Paths:                          []string{svcRoot + "/cmd/**"},
+						Paths:                          []string{svcRoot + "/cmd/*"},
+						AllowRings:                     []string{"core"},
 						IsolateSiblings:                true,
+						RequireReachableFromComposedBy: true,
+					},
+					"wiring": {
+						Paths: []string{
+							svcRoot + "/cmd/all",
+							svcRoot + "/cmd/all/**",
+						},
+						AllowRings:                     []string{"core", "commands"},
 						RequireReachableFromComposedBy: true,
 					},
 				},

@@ -4,33 +4,63 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"text/tabwriter"
+
+	"github.com/spf13/cobra"
+
+	cmdutil "{{ .modulePath }}/{{ .cliRoot }}/util"
 )
 
-// IOStreams bundles standard input, output, and error streams for testable CLI execution.
-type IOStreams struct {
-	In     io.Reader
-	Out    io.Writer
-	ErrOut io.Writer
+func init() {
+	cmdutil.Register(cmdutil.GroupID("{{ .group }}"), NewCommand)
 }
 
 // {{ .name_pascal }}Options holds flags and injected dependencies for `{{ .name_kebab }}`.
 // SLOT(SLOT-CLI-OPTIONS-RUN): Populate Complete, Validate, and Run without calling fmt.Print* or os.Exit.
 type {{ .name_pascal }}Options struct {
-	Streams IOStreams
+	Factory cmdutil.Factory
+	Streams cmdutil.IOStreams
 	Output  string
 }
 
-// New{{ .name_pascal }}Options constructs default {{ .name_pascal }}Options.
-func New{{ .name_pascal }}Options(streams IOStreams) *{{ .name_pascal }}Options {
+// New{{ .name_pascal }}Options constructs default {{ .name_pascal }}Options bound to f.
+func New{{ .name_pascal }}Options(f cmdutil.Factory) *{{ .name_pascal }}Options {
+	var streams cmdutil.IOStreams
+	if f != nil {
+		streams = f.IOStreams()
+	}
 	return &{{ .name_pascal }}Options{
+		Factory: f,
 		Streams: streams,
 		Output:  "table",
 	}
 }
 
-// Complete resolves defaults prior to validation.
+// NewCommand creates the Cobra command for `{{ .name_kebab }}`.
+func NewCommand(f cmdutil.Factory) *cobra.Command {
+	opts := New{{ .name_pascal }}Options(f)
+	cmd := &cobra.Command{
+		Use:   "{{ .name_kebab }}",
+		Short: "Execute {{ .name_kebab }}",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := opts.Complete(args); err != nil {
+				return err
+			}
+			if err := opts.Validate(); err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			return opts.Run(ctx)
+		},
+	}
+	cmd.Flags().StringVarP(&opts.Output, "output", "o", opts.Output, "Output format (table|json)")
+	return cmd
+}
+
+// Complete resolves defaults prior to validation without performing side effects.
 func (o *{{ .name_pascal }}Options) Complete(_ []string) error {
 	if o.Output == "" {
 		o.Output = "table"
@@ -44,14 +74,18 @@ func (o *{{ .name_pascal }}Options) Validate() error {
 	case "table", "json":
 		return nil
 	default:
-		return fmt.Errorf("unsupported --output %q (expected table or json)", o.Output)
+		return cmdutil.NewExitError(
+			cmdutil.ExitIncomplete,
+			fmt.Sprintf("unsupported --output %q (expected table or json)", o.Output),
+			nil,
+		)
 	}
 }
 
-// Run executes `{{ .name_kebab }}` and writes structured output to o.Streams.Out.
+// Run executes `{{ .name_kebab }}` and writes structured output exclusively to o.Streams.Out.
 func (o *{{ .name_pascal }}Options) Run(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
-		return err
+		return fmt.Errorf("execute {{ .name_kebab }}: %w", err)
 	}
 	result := map[string]string{
 		"command": "{{ .name_kebab }}",
@@ -60,10 +94,16 @@ func (o *{{ .name_pascal }}Options) Run(ctx context.Context) error {
 	if o.Output == "json" {
 		enc := json.NewEncoder(o.Streams.Out)
 		enc.SetIndent("", "  ")
-		return enc.Encode(result)
+		if err := enc.Encode(result); err != nil {
+			return fmt.Errorf("encode json output: %w", err)
+		}
+		return nil
 	}
 	tw := tabwriter.NewWriter(o.Streams.Out, 0, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "COMMAND\tSTATUS")
 	_, _ = fmt.Fprintf(tw, "%s\t%s\n", result["command"], result["status"])
-	return tw.Flush()
+	if err := tw.Flush(); err != nil {
+		return fmt.Errorf("flush table output: %w", err)
+	}
+	return nil
 }

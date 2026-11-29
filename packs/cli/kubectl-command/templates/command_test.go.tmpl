@@ -3,33 +3,98 @@ package {{ .name_lower }}_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
-	"{{ .modulePath }}/{{ .cliRoot }}/{{ .name_kebab }}"
+	{{ .name_lower }} "{{ .modulePath }}/{{ .cliRoot }}/{{ .name_kebab }}"
+	cmdutil "{{ .modulePath }}/{{ .cliRoot }}/util"
 )
 
-func TestOptionsLifecycleTableAndJSON(t *testing.T) {
-	var out, errOut bytes.Buffer
-	opts := {{ .name_lower }}.New{{ .name_pascal }}Options({{ .name_lower }}.IOStreams{
-		Out:    &out,
-		ErrOut: &errOut,
-	})
-	if err := opts.Complete(nil); err != nil {
-		t.Fatalf("Complete failed: %v", err)
-	}
-	if err := opts.Validate(); err != nil {
-		t.Fatalf("Validate failed: %v", err)
-	}
-	if err := opts.Run(context.Background()); err != nil {
-		t.Fatalf("Run failed: %v", err)
-	}
-	if !strings.Contains(out.String(), "{{ .name_kebab }}") {
-		t.Fatalf("unexpected table output: %q", out.String())
+func Test{{ .name_pascal }}OptionsLifecycleTableAndJSON(t *testing.T) {
+	tests := []struct {
+		name      string
+		output    string
+		wantErr   bool
+		checkBody func(t *testing.T, got string)
+	}{
+		{
+			name:   "table output",
+			output: "table",
+			checkBody: func(t *testing.T, got string) {
+				t.Helper()
+				if !strings.Contains(got, "COMMAND") || !strings.Contains(got, "{{ .name_kebab }}") {
+					t.Fatalf("unexpected table output: %q", got)
+				}
+			},
+		},
+		{
+			name:   "json output",
+			output: "json",
+			checkBody: func(t *testing.T, got string) {
+				t.Helper()
+				var decoded map[string]string
+				if err := json.Unmarshal([]byte(got), &decoded); err != nil {
+					t.Fatalf("invalid json output %q: %v", got, err)
+				}
+				if decoded["command"] != "{{ .name_kebab }}" || decoded["status"] != "ok" {
+					t.Fatalf("unexpected decoded json: %+v", decoded)
+				}
+			},
+		},
+		{
+			name:    "unsupported output rejected",
+			output:  "yaml",
+			wantErr: true,
+		},
 	}
 
-	opts.Output = "yaml"
-	if err := opts.Validate(); err == nil {
-		t.Fatal("expected unsupported output validation error")
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			f := cmdutil.NewFactory(cmdutil.IOStreams{
+				Out:    &out,
+				ErrOut: &errOut,
+			})
+			opts := {{ .name_lower }}.New{{ .name_pascal }}Options(f)
+			opts.Output = tc.output
+			if err := opts.Complete(nil); err != nil {
+				t.Fatalf("Complete failed: %v", err)
+			}
+			err := opts.Validate()
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected Validate error, got nil")
+				}
+				var exitErr *cmdutil.ExitError
+				if !errors.As(err, &exitErr) || exitErr.Code != cmdutil.ExitIncomplete {
+					t.Fatalf("expected ExitIncomplete error, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Validate failed: %v", err)
+			}
+			if err := opts.Run(context.Background()); err != nil {
+				t.Fatalf("Run failed: %v", err)
+			}
+			if tc.checkBody != nil {
+				tc.checkBody(t, out.String())
+			}
+		})
+	}
+}
+
+func Test{{ .name_pascal }}CobraCommandExecution(t *testing.T) {
+	var out, errOut bytes.Buffer
+	f := cmdutil.NewFactory(cmdutil.IOStreams{Out: &out, ErrOut: &errOut})
+	c := {{ .name_lower }}.NewCommand(f)
+	c.SetArgs([]string{"-o", "json"})
+	if err := c.ExecuteContext(context.Background()); err != nil {
+		t.Fatalf("cobra ExecuteContext failed: %v", err)
+	}
+	if !strings.Contains(out.String(), `"command": "{{ .name_kebab }}"`) {
+		t.Fatalf("unexpected cobra output: %q", out.String())
 	}
 }

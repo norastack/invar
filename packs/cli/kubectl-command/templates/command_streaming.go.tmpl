@@ -1,0 +1,408 @@
+package {{ .name_lower }}
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	cmdutil "{{ .modulePath }}/{{ .cliRoot }}/util"
+)
+
+const (
+	defaultWaitStartTimeout = 5 * time.Second
+	defaultHeartbeatTimeout = 25 * time.Second
+	maxSSELineBytes         = 1 << 20 // 1 MiB bounded line guard to prevent OOM
+)
+
+func init() {
+	cmdutil.Register(cmdutil.GroupID("{{ .group }}"), NewCommand)
+}
+
+// StreamEvent represents one parsed Server-Sent Event frame.
+type StreamEvent struct {
+	ID    string `json:"id,omitempty"`
+	Event string `json:"event,omitempty"`
+	Data  string `json:"data"`
+}
+
+// {{ .name_pascal }}Options holds flags and injected dependencies for streaming `{{ .name_kebab }}`.
+// SLOT(SLOT-CLI-STREAMING-RUN): Implement two-phase --wait, Last-Event-ID resume, heartbeat watchdog,
+// and graceful TTY cleanup without calling fmt.Print* or os.Exit.
+type {{ .name_pascal }}Options struct {
+	Factory          cmdutil.Factory
+	Streams          cmdutil.IOStreams
+	Endpoint         string
+	Output           string
+	Wait             bool
+	WaitStartTimeout time.Duration
+	HeartbeatTimeout time.Duration
+	LastEventID      string
+	MaxReconnects    int
+	HTTPClient       *http.Client
+	OnCleanup        func()
+}
+
+// New{{ .name_pascal }}Options constructs default streaming options bound to f.
+func New{{ .name_pascal }}Options(f cmdutil.Factory) *{{ .name_pascal }}Options {
+	var streams cmdutil.IOStreams
+	if f != nil {
+		streams = f.IOStreams()
+	}
+	return &{{ .name_pascal }}Options{
+		Factory:          f,
+		Streams:          streams,
+		Output:           "text",
+		Wait:             true,
+		WaitStartTimeout: defaultWaitStartTimeout,
+		HeartbeatTimeout: defaultHeartbeatTimeout,
+		MaxReconnects:    3,
+	}
+}
+
+// NewCommand creates the Cobra command for streaming `{{ .name_kebab }}`.
+func NewCommand(f cmdutil.Factory) *cobra.Command {
+	opts := New{{ .name_pascal }}Options(f)
+	cmd := &cobra.Command{
+		Use:   "{{ .name_kebab }}",
+		Short: "Stream events for {{ .name_kebab }}",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := opts.Complete(args); err != nil {
+				return err
+			}
+			if err := opts.Validate(); err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			return opts.Run(ctx)
+		},
+	}
+	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", opts.Endpoint, "SSE stream endpoint URL")
+	cmd.Flags().StringVarP(&opts.Output, "output", "o", opts.Output, "Output format (text|json)")
+	cmd.Flags().BoolVar(&opts.Wait, "wait", opts.Wait, "Enable Stage 1 liveness gate before streaming")
+	cmd.Flags().DurationVar(&opts.WaitStartTimeout, "wait-start-timeout", opts.WaitStartTimeout, "Maximum wait for first stream event before failing with timeout")
+	cmd.Flags().DurationVar(&opts.HeartbeatTimeout, "heartbeat-timeout", opts.HeartbeatTimeout, "Maximum idle interval between SSE events/comments before reconnecting")
+	cmd.Flags().StringVar(&opts.LastEventID, "last-event-id", opts.LastEventID, "Resume SSE subscription after this Last-Event-ID cursor")
+	return cmd
+}
+
+// Complete resolves defaults and initializes an un-timeouted streaming HTTP client.
+func (o *{{ .name_pascal }}Options) Complete(_ []string) error {
+	if o.Output == "" {
+		o.Output = "text"
+	}
+	if o.WaitStartTimeout <= 0 {
+		o.WaitStartTimeout = defaultWaitStartTimeout
+	}
+	if o.HeartbeatTimeout <= 0 {
+		o.HeartbeatTimeout = defaultHeartbeatTimeout
+	}
+	if o.MaxReconnects < 0 {
+		o.MaxReconnects = 0
+	}
+	if o.HTTPClient == nil {
+		// Streaming clients must not set an overall http.Client.Timeout; rely on ctx + watchdogs.
+		o.HTTPClient = &http.Client{}
+	}
+	return nil
+}
+
+// Validate checks flag combinations without initiating network calls.
+func (o *{{ .name_pascal }}Options) Validate() error {
+	switch o.Output {
+	case "text", "json":
+	default:
+		return cmdutil.NewExitError(
+			cmdutil.ExitIncomplete,
+			fmt.Sprintf("unsupported --output %q (expected text or json)", o.Output),
+			nil,
+		)
+	}
+	if strings.TrimSpace(o.Endpoint) == "" {
+		return cmdutil.NewExitError(cmdutil.ExitIncomplete, "missing required --endpoint URL", nil)
+	}
+	u, err := url.Parse(o.Endpoint)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return cmdutil.NewExitError(cmdutil.ExitIncomplete, fmt.Sprintf("invalid --endpoint URL %q", o.Endpoint), err)
+	}
+	return nil
+}
+
+// Run executes the two-phase SSE stream loop and guarantees cleanup on return or cancellation.
+func (o *{{ .name_pascal }}Options) Run(ctx context.Context) error {
+	defer o.cleanup()
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("stream {{ .name_kebab }}: %w", err)
+	}
+
+	var firstEventSeen bool
+	for attempt := 0; attempt <= o.MaxReconnects; attempt++ {
+		completed, sawEvent, err := o.consumeStream(ctx, firstEventSeen)
+		if sawEvent {
+			firstEventSeen = true
+		}
+		if completed {
+			return nil
+		}
+		if err == nil {
+			// Stream closed cleanly without explicit terminal event.
+			if o.Wait && !firstEventSeen {
+				return cmdutil.NewExitError(
+					cmdutil.ExitTimeout,
+					"stream closed before first activity event",
+					context.DeadlineExceeded,
+				)
+			}
+			return nil
+		}
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		var exitErr *cmdutil.ExitError
+		if errors.As(err, &exitErr) {
+			return err
+		}
+		if attempt == o.MaxReconnects {
+			return fmt.Errorf("stream {{ .name_kebab }} failed after %d reconnect(s): %w", attempt, err)
+		}
+		if o.Streams.ErrOut != nil {
+			_, _ = fmt.Fprintf(o.Streams.ErrOut, "stream interrupted (%v); resuming from Last-Event-ID=%q\n", err, o.LastEventID)
+		}
+	}
+	return nil
+}
+
+func (o *{{ .name_pascal }}Options) consumeStream(ctx context.Context, firstEventSeen bool) (completed bool, sawEvent bool, err error) {
+	reqCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, o.Endpoint, nil)
+	if err != nil {
+		return false, false, fmt.Errorf("build stream request: %w", err)
+	}
+	req.Header.Set("Accept", "text/event-stream")
+	req.Header.Set("Cache-Control", "no-cache")
+	if o.LastEventID != "" {
+		req.Header.Set("Last-Event-ID", o.LastEventID)
+	}
+
+	// Stage 1 liveness gate: abort if no initial activity arrives within WaitStartTimeout.
+	var (
+		gateMu       sync.Mutex
+		livenessHit  = firstEventSeen || !o.Wait
+		stalledErr   error
+		livenessDone = make(chan struct{})
+	)
+	if !livenessHit {
+		go func() {
+			timer := time.NewTimer(o.WaitStartTimeout)
+			defer timer.Stop()
+			select {
+			case <-timer.C:
+				gateMu.Lock()
+				if !livenessHit {
+					stalledErr = cmdutil.NewExitError(
+						cmdutil.ExitTimeout,
+						fmt.Sprintf("stream stalled: no activity within %s", o.WaitStartTimeout),
+						context.DeadlineExceeded,
+					)
+					cancel()
+				}
+				gateMu.Unlock()
+			case <-livenessDone:
+			case <-reqCtx.Done():
+			}
+		}()
+	}
+	markActive := func() {
+		gateMu.Lock()
+		if !livenessHit {
+			livenessHit = true
+			close(livenessDone)
+		}
+		gateMu.Unlock()
+	}
+	defer func() {
+		gateMu.Lock()
+		if !livenessHit {
+			livenessHit = true
+			close(livenessDone)
+		}
+		gateMu.Unlock()
+	}()
+
+	resp, err := o.HTTPClient.Do(req)
+	if err != nil {
+		gateMu.Lock()
+		se := stalledErr
+		gateMu.Unlock()
+		if se != nil {
+			return false, false, se
+		}
+		return false, false, fmt.Errorf("connect stream: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		return false, false, cmdutil.NewExitError(
+			cmdutil.ExitIncomplete,
+			fmt.Sprintf("stream endpoint returned %s: %s", resp.Status, strings.TrimSpace(string(snippet))),
+			nil,
+		)
+	}
+
+	// Stage 2 heartbeat watchdog: reset on every SSE frame or comment heartbeat.
+	heartbeatCh := make(chan struct{}, 1)
+	hbStop := make(chan struct{})
+	var hbTimedOut bool
+	go func() {
+		timer := time.NewTimer(o.HeartbeatTimeout)
+		defer timer.Stop()
+		for {
+			select {
+			case <-heartbeatCh:
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+				timer.Reset(o.HeartbeatTimeout)
+			case <-timer.C:
+				gateMu.Lock()
+				hbTimedOut = true
+				gateMu.Unlock()
+				cancel()
+				return
+			case <-hbStop:
+				return
+			case <-reqCtx.Done():
+				return
+			}
+		}
+	}()
+	defer close(hbStop)
+
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 0, 64<<10), maxSSELineBytes)
+
+	var cur StreamEvent
+	var dataLines []string
+	flushEvent := func() (bool, error) {
+		if cur.Event == "" && cur.ID == "" && len(dataLines) == 0 {
+			return false, nil
+		}
+		cur.Data = strings.Join(dataLines, "\n")
+		if cur.ID != "" {
+			o.LastEventID = cur.ID
+		}
+		sawEvent = true
+		markActive()
+		if err := o.writeEvent(cur); err != nil {
+			return false, err
+		}
+		done := cur.Event == "done" || cur.Event == "turn.completed"
+		cur = StreamEvent{}
+		dataLines = nil
+		return done, nil
+	}
+
+	for scanner.Scan() {
+		line := strings.TrimRight(scanner.Text(), "\r")
+		select {
+		case heartbeatCh <- struct{}{}:
+		default:
+		}
+		if line == "" {
+			done, writeErr := flushEvent()
+			if writeErr != nil {
+				return false, sawEvent, writeErr
+			}
+			if done {
+				return true, sawEvent, nil
+			}
+			continue
+		}
+		if strings.HasPrefix(line, ":") {
+			// SSE heartbeat comment keeps connection alive without satisfying Stage 1 event gate.
+			continue
+		}
+		field, val, _ := strings.Cut(line, ":")
+		val = strings.TrimPrefix(val, " ")
+		switch field {
+		case "id":
+			cur.ID = val
+		case "event":
+			cur.Event = val
+		case "data":
+			dataLines = append(dataLines, val)
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		gateMu.Lock()
+		se := stalledErr
+		hb := hbTimedOut
+		gateMu.Unlock()
+		if se != nil {
+			return false, sawEvent, se
+		}
+		if hb {
+			return false, sawEvent, fmt.Errorf("heartbeat timeout after %s: %w", o.HeartbeatTimeout, context.DeadlineExceeded)
+		}
+		return false, sawEvent, fmt.Errorf("read stream: %w", err)
+	}
+
+	done, writeErr := flushEvent()
+	if writeErr != nil {
+		return false, sawEvent, writeErr
+	}
+	if done {
+		return true, sawEvent, nil
+	}
+	if sawEvent {
+		return false, true, io.ErrUnexpectedEOF
+	}
+	return false, false, nil
+}
+
+func (o *{{ .name_pascal }}Options) writeEvent(ev StreamEvent) error {
+	if o.Streams.Out == nil {
+		return nil
+	}
+	if o.Output == "json" {
+		if err := json.NewEncoder(o.Streams.Out).Encode(ev); err != nil {
+			return fmt.Errorf("encode stream event: %w", err)
+		}
+		return nil
+	}
+	if ev.Event != "" {
+		if _, err := fmt.Fprintf(o.Streams.Out, "[%s] %s\n", ev.Event, ev.Data); err != nil {
+			return fmt.Errorf("write stream event: %w", err)
+		}
+		return nil
+	}
+	if _, err := fmt.Fprintln(o.Streams.Out, ev.Data); err != nil {
+		return fmt.Errorf("write stream line: %w", err)
+	}
+	return nil
+}
+
+func (o *{{ .name_pascal }}Options) cleanup() {
+	if o.OnCleanup != nil {
+		o.OnCleanup()
+	}
+}

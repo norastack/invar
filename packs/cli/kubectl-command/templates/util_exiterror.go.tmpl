@@ -1,0 +1,74 @@
+package util
+
+import (
+	"context"
+	"errors"
+	"fmt"
+)
+
+const (
+	// ExitPass indicates successful command execution.
+	ExitPass = 0
+	// ExitViolation indicates a deterministic domain, policy, or check failure.
+	ExitViolation = 1
+	// ExitIncomplete indicates invalid arguments, missing config, or transport/internal failure.
+	ExitIncomplete = 2
+	// ExitTimeout indicates a deadline or liveness timeout.
+	ExitTimeout = 3
+)
+
+// ExitError wraps an intended deterministic process exit code without calling os.Exit inside libraries.
+type ExitError struct {
+	Code int
+	Msg  string
+	Err  error
+}
+
+// NewExitError constructs a typed ExitError with an optional underlying cause.
+func NewExitError(code int, msg string, err error) *ExitError {
+	return &ExitError{
+		Code: code,
+		Msg:  msg,
+		Err:  err,
+	}
+}
+
+// Error formats the ExitError message.
+func (e *ExitError) Error() string {
+	if e == nil {
+		return ""
+	}
+	if e.Msg != "" && e.Err != nil {
+		return fmt.Sprintf("%s: %v", e.Msg, e.Err)
+	}
+	if e.Msg != "" {
+		return e.Msg
+	}
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	return fmt.Sprintf("exit status %d", e.Code)
+}
+
+// Unwrap returns the wrapped error cause for errors.Is / errors.As.
+func (e *ExitError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// ResolveExitCode maps any error to the canonical 0/1/2/3 CLI exit protocol and user-facing message.
+func ResolveExitCode(err error) (int, string) {
+	if err == nil {
+		return ExitPass, ""
+	}
+	var exitErr *ExitError
+	if errors.As(err, &exitErr) {
+		return exitErr.Code, exitErr.Error()
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return ExitTimeout, fmt.Sprintf("Error: %v", err)
+	}
+	return ExitIncomplete, fmt.Sprintf("Error: %v", err)
+}
