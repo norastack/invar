@@ -1,0 +1,83 @@
+// Package cmd constructs the root {{ .binary }} Cobra command, maps errors to
+// deterministic 0/1/2/3 exit codes, and delegates unknown subcommands to
+// $PATH plugins named "{{ .binary }}-<subcmd>".
+package cmd
+
+import (
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	cmdutil "{{ .modulePath }}/{{ .cliRoot }}/util"
+)
+
+const binaryName = "{{ .binary }}"
+
+// NewRootCommand builds the root `{{ .binary }}` Cobra command with grouped help.
+func NewRootCommand(f cmdutil.Factory) *cobra.Command {
+	root := &cobra.Command{
+		Use:           binaryName,
+		Short:         binaryName + " CLI",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+	}
+	cmdutil.BuildRegistered(root, f)
+	return root
+}
+
+// Execute runs the CLI with injected IOStreams and translates errors into
+// deterministic Fail-Closed exit codes (0=pass, 1=violation, 2=incomplete, 3=timeout).
+// Unknown subcommands are delegated to `$PATH` plugin binaries named `{{ .binary }}-<subcmd>`.
+func Execute(f cmdutil.Factory, args []string, streams cmdutil.IOStreams) int {
+	if f == nil {
+		f = cmdutil.NewFactory(streams)
+	}
+	root := NewRootCommand(f)
+	root.SetArgs(args)
+	root.SetIn(streams.In)
+	root.SetOut(streams.Out)
+	root.SetErr(streams.ErrOut)
+
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		if _, _, findErr := root.Find(args); findErr != nil && args[0] != "help" {
+			if code, handled := tryExternalPlugin(args, streams); handled {
+				return code
+			}
+		}
+	}
+
+	if err := root.Execute(); err != nil {
+		code, msg := cmdutil.ResolveExitCode(err)
+		if msg != "" && streams.ErrOut != nil {
+			_, _ = fmt.Fprintln(streams.ErrOut, msg)
+		}
+		return code
+	}
+	return cmdutil.ExitPass
+}
+
+func tryExternalPlugin(args []string, streams cmdutil.IOStreams) (int, bool) {
+	pluginName := binaryName + "-" + args[0]
+	bin, err := exec.LookPath(pluginName)
+	if err != nil {
+		return 0, false
+	}
+	c := exec.Command(bin, args[1:]...)
+	c.Stdin = streams.In
+	c.Stdout = streams.Out
+	c.Stderr = streams.ErrOut
+	if runErr := c.Run(); runErr != nil {
+		var ee *exec.ExitError
+		if errors.As(runErr, &ee) {
+			return ee.ExitCode(), true
+		}
+		if streams.ErrOut != nil {
+			_, _ = fmt.Fprintf(streams.ErrOut, "plugin %s error: %v\n", pluginName, runErr)
+		}
+		return cmdutil.ExitIncomplete, true
+	}
+	return cmdutil.ExitPass, true
+}

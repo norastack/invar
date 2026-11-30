@@ -9,6 +9,9 @@ import (
 )
 
 const (
+	defaultCobraVersion             = "v1.10.2"
+	defaultMousetrapVersion         = "v1.1.0"
+	defaultPflagVersion             = "v1.0.9"
 	defaultGinVersion               = "v1.11.0"
 	defaultEchoVersion              = "v4.13.4"
 	defaultGRPCVersion              = "v1.84.0"
@@ -19,6 +22,15 @@ const (
 	defaultK8sClientGoVersion       = "v0.37.0"
 	defaultControllerRuntimeVersion = "v0.25.1"
 )
+
+func hasCLIToolService(bp *Blueprint) bool {
+	for _, s := range bp.Spec.Services {
+		if s.Archetype == ArchetypeCLITool {
+			return true
+		}
+	}
+	return false
+}
 
 func hasGinService(bp *Blueprint) bool {
 	for _, s := range bp.Spec.Services {
@@ -79,6 +91,11 @@ func renderGoMod(bp *Blueprint) string {
 			reqs = append(reqs, line)
 		}
 	}
+	if hasCLIToolService(bp) {
+		addReq("\tgithub.com/spf13/cobra " + defaultCobraVersion)
+		addReq("\tgithub.com/inconshreveable/mousetrap " + defaultMousetrapVersion + " // indirect")
+		addReq("\tgithub.com/spf13/pflag " + defaultPflagVersion + " // indirect")
+	}
 	if hasGinService(bp) {
 		goVer = "1.25.0"
 		addReq("\tgithub.com/gin-gonic/gin " + defaultGinVersion)
@@ -117,6 +134,21 @@ func renderGoMod(bp *Blueprint) string {
 		b.WriteString(")\n")
 	}
 	return b.String()
+}
+
+func renderGoSum(bp *Blueprint) string {
+	if !hasCLIToolService(bp) {
+		return ""
+	}
+	return strings.Join([]string{
+		"github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=",
+		"github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=",
+		"github.com/spf13/cobra v1.10.2 h1:DMTTonx5m65Ic0GOoRY2c16WCbHxOOw6xxezuLaBpcU=",
+		"github.com/spf13/cobra v1.10.2/go.mod h1:7C1pvHqHw5A4vrJfjNwvOdzYu0Gml16OCs2GRiTUUS4=",
+		"github.com/spf13/pflag v1.0.9 h1:9exaQaMOCwffKiiiYk6/BndUBv+iRViNW+4lEMi0PvY=",
+		"github.com/spf13/pflag v1.0.9/go.mod h1:McXfInJRrz4CZXVZOBLb0bTZqETkiAhM9Iw0y3An2Bg=",
+		"",
+	}, "\n")
 }
 
 func renderWebFrameworkMainGo(modPath string, svc ServiceSpec, framework string) string {

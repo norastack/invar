@@ -2,8 +2,8 @@ apiVersion: invar.dev/v1alpha1
 kind: PatternPack
 metadata:
   name: cli/kubectl-command
-  version: 1.0.0
-  summary: "kubectl-style CLI subcommand with Complete -> Validate -> Run lifecycle, injected IOStreams, table/json output, and strict stdio/exit hygiene"
+  version: 2.0.0
+  summary: "Production six-layer kubectl-style Go CLI (thin main, grouped Cobra root with 0/1/2/3 exit codes & $PATH plugin delegation, shared util/IOStreams/Factory/Registry, marker-anchored all/all.go wiring, standard & SSE streaming subcommands)"
   languages: [go]
   cardFile: card.md
 spec:
@@ -11,12 +11,87 @@ spec:
     cliRoot:             { type: path, default: "internal/cli/cmd" }
     mustBeReachableFrom: { type: path_list, default: [] }
 
+  decisionContract:
+    summary: "Use --action=bootstrap-cli to initialize the six-layer CLI chassis (cmd/<bin>/main.go, cmd.go, util/*, all/all.go + starter subcommand), and --action=add-command for every subsequent subcommand; choose --variant=streaming for SSE/watch/--wait commands."
+    requiredFacts:
+      - id: action
+        askWhenMissing: "Are you initializing a new six-layer CLI chassis (bootstrap-cli) or adding a subcommand to an existing CLI (add-command)?"
+        purpose: "Preserves existing cmd.go, util/*, and all/all.go while idempotently appending new subcommand blank imports"
+        default: "add-command"
+        options: ["bootstrap-cli", "add-command"]
+      - id: variant
+        askWhenMissing: "Is this a standard request-response command (standard) or a long-running SSE/watch/--wait streaming command (streaming)?"
+        purpose: "Streaming subcommands pre-wire two-phase --wait liveness gating, Last-Event-ID resume, heartbeat watchdog, and graceful TTY cleanup hooks"
+        default: "standard"
+        options: ["standard", "streaming"]
+    selectionTable:
+      - condition: "${cliRoot}/all/all.go does not exist yet (new CLI binary)"
+        variant: "standard"
+        notes: "Run --action=bootstrap-cli (with --variant=standard or streaming) to generate cmd/<binary>/main.go, root cmd.go, util/*, marker-anchored all/all.go, and starter subcommand."
+      - condition: "${cliRoot}/all/all.go already exists and command performs request-response I/O"
+        variant: "standard"
+        notes: "Run --action=add-command --variant=standard to scaffold Complete -> Validate -> Run with -o table|json and idempotently wire all/all.go."
+      - condition: "${cliRoot}/all/all.go already exists and command streams SSE/watch/--wait events"
+        variant: "streaming"
+        notes: "Run --action=add-command --variant=streaming to scaffold two-phase --wait liveness gate, Last-Event-ID resume loop, heartbeat watchdog, and httptest SSE tests."
+
   scaffold:
+    requiresExternalModules: true
+    defaultVariant: standard
+    defaultAction: add-command
+    variants:
+      - name: standard
+        summary: "Standard request-response subcommand (Complete -> Validate -> Run, -o table|json, bytes.Buffer unit tests)"
+      - name: streaming
+        summary: "SSE/watch/--wait streaming subcommand (Stage 1 liveness gate, Last-Event-ID resume, heartbeat watchdog, graceful cleanup, httptest SSE tests)"
+    actions:
+      - name: bootstrap-cli
+        summary: "Initialize six-layer CLI chassis (cmd/<binary>/main.go, root cmd.go, util/*, all/all.go) plus starter subcommand"
+      - name: add-command
+        summary: "Add a new subcommand package reusing shared util/{IOStreams,Factory,Register} and idempotently wire all/all.go"
     params:
       name:       { type: string, required: true }
+      binary:     { type: string, default: "appctl" }
+      cmdRoot:    { type: path, default: "cmd" }
       cliRoot:    { type: path, default: "internal/cli/cmd" }
+      group:      { type: string, default: "core" }
       modulePath: { type: string, default: "example.com/app" }
     outputs:
+      - template: templates/main.go.tmpl
+        to: "${cmdRoot}/${binary}/main.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-cli]
+      - template: templates/cmd.go.tmpl
+        to: "${cliRoot}/cmd.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-cli]
+      - template: templates/util_iostreams.go.tmpl
+        to: "${cliRoot}/util/iostreams.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-cli]
+      - template: templates/util_exiterror.go.tmpl
+        to: "${cliRoot}/util/exiterror.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-cli]
+      - template: templates/util_factory.go.tmpl
+        to: "${cliRoot}/util/factory.go"
+        role: slot
+        skipIfExists: true
+        onlyActions: [bootstrap-cli]
+      - template: templates/util_registry.go.tmpl
+        to: "${cliRoot}/util/registry.go"
+        role: plumbing
+        skipIfExists: true
+        onlyActions: [bootstrap-cli]
+      - template: templates/all.go.tmpl
+        to: "${cliRoot}/all/all.go"
+        role: wiring
+        skipIfExists: true
+        onlyActions: [bootstrap-cli]
       - template: templates/doc.go.tmpl
         to: "${cliRoot}/${name_kebab}/doc.go"
         role: plumbing
@@ -24,31 +99,76 @@ spec:
       - template: templates/command.go.tmpl
         to: "${cliRoot}/${name_kebab}/${name_snake}.go"
         role: slot
+        onlyVariants: [standard]
       - template: templates/command_test.go.tmpl
         to: "${cliRoot}/${name_kebab}/${name_snake}_test.go"
         role: slot
+        onlyVariants: [standard]
+      - template: templates/command_streaming.go.tmpl
+        to: "${cliRoot}/${name_kebab}/${name_snake}.go"
+        role: slot
+        onlyVariants: [streaming]
+      - template: templates/command_streaming_test.go.tmpl
+        to: "${cliRoot}/${name_kebab}/${name_snake}_test.go"
+        role: slot
+        onlyVariants: [streaming]
+    wiringPatches:
+      - id: cli-subcommand-import
+        file: "${cliRoot}/all/all.go"
+        anchor: "cli-imports"
+        dedupKey: "\"${modulePath}/${cliRoot}/${name_kebab}\""
+        content: "\t_ \"{{ .modulePath }}/{{ .cliRoot }}/{{ .name_kebab }}\""
+        fallbackStep: "Blank-import _ \"${modulePath}/${cliRoot}/${name_kebab}\" inside ${cliRoot}/all/all.go (enforced by PACK-CLI-REACHABLE)"
     editableSlots:
+      - id: SLOT-CLI-FACTORY
+        path: "${cliRoot}/util/factory.go"
+        symbols: ["Factory", "NewFactory"]
+        instruction: "Extend Factory with shared Config, Auth, and API/Gateway clients so subcommands never instantiate raw global clients"
+        onlyActions: [bootstrap-cli]
       - id: SLOT-CLI-OPTIONS-RUN
         path: "${cliRoot}/${name_kebab}/${name_snake}.go"
         symbols: ["${name_pascal}Options.Complete", "${name_pascal}Options.Validate", "${name_pascal}Options.Run"]
-        instruction: "Implement Complete -> Validate -> Run writing exclusively to IOStreams.Out/ErrOut without calling fmt.Print* or os.Exit"
+        instruction: "Implement Complete -> Validate -> Run writing exclusively to o.Streams.Out/ErrOut without calling fmt.Print* or os.Exit"
+        onlyVariants: [standard]
+      - id: SLOT-CLI-STREAMING-RUN
+        path: "${cliRoot}/${name_kebab}/${name_snake}.go"
+        symbols: ["${name_pascal}Options.Complete", "${name_pascal}Options.Validate", "${name_pascal}Options.Run", "${name_pascal}Options.consumeStream"]
+        instruction: "Implement two-phase --wait liveness gating, Last-Event-ID resume, heartbeat watchdog, and graceful cleanup writing exclusively to o.Streams.Out/ErrOut"
+        onlyVariants: [streaming]
     protectedPlumbing:
       paths:
+        - "${cmdRoot}/${binary}/main.go"
+        - "${cliRoot}/cmd.go"
+        - "${cliRoot}/util/iostreams.go"
+        - "${cliRoot}/util/exiterror.go"
+        - "${cliRoot}/util/registry.go"
         - "${cliRoot}/${name_kebab}/doc.go"
-      policy: "Subcommands must stay pure of direct os.Stdout/os.Stderr/os.Exit so root runners control exit codes and tests can capture IOStreams"
+      policy: "Subcommands must stay pure of direct os.Stdout/os.Stderr/os.Exit so root runners control exit codes (0/1/2/3) and tests capture util.IOStreams deterministically"
     wiringContract:
       steps:
-        - "Mount ${name_lower}.NewOptions / subcommand constructor into ${cliRoot} root command (enforced by PACK-CLI-REACHABLE)"
+        - "Verify ${cliRoot}/all/all.go blank-imports _ \"${modulePath}/${cliRoot}/${name_kebab}\" and ${cmdRoot}/${binary}/main.go imports ${cliRoot}/all (enforced by PACK-CLI-REACHABLE)"
+        - "Run `go test -race -count=1 ./...` and `invar check --profile fast` to confirm IOStreams hygiene, exit-code discipline, and reachability"
+      actionSteps:
+        bootstrap-cli:
+          - "Confirm ${cmdRoot}/${binary}/main.go wires cmd.Execute with util.StandardIOStreams() and blank-imports ${cliRoot}/all"
+          - "Run `go mod tidy && go test -race -count=1 ./...` and `invar check --profile fast` to verify the six-layer CLI chassis"
+        add-command:
+          - "Confirm ${cliRoot}/all/all.go blank-imports _ \"${modulePath}/${cliRoot}/${name_kebab}\" via cli-imports anchor"
+          - "Run `go test -race -count=1 ./${cliRoot}/${name_kebab}/...` and `invar check --profile fast`"
 
   invariants:
     - id: PACK-CLI-IOSTREAMS
       kind: go.stdio-hygiene
       match:
         paths: ["${cliRoot}/**/*.go"]
+        excludePaths:
+          - "**/*_test.go"
+          - "${cliRoot}/cmd.go"
+          - "${cliRoot}/util/iostreams.go"
       params:
         forbidOsStderr: true
-      rationale: "CLI subcommands must write output via injected IOStreams (Out/ErrOut) so output redirection and buffer-based unit tests work deterministically."
-      remediation: "Write to o.Streams.Out / o.Streams.ErrOut instead of fmt.Println or os.Stdout."
+      rationale: "CLI subcommands must write exclusively through injected util.IOStreams (Out/ErrOut); only StandardIOStreams() and root runner wiring may bind os.Stdin/Stdout/Stderr."
+      remediation: "Write to o.Streams.Out / o.Streams.ErrOut instead of fmt.Println or os.Stdout/os.Stderr."
 
     - id: PACK-CLI-NO-EXIT
       kind: go.no-panic
@@ -56,10 +176,12 @@ spec:
         paths: ["${cliRoot}/**/*.go"]
       params:
         allowInInitRegistration: true
-      rationale: "CLI subcommands must return typed errors to the root runner instead of calling os.Exit or panic directly."
+      rationale: "CLI subcommands must return typed util.ExitError or wrapped errors to the root runner instead of calling os.Exit, log.Fatal*, or panic directly."
+      remediation: "Return util.NewExitError(...) or a wrapped error to cmd.Execute instead of calling os.Exit or panic."
 
     - id: PACK-CLI-REACHABLE
       kind: arch.reachability
       targets: ["${cliRoot}/*"]
       reachableFrom: "${mustBeReachableFrom}"
-      rationale: "Every CLI subcommand package must be wired into the CLI root command tree."
+      rationale: "Every CLI subcommand package must be wired into the CLI root command tree via all/all.go."
+      remediation: "Blank-import the subcommand package in ${cliRoot}/all/all.go."

@@ -1,0 +1,37 @@
+// Package util provides shared CLI plumbing: IOStreams, deterministic exit codes,
+// Factory dependency injection, and grouped Cobra subcommand registration.
+package util
+
+import (
+	"io"
+	"os"
+)
+
+// IOStreams decouples stdin, stdout (machine-readable output), and stderr (diagnostics/errors).
+type IOStreams struct {
+	In     io.Reader
+	Out    io.Writer
+	ErrOut io.Writer
+}
+
+// StandardIOStreams returns process stdin, stdout, and stderr.
+func StandardIOStreams() IOStreams {
+	return IOStreams{
+		In:     os.Stdin,
+		Out:    os.Stdout,
+		ErrOut: os.Stderr,
+	}
+}
+
+// IsTerminal reports whether w is backed by an interactive character device.
+func IsTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok || f == nil {
+		return false
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return (info.Mode() & os.ModeCharDevice) != 0
+}
