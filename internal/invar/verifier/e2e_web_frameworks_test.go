@@ -132,9 +132,10 @@ spec:
 		t.Fatalf("expected %s preserved before %s:\n%s", starterToken, secondToken, wiringSrc)
 	}
 
-	// 4. Resolve go.sum from local module cache
+	// 4. Resolve go.sum and build all packages first so cold CI runners warm GOCACHE before fast check
 	goBin := fsx.ResolveGoBin()
 	runTool(t, tmp, env, goBin, "mod", "tidy")
+	runTool(t, tmp, env, goBin, "build", "./...")
 
 	// 5. Run Invar fast governance check via real CLI -> 0 errors (hexagonal rings, SDK confinement, reachability)
 	invarBin := invarBinary(t, env)
@@ -143,8 +144,7 @@ spec:
 		t.Fatalf("expected Invar [PASS] on %s workspace, got:\n%s", tc.transport, checkOut)
 	}
 
-	// 6. Build all packages and execute live HTTP loopback round-trip tests for BOTH Order and Invoice
-	runTool(t, tmp, env, goBin, "build", "./...")
+	// 6. Execute live HTTP loopback round-trip tests for BOTH Order and Invoice
 	testOut := runTool(t, tmp, env, goBin, "test", "-race", "-count=1", "-v", "./...")
 	if !strings.Contains(testOut, tc.starterTestName) || !strings.Contains(testOut, tc.secondTestName) {
 		t.Fatalf("expected both %s and %s live HTTP tests executed, got:\n%s", tc.starterTestName, tc.secondTestName, testOut)

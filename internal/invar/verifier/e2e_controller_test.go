@@ -179,9 +179,10 @@ func TestBothControllersWiredAndReconcile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 5. Resolve go.sum from local module cache
+	// 5. Resolve go.sum and build all packages first so cold CI runners warm GOCACHE before fast check
 	goBin := fsx.ResolveGoBin()
 	runTool(t, tmp, env, goBin, "mod", "tidy")
+	runTool(t, tmp, env, goBin, "build", "./...")
 
 	// 6. Run Invar fast check via real CLI -> 0 errors (CRD domain/json/manifest/reconciler safety/reachability)
 	invarBin := invarBinary(t, env)
@@ -190,8 +191,7 @@ func TestBothControllersWiredAndReconcile(t *testing.T) {
 		t.Fatalf("expected Invar [PASS] on controller-runtime Operator workspace, got:\n%s", checkOut)
 	}
 
-	// 7. Build all packages and run race tests (both controller unit tests + multi-controller Manager wiring + envtest compiles)
-	runTool(t, tmp, env, goBin, "build", "./...")
+	// 7. Run race tests (both controller unit tests + multi-controller Manager wiring + envtest compiles)
 	testOut := runTool(t, tmp, env, goBin, "test", "-race", "-count=1", "-v", "./...")
 	if !strings.Contains(testOut, "TestBothControllersWiredAndReconcile") || !strings.Contains(testOut, "TestManagerSchemeAndStarterControllerWiring") {
 		t.Fatalf("expected multi-controller tests to pass, got:\n%s", testOut)
@@ -364,9 +364,10 @@ func (in *ScaleSetList) DeepCopyObject() runtime.Object {
 		t.Fatalf("expected zero patched files on idempotent re-run, got %v", res2.PatchedFiles)
 	}
 
-	// 5. Resolve go.sum, run Invar fast check via real CLI, build all, and run race tests
+	// 5. Resolve go.sum, build all packages (warming GOCACHE on cold CI), run Invar fast check, and run race tests
 	goBin := fsx.ResolveGoBin()
 	runTool(t, tmp, env, goBin, "mod", "tidy")
+	runTool(t, tmp, env, goBin, "build", "./...")
 
 	invarBin := invarBinary(t, env)
 	checkOut := runTool(t, tmp, env, invarBin, "check", "--profile", "fast", "--scope", "full")
@@ -374,7 +375,6 @@ func (in *ScaleSetList) DeepCopyObject() runtime.Object {
 		t.Fatalf("expected Invar [PASS] on controller-runtime ControllerManager workspace, got:\n%s", checkOut)
 	}
 
-	runTool(t, tmp, env, goBin, "build", "./...")
 	testOut := runTool(t, tmp, env, goBin, "test", "-race", "-count=1", "-v", "./...")
 	if !strings.Contains(testOut, "TestReconcilerExternalLifecycleAndFinalizerSafety") || !strings.Contains(testOut, "TestReconcilerConvergenceWithoutUnneededFinalizer") {
 		t.Fatalf("expected both external-lifecycle and aggregate controller tests to pass, got:\n%s", testOut)

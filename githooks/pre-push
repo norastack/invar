@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Block direct pushes to protected branches (main / develop).
+# All changes must be pushed to a feature/fix branch and merged via Pull Request.
+remote_name="${1:-origin}"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -z "${remote_ref:-}" ] && continue
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/develop)
+      branch="${remote_ref#refs/heads/}"
+      echo "ERROR: Direct push to protected branch '${branch}' on remote '${remote_name}' is blocked." >&2
+      echo "       Push a feature/fix branch and open a Pull Request instead." >&2
+      exit 1
+      ;;
+  esac
+done
+
+exit 0

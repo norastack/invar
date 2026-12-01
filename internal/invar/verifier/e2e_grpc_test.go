@@ -211,9 +211,10 @@ spec:
 	runTool(t, tmp, env, "make", "proto")
 	runTool(t, tmp, env, "make", "verify-proto")
 
-	// 5. Resolve go.sum from local module cache
+	// 5. Resolve go.sum and build all packages first so cold CI runners warm GOCACHE before fast check
 	goBin := fsx.ResolveGoBin()
 	runTool(t, tmp, env, goBin, "mod", "tidy")
+	runTool(t, tmp, env, goBin, "build", "./...")
 
 	// 6. Run Invar fast governance check via real CLI -> 0 errors (hexagonal rings, gRPC confinement, reachability, proto companions)
 	invarBin := invarBinary(t, env)
@@ -222,8 +223,7 @@ spec:
 		t.Fatalf("expected Invar [PASS] on gRPC workspace, got:\n%s", checkOut)
 	}
 
-	// 7. Build all packages and execute live gRPC loopback RPC round-trip tests for BOTH Order and Invoice
-	runTool(t, tmp, env, goBin, "build", "./...")
+	// 7. Execute live gRPC loopback RPC round-trip tests for BOTH Order and Invoice
 	testOut := runTool(t, tmp, env, goBin, "test", "-race", "-count=1", "-v", "./...")
 	if !strings.Contains(testOut, "TestOrderGRPCServiceRoundTrip") || !strings.Contains(testOut, "TestInvoiceGRPCServiceRoundTrip") {
 		t.Fatalf("expected both Order and Invoice live gRPC tests executed, got:\n%s", testOut)

@@ -54,7 +54,11 @@ func newInitCmd(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 				prefix = "[dry-run] "
 			}
 			for _, op := range ops {
-				fmt.Fprintf(ioStreams.Out, "%s%-9s %s\n", prefix, op.Kind, op.Path)
+				if op.Note != "" {
+					fmt.Fprintf(ioStreams.Out, "%s%-9s %s (%s)\n", prefix, op.Kind, op.Path, op.Note)
+				} else {
+					fmt.Fprintf(ioStreams.Out, "%s%-9s %s\n", prefix, op.Kind, op.Path)
+				}
 			}
 			return nil
 		},
@@ -62,8 +66,8 @@ func newInitCmd(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 
 	cmd.Flags().StringVar(&targetIDE, "ide", "all", "Target IDE integration (all | claude | codex | cursor | opencode)")
 	cmd.Flags().BoolVar(&hooks, "hooks", false, "Inject real-time PreToolUse (T1), PostToolUse (T2), and Stop (T3) hooks")
-	cmd.Flags().BoolVar(&gitHooks, "git-hooks", false, "Generate .invar/hooks/pre-commit script")
-	cmd.Flags().BoolVar(&force, "force", false, "Overwrite managed skill/command files")
+	cmd.Flags().BoolVar(&gitHooks, "git-hooks", false, "Generate .invar/hooks/pre-commit and safely install .git/hooks/pre-commit in Git repositories")
+	cmd.Flags().BoolVar(&force, "force", false, "Overwrite managed skill/command files and existing custom .git/hooks/pre-commit")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview operations without modifying disk")
 	cmd.Flags().StringVar(&binCmd, "bin", "invar", "Invar executable path/name written into .mcp.json and hooks")
 	return cmd
