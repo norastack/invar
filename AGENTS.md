@@ -16,3 +16,32 @@ This repository is governed by **Invar** (`.invar/` + `~/.invar/`). Follow the f
 4. **T3 · Task Completion (`invar verify --profile task`)**:
    - Ensure all new adapters/APIs/controllers are wired into `cmd/*` composition roots (`INV-ARCH-ORPHAN`), companion manifests/tests exist, and affected tests pass.
 <!-- END invar -->
+
+## Build, Test & Lint
+
+- **Build:** `make build` (outputs `_output/invar`; run `make install` to install to `~/.local/bin/invar`, `make clean` to remove `_output/`).
+- **Format & Vet:** `make fmt` (`go fmt ./...`) and `go vet ./...`.
+- **Policy & Fast Check:** `make check` (runs `./_output/invar policy validate` and `./_output/invar check --profile fast --scope full`).
+- **Convention Lint:** `./_output/invar convention lint`.
+- **Tests:** `make test` (`go test -race -count=1 ./...`).
+- **Verification Gates (T3 / CI Parity):**
+  - Task gate: `./_output/invar verify --profile task --base origin/main` (or `invar verify --profile task --base origin/main`).
+  - CI gate (matches `.github/workflows/ci.yml`): `./_output/invar verify --profile ci --trusted-policy-ref origin/main`.
+- **Toolchain Note:** `Makefile` automatically falls back to `~/.g/go/bin/go` when `go` is not in `PATH`; for direct `go` commands in non-login shells, include `~/.g/go/bin` in `PATH`.
+
+## Engineering Workflow (`noraflow` + OpenSpec)
+
+- **Risk Tiering (`noraflow`):**
+  - **L1 Fast** (localized docs, copy, isolated low-risk fixes with no contract change): branch from `origin/main` and run `noraflow-build` → `noraflow-verify` → `noraflow-ship` (no `openspec/changes/` entry required).
+  - **L2 Standard** (features, multi-file changes, CLI/MCP/analyzer behavior updates): run `noraflow-start` → `noraflow-spec` (`openspec/changes/<change-id>/` with `proposal.md`, Delta `specs/`, `design.md`, `tasks.md`, passing `openspec validate <change-id> --strict --no-interactive`) → pre-coding approval → `noraflow-build` → `noraflow-verify` → `noraflow-ship`.
+  - **L3 High-Risk** (modifying `.invar/` contracts, adding direct dependencies in `go.mod`, or breaking public IR/CLI contracts): require an isolated Git Worktree, `invar arch diff origin/main` review, and CI-parity `invar verify --profile ci --trusted-policy-ref origin/main`.
+- **OpenSpec Hygiene:**
+  - Inspect specs and active changes with `openspec list --specs` and `openspec list`.
+  - Track active `openspec/changes/<change-id>/` on the feature branch; run `openspec archive <change-id> --yes` only after PR review approval.
+  - Do not backfill historical specs unless explicitly requested; grow `openspec/specs/` incrementally via new L2/L3 changes.
+- **Multi-Workspace / Worktree Invar Calls:**
+  - Always pass `workdir="<repo-or-worktree-abs-path>"` to global `invar_*` MCP tools (or `-C <path>` with `invar` CLI).
+- **Protected Branches & PR Delivery:**
+  - Never commit or push directly to `main` or `develop` (guarded by `githooks/pre-push`).
+  - Push a dedicated `feat/*`, `fix/*`, or `chore/*` branch and open a Pull Request against `main` with a `noraflow-verify` Evidence Pack (include `Feishu-PRD: <project>:<table_id>:<record_id>` verbatim when claimed via `noraflow-prd`).
+
