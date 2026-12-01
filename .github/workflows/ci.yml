@@ -32,6 +32,9 @@ jobs:
       - name: Build
         run: make build
 
+      - name: Warm Go Package Cache
+        run: go test -run=^$ ./...
+
       - name: Policy Validate & Fast Check
         run: make check
 
