@@ -3,11 +3,11 @@ package main
 import (
 	"os"
 
-	"github.com/LiangNing7/invar/internal/invar/cmd"
-	_ "github.com/LiangNing7/invar/internal/invar/cmd/all"
-	cmdutil "github.com/LiangNing7/invar/internal/invar/cmd/util"
-	"github.com/LiangNing7/invar/internal/invar/fsx"
-	"github.com/LiangNing7/invar/internal/invar/runtimebundle"
+	"github.com/norastack/invar/internal/invar/cmd"
+	_ "github.com/norastack/invar/internal/invar/cmd/all"
+	cmdutil "github.com/norastack/invar/internal/invar/cmd/util"
+	"github.com/norastack/invar/internal/invar/fsx"
+	"github.com/norastack/invar/internal/invar/runtimebundle"
 )
 
 func main() {

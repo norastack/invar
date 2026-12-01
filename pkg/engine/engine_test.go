@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/LiangNing7/invar/internal/invar/cmd"
-	_ "github.com/LiangNing7/invar/internal/invar/cmd/all"
-	cmdutil "github.com/LiangNing7/invar/internal/invar/cmd/util"
-	"github.com/LiangNing7/invar/pkg/engine"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/internal/invar/cmd"
+	_ "github.com/norastack/invar/internal/invar/cmd/all"
+	cmdutil "github.com/norastack/invar/internal/invar/cmd/util"
+	"github.com/norastack/invar/pkg/engine"
+	"github.com/norastack/invar/pkg/report"
 )
 
 func runGit(t *testing.T, dir string, args ...string) {

@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/LiangNing7/invar/internal/invar/blueprint"
-	cmdutil "github.com/LiangNing7/invar/internal/invar/cmd/util"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/internal/invar/blueprint"
+	cmdutil "github.com/norastack/invar/internal/invar/cmd/util"
+	"github.com/norastack/invar/pkg/report"
 )
 
 func init() {

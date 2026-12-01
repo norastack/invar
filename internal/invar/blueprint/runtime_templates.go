@@ -5,7 +5,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/LiangNing7/invar/internal/invar/tpl"
+	"github.com/norastack/invar/internal/invar/tpl"
 )
 
 const (

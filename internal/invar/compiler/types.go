@@ -4,7 +4,7 @@
 // Architectural Invariant (INV-SELF-002): compiler never imports go/ast, go/types, or go/packages.
 package compiler
 
-import "github.com/LiangNing7/invar/pkg/report"
+import "github.com/norastack/invar/pkg/report"
 
 const ExpectedAPIVersion = "invar.dev/v1alpha1"
 

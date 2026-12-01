@@ -9,8 +9,8 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
-	"github.com/LiangNing7/invar/pkg/ir"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/pkg/ir"
+	"github.com/norastack/invar/pkg/report"
 )
 
 // checkAutomaxprocsImport catches the silent container CPU quota bug where a binary blank-imports

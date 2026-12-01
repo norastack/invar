@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/LiangNing7/invar/internal/invar/fsx"
+	"github.com/norastack/invar/internal/invar/fsx"
 )
 
 const (

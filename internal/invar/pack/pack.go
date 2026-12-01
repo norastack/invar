@@ -13,13 +13,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/LiangNing7/invar/internal/invar/compiler"
-	"github.com/LiangNing7/invar/internal/invar/fsx"
-	"github.com/LiangNing7/invar/internal/invar/tpl"
-	"github.com/LiangNing7/invar/internal/invar/verifier"
-	"github.com/LiangNing7/invar/packs"
-	"github.com/LiangNing7/invar/pkg/engine"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/internal/invar/compiler"
+	"github.com/norastack/invar/internal/invar/fsx"
+	"github.com/norastack/invar/internal/invar/tpl"
+	"github.com/norastack/invar/internal/invar/verifier"
+	"github.com/norastack/invar/packs"
+	"github.com/norastack/invar/pkg/engine"
+	"github.com/norastack/invar/pkg/report"
 )
 
 // Entry binds a compiled PatternPack to its origin tier and backing template FS.

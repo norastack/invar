@@ -5,9 +5,9 @@ import (
 	"path"
 	"strings"
 
-	"github.com/LiangNing7/invar/internal/invar/compiler"
-	"github.com/LiangNing7/invar/internal/invar/tpl"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/internal/invar/compiler"
+	"github.com/norastack/invar/internal/invar/tpl"
+	"github.com/norastack/invar/pkg/report"
 )
 
 // EvaluatePreWrite runs <10ms zero-compile T1 pre-flight checks before a file is written or edited.

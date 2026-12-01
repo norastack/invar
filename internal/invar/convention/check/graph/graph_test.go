@@ -3,10 +3,10 @@ package graph_test
 import (
 	"testing"
 
-	"github.com/LiangNing7/invar/internal/invar/compiler"
-	"github.com/LiangNing7/invar/internal/invar/convention/check/graph"
-	"github.com/LiangNing7/invar/pkg/ir"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/internal/invar/compiler"
+	"github.com/norastack/invar/internal/invar/convention/check/graph"
+	"github.com/norastack/invar/pkg/ir"
+	"github.com/norastack/invar/pkg/report"
 )
 
 func TestGraphEvaluatorInvariantsAndPhaseAwareOrphan(t *testing.T) {

@@ -6,10 +6,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/LiangNing7/invar/internal/invar/compiler"
-	"github.com/LiangNing7/invar/internal/invar/fsx"
-	"github.com/LiangNing7/invar/internal/invar/pack"
-	"github.com/LiangNing7/invar/internal/invar/tpl"
+	"github.com/norastack/invar/internal/invar/compiler"
+	"github.com/norastack/invar/internal/invar/fsx"
+	"github.com/norastack/invar/internal/invar/pack"
+	"github.com/norastack/invar/internal/invar/tpl"
 )
 
 const DefaultBlueprintRelPath = ".invar/blueprint.yaml"

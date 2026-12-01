@@ -1,4 +1,4 @@
-module github.com/LiangNing7/invar
+module github.com/norastack/invar
 
 go 1.27.1
 

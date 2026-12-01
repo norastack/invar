@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/pkg/report"
 )
 
 // DiffBundles computes a concise, human-reviewable ArchDiffReport between base and current contracts.

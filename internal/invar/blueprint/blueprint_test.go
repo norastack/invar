@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/LiangNing7/invar/internal/invar/blueprint"
-	"github.com/LiangNing7/invar/internal/invar/runtimebundle"
-	"github.com/LiangNing7/invar/pkg/engine"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/internal/invar/blueprint"
+	"github.com/norastack/invar/internal/invar/runtimebundle"
+	"github.com/norastack/invar/pkg/engine"
+	"github.com/norastack/invar/pkg/report"
 )
 
 func TestBlueprintApplyEightServiceArchetypesBornGoverned(t *testing.T) {

@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/LiangNing7/invar/internal/invar/compiler"
-	"github.com/LiangNing7/invar/internal/invar/convention/check"
-	"github.com/LiangNing7/invar/pkg/ir"
+	"github.com/norastack/invar/internal/invar/compiler"
+	"github.com/norastack/invar/internal/invar/convention/check"
+	"github.com/norastack/invar/pkg/ir"
 )
 
 // AffectedFeature describes a feature impacted either directly by file edits or

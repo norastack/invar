@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LiangNing7/invar/internal/invar/blueprint"
-	"github.com/LiangNing7/invar/internal/invar/fsx"
-	"github.com/LiangNing7/invar/internal/invar/pack"
+	"github.com/norastack/invar/internal/invar/blueprint"
+	"github.com/norastack/invar/internal/invar/fsx"
+	"github.com/norastack/invar/internal/invar/pack"
 )
 
 func TestE2EOperatorControllerRuntimeAddSecondCRDIdempotentWiringAndReconcile(t *testing.T) {

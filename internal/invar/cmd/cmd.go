@@ -11,9 +11,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	cmdutil "github.com/LiangNing7/invar/internal/invar/cmd/util"
-	"github.com/LiangNing7/invar/pkg/engine"
-	"github.com/LiangNing7/invar/pkg/report"
+	cmdutil "github.com/norastack/invar/internal/invar/cmd/util"
+	"github.com/norastack/invar/pkg/engine"
+	"github.com/norastack/invar/pkg/report"
 )
 
 // NewRootCommand builds the root `invar` CLI command.
