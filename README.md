@@ -56,8 +56,8 @@ invar init --preset hexagonal-go
 invar ide init --ide all --hooks --git-hooks
 
 # 2. 按需查阅三层架构记忆卡片/深潜 Playbook，或沉淀个人全局架构记忆 (~/.invar/)
-invar convention list
-invar convention read go/architecture-and-assembly --playbook two-phase-assembly
+invar convention overview
+invar convention go/architecture-and-assembly --playbook two-phase-assembly
 invar convention init custom/team-rpc --global
 invar convention lint
 

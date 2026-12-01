@@ -13,8 +13,15 @@ import (
 )
 
 const (
+	// MarkerBegin delimits the start of an Invar-managed Markdown anchor block.
 	MarkerBegin = "<!-- BEGIN invar -->"
-	MarkerEnd   = "<!-- END invar -->"
+	// MarkerEnd delimits the end of an Invar-managed Markdown anchor block.
+	MarkerEnd = "<!-- END invar -->"
+
+	// GitHookMarkerBegin delimits the start of an Invar-managed Git hook block.
+	GitHookMarkerBegin = "# BEGIN invar"
+	// GitHookMarkerEnd delimits the end of an Invar-managed Git hook block.
+	GitHookMarkerEnd = "# END invar"
 )
 
 // Options configures `invar ide init`.
@@ -34,6 +41,11 @@ func Init(opts Options) ([]fsx.FileOp, error) {
 	if err != nil {
 		return nil, err
 	}
+	return InitFS(wsFS, opts)
+}
+
+// InitFS applies lossless IDE, MCP, Skill, Anchor, and Hook configurations against wsFS.
+func InitFS(wsFS fsx.FS, opts Options) ([]fsx.FileOp, error) {
 	fm := fsx.NewFileManager(wsFS, opts.Force, opts.DryRun)
 	bin := opts.BinaryCmd
 	if strings.TrimSpace(bin) == "" {
@@ -89,29 +101,24 @@ func Init(opts Options) ([]fsx.FileOp, error) {
 
 	// 4. Real-time T1/T2/T3 Enforcement Hooks (--hooks)
 	if opts.Hooks {
-		if _, err := fm.WriteAlways(".invar/hooks/pre-tool-use.sh", []byte(buildPreToolScript(bin))); err != nil {
+		if _, err := fm.WriteAlwaysMode(".invar/hooks/pre-tool-use.sh", []byte(buildPreToolScript(bin)), 0o755); err != nil {
 			return nil, err
 		}
-		if _, err := fm.WriteAlways(".invar/hooks/post-tool-use.sh", []byte(buildPostToolScript(bin))); err != nil {
+		if _, err := fm.WriteAlwaysMode(".invar/hooks/post-tool-use.sh", []byte(buildPostToolScript(bin)), 0o755); err != nil {
 			return nil, err
 		}
 		if err := mergeClaudeSettingsHooks(fm, bin); err != nil {
 			return nil, err
 		}
-		if !opts.DryRun {
-			// Ensure hook scripts have executable permissions on disk
-			_ = wsFS.WriteFile(".invar/hooks/pre-tool-use.sh", []byte(buildPreToolScript(bin)), 0o755)
-			_ = wsFS.WriteFile(".invar/hooks/post-tool-use.sh", []byte(buildPostToolScript(bin)), 0o755)
-		}
 	}
 
 	// 5. Optional Git pre-commit hook (--git-hooks)
 	if opts.GitHooks {
-		if _, err := fm.WriteAlways(".invar/hooks/pre-commit", []byte(buildGitPreCommitScript(bin))); err != nil {
+		if _, err := fm.WriteAlwaysMode(".invar/hooks/pre-commit", []byte(buildGitPreCommitScript(bin)), 0o755); err != nil {
 			return nil, err
 		}
-		if !opts.DryRun {
-			_ = wsFS.WriteFile(".invar/hooks/pre-commit", []byte(buildGitPreCommitScript(bin)), 0o755)
+		if err := installGitPreCommitHook(fm, bin, opts.Force); err != nil {
+			return nil, err
 		}
 	}
 
@@ -332,4 +339,95 @@ set -euo pipefail
 export PATH="$HOME/.local/bin:$HOME/go/bin:$HOME/.g/go/bin:/usr/local/go/bin:$PATH"
 exec %s check --profile fast --scope diff
 `, bin)
+}
+
+func buildGitHookManagedBlock() string {
+	return strings.Join([]string{
+		GitHookMarkerBegin,
+		`INVAR_REPO_ROOT="$(git rev-parse --show-toplevel)"`,
+		`if [ -f "$INVAR_REPO_ROOT/.invar/hooks/pre-commit" ]; then`,
+		`  bash "$INVAR_REPO_ROOT/.invar/hooks/pre-commit" ${1+"$@"} || exit $?`,
+		`fi`,
+		GitHookMarkerEnd,
+	}, "\n")
+}
+
+func buildGitHookPreCommitScript() string {
+	return "#!/usr/bin/env bash\nset -euo pipefail\n" + buildGitHookManagedBlock() + "\n"
+}
+
+func referencesInvarHook(content, bin string) bool {
+	if strings.Contains(content, ".invar/hooks/pre-commit") ||
+		strings.Contains(content, "invar check") ||
+		strings.Contains(content, "invar verify") {
+		return true
+	}
+	trimmedBin := strings.TrimSpace(bin)
+	if trimmedBin != "" && (strings.Contains(content, trimmedBin+" check") || strings.Contains(content, trimmedBin+" verify")) {
+		return true
+	}
+	return false
+}
+
+func installGitPreCommitHook(fm *fsx.FileManager, bin string, force bool) error {
+	const gitHookPath = ".git/hooks/pre-commit"
+
+	hasGitHEAD, err := fm.FS().Exists(".git/HEAD")
+	if err != nil {
+		if _, readErr := fm.FS().ReadFile(".git"); readErr == nil {
+			fm.Record(fsx.OpSkipped, gitHookPath, "detected .git file (worktree/submodule); chain .invar/hooks/pre-commit in your common git hooks directory")
+			return nil
+		}
+		return fmt.Errorf("check .git/HEAD: %w", err)
+	}
+	if !hasGitHEAD {
+		if _, readErr := fm.FS().ReadFile(".git"); readErr == nil {
+			fm.Record(fsx.OpSkipped, gitHookPath, "detected .git file (worktree/submodule); chain .invar/hooks/pre-commit in your common git hooks directory")
+			return nil
+		}
+		return nil
+	}
+
+	exists, err := fm.FS().Exists(gitHookPath)
+	if err != nil {
+		return fmt.Errorf("check %s: %w", gitHookPath, err)
+	}
+	if !exists {
+		_, err = fm.WriteAlwaysMode(gitHookPath, []byte(buildGitHookPreCommitScript()), 0o755)
+		return err
+	}
+
+	raw, err := fm.FS().ReadFile(gitHookPath)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", gitHookPath, err)
+	}
+	text := string(raw)
+
+	beginIdx := strings.Index(text, GitHookMarkerBegin)
+	endIdx := strings.Index(text, GitHookMarkerEnd)
+	if beginIdx >= 0 && endIdx > beginIdx {
+		updated := text[:beginIdx] + buildGitHookManagedBlock() + text[endIdx+len(GitHookMarkerEnd):]
+		if !strings.HasSuffix(updated, "\n") {
+			updated += "\n"
+		}
+		_, err = fm.WriteAlwaysMode(gitHookPath, []byte(updated), 0o755)
+		return err
+	}
+
+	if referencesInvarHook(text, bin) {
+		if force {
+			_, err = fm.WriteAlwaysMode(gitHookPath, []byte(buildGitHookPreCommitScript()), 0o755)
+			return err
+		}
+		fm.Record(fsx.OpUnchanged, gitHookPath, "existing hook already invokes invar")
+		return nil
+	}
+
+	if force {
+		_, err = fm.WriteAlwaysMode(gitHookPath, []byte(buildGitHookPreCommitScript()), 0o755)
+		return err
+	}
+
+	fm.Record(fsx.OpSkipped, gitHookPath, "existing custom hook preserved; chain .invar/hooks/pre-commit manually or re-run with --force")
+	return nil
 }

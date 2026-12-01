@@ -232,7 +232,15 @@ func (o *OsFS) WriteFile(relPath string, data []byte, perm fs.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 		return fmt.Errorf("mkdir parent for %s: %w", relPath, err)
 	}
-	return os.WriteFile(full, data, perm)
+	if err := os.WriteFile(full, data, perm); err != nil {
+		return err
+	}
+	if perm&0o111 != 0 {
+		if err := os.Chmod(full, perm); err != nil {
+			return fmt.Errorf("chmod %s: %w", relPath, err)
+		}
+	}
+	return nil
 }
 
 func (o *OsFS) MkdirAll(relDir string, perm fs.FileMode) error {
@@ -491,6 +499,7 @@ const (
 type FileOp struct {
 	Kind      OpKind
 	Path      string
+	Note      string
 	Timestamp time.Time
 }
 
@@ -547,6 +556,11 @@ func (fm *FileManager) WriteManaged(relPath string, content []byte, skipIfExists
 
 // WriteAlways writes content regardless of force (used for idempotent merge operations like .mcp.json / AGENTS.md).
 func (fm *FileManager) WriteAlways(relPath string, content []byte) (OpKind, error) {
+	return fm.WriteAlwaysMode(relPath, content, 0o644)
+}
+
+// WriteAlwaysMode writes content with an explicit permission mode regardless of force.
+func (fm *FileManager) WriteAlwaysMode(relPath string, content []byte, perm fs.FileMode) (OpKind, error) {
 	exists, err := fm.fs.Exists(relPath)
 	if err != nil {
 		return "", err
@@ -557,19 +571,29 @@ func (fm *FileManager) WriteAlways(relPath string, content []byte) (OpKind, erro
 			fm.record(OpUnchanged, relPath)
 			return OpUnchanged, nil
 		}
-		if err := fm.fs.WriteFile(relPath, content, 0o644); err != nil {
+		if err := fm.fs.WriteFile(relPath, content, perm); err != nil {
 			return "", err
 		}
 		fm.record(OpUpdated, relPath)
 		return OpUpdated, nil
 	}
-	if err := fm.fs.WriteFile(relPath, content, 0o644); err != nil {
+	if err := fm.fs.WriteFile(relPath, content, perm); err != nil {
 		return "", err
 	}
 	fm.record(OpCreated, relPath)
 	return OpCreated, nil
 }
 
+// Record appends a custom file operation with an optional human-readable note.
+func (fm *FileManager) Record(kind OpKind, relPath, note string) {
+	fm.ops = append(fm.ops, FileOp{
+		Kind:      kind,
+		Path:      relPath,
+		Note:      note,
+		Timestamp: time.Now().UTC(),
+	})
+}
+
 func (fm *FileManager) record(kind OpKind, p string) {
-	fm.ops = append(fm.ops, FileOp{Kind: kind, Path: p, Timestamp: time.Now().UTC()})
+	fm.Record(kind, p, "")
 }
