@@ -120,9 +120,10 @@ spec:
 		}
 	}
 
-	// 5. Resolve go.sum from local module cache
+	// 5. Resolve go.sum and build all packages first so cold CI runners warm GOCACHE before fast check
 	goBin := fsx.ResolveGoBin()
 	runTool(t, tmp, env, goBin, "mod", "tidy")
+	runTool(t, tmp, env, goBin, "build", "./...")
 
 	// 6. Run real compiled invar check --profile fast -> 0 errors (Kratos/gRPC confinement, biz purity, proto HTTP+gRPC companions)
 	invarBin := invarBinary(t, env)
@@ -131,8 +132,7 @@ spec:
 		t.Fatalf("expected Invar [PASS] on Kratos workspace, got:\n%s", checkOut)
 	}
 
-	// 7. Build all packages and execute live HTTP + gRPC dual-protocol race tests for BOTH Order and Invoice
-	runTool(t, tmp, env, goBin, "build", "./...")
+	// 7. Execute live HTTP + gRPC dual-protocol race tests for BOTH Order and Invoice
 	testOut := runTool(t, tmp, env, goBin, "test", "-race", "-count=1", "-v", "./...")
 	if !strings.Contains(testOut, "TestOrderKratosDualProtocolHTTPAndGRPC") || !strings.Contains(testOut, "TestInvoiceKratosDualProtocolHTTPAndGRPC") {
 		t.Fatalf("expected both Order and Invoice dual-protocol Kratos tests to pass, got:\n%s", testOut)
