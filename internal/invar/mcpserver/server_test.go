@@ -147,3 +147,105 @@ spec:
 		t.Fatalf("unexpected RPC error: %+v", rpcOut["error"])
 	}
 }
+
+func TestMCPWorkDirOverrideAcrossMultipleRepos(t *testing.T) {
+	makeRepo := func(projectName string) string {
+		t.Helper()
+		repo := t.TempDir()
+		write := func(rel, content string) {
+			t.Helper()
+			full := filepath.Join(repo, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write("go.mod", "module example.com/"+projectName+"\n\ngo 1.24\n")
+		write("cmd/app/main.go", "package main\n\nimport \"example.com/"+projectName+"/internal/core\"\n\nfunc main() { _ = core.Ping() }\n")
+		write("internal/core/core.go", "package core\n\nfunc Ping() error { return nil }\n")
+		write(".invar/config.yaml", "apiVersion: invar.dev/v1alpha1\nkind: Config\nmetadata:\n  project: "+projectName+"\nspec:\n  drivers:\n    - language: go\n      include: [\"./...\"]\n")
+		write(".invar/architecture.yaml", "apiVersion: invar.dev/v1alpha1\nkind: ArchitectureMap\nmetadata:\n  name: "+projectName+"-arch\nspec:\n  globalInvariants:\n    noDependencyCycles: true\n    requireFullUnitOwnership: true\n    compositionRoots: [\"cmd/**\"]\n  components:\n    - name: core\n      root: internal/core\n      composedBy: [\"cmd/app\"]\n      pattern: hexagonal\n      rings:\n        domain:\n          paths: [\"internal/core\"]\n          purity: stdlib-only\n")
+		return repo
+	}
+
+	nonRepoCWD := t.TempDir()
+	repoA := makeRepo("repoalpha")
+	repoB := makeRepo("repobeta")
+
+	srv := mcpserver.New(mcpserver.Config{
+		Engine:  runtimebundle.NewDefaultEngine(),
+		WorkDir: nonRepoCWD,
+	})
+
+	// 1. Every tool must expose optional "workdir" in its inputSchema properties.
+	for _, tool := range srv.Tools() {
+		props, ok := tool.InputSchema["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("tool %s missing properties map", tool.Name)
+		}
+		if _, hasWorkDir := props["workdir"]; !hasWorkDir {
+			t.Fatalf("tool %s missing optional 'workdir' property", tool.Name)
+		}
+	}
+
+	callTool := func(id int, name string, args map[string]any) (string, bool) {
+		t.Helper()
+		payload, err := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      id,
+			"method":  "tools/call",
+			"params": map[string]any{
+				"name":      name,
+				"arguments": args,
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := srv.HandleJSONRPC(context.Background(), payload)
+		var resp struct {
+			Result struct {
+				IsError bool `json:"isError"`
+				Content []struct {
+					Text string `json:"text"`
+				} `json:"content"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal(raw, &resp); err != nil {
+			t.Fatalf("unmarshal response for %s: %v\nraw=%s", name, err, string(raw))
+		}
+		var text string
+		if len(resp.Result.Content) > 0 {
+			text = resp.Result.Content[0].Text
+		}
+		return text, resp.Result.IsError
+	}
+
+	// 2. Without workdir against non-repo startup CWD -> fails cleanly
+	if _, isErr := callTool(1, "invar_arch_map", map[string]any{}); !isErr {
+		t.Fatalf("expected error when startup workdir has no .invar/ and workdir arg is omitted")
+	}
+
+	// 3. Explicit workdir targets repoA and repoB sequentially on the same global server instance
+	textA, isErrA := callTool(2, "invar_arch_map", map[string]any{"workdir": repoA, "path": "internal/core"})
+	if isErrA || !strings.Contains(textA, `"project": "repoalpha"`) {
+		t.Fatalf("expected repoalpha arch map, isErr=%v text=%s", isErrA, textA)
+	}
+
+	textB, isErrB := callTool(3, "invar_arch_map", map[string]any{"workdir": repoB, "path": "internal/core"})
+	if isErrB || !strings.Contains(textB, `"project": "repobeta"`) {
+		t.Fatalf("expected repobeta arch map, isErr=%v text=%s", isErrB, textB)
+	}
+
+	checkB, isErrCheck := callTool(4, "invar_check", map[string]any{"workdir": repoB, "profile": "fast", "scope": "full"})
+	if isErrCheck || !strings.Contains(checkB, `"status": "PASS"`) {
+		t.Fatalf("expected PASS on repobeta check, isErr=%v text=%s", isErrCheck, checkB)
+	}
+
+	// 4. Non-existent workdir fails cleanly with isError=true
+	if _, isErr := callTool(5, "invar_check", map[string]any{"workdir": filepath.Join(nonRepoCWD, "missing-dir")}); !isErr {
+		t.Fatalf("expected isError=true for non-existent workdir")
+	}
+}

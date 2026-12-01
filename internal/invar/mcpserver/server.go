@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -340,6 +341,26 @@ func (s *Server) HandleJSONRPC(ctx context.Context, raw []byte) []byte {
 	}
 }
 
+func (s *Server) resolveWorkDir(args map[string]any) (string, error) {
+	raw, _ := args["workdir"].(string)
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return s.workDir, nil
+	}
+	abs, err := filepath.Abs(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("resolve workdir %q: %w", trimmed, err)
+	}
+	st, err := os.Stat(abs)
+	if err != nil {
+		return "", fmt.Errorf("stat workdir %q: %w", abs, err)
+	}
+	if !st.IsDir() {
+		return "", fmt.Errorf("workdir %q is not a directory", abs)
+	}
+	return abs, nil
+}
+
 func (s *Server) registerBuiltinTools() {
 	// 1. invar_arch_map
 	s.register(ToolSpec{
@@ -349,8 +370,12 @@ func (s *Server) registerBuiltinTools() {
 			"path": stringProp("Optional relative directory or file path being edited (e.g. 'internal/channel/adapter/feishu')"),
 		}, nil),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
+			workDir, err := s.resolveWorkDir(args)
+			if err != nil {
+				return nil, err
+			}
 			targetPath, _ := args["path"].(string)
-			wsInfo, err := workspace.Discover(ctx, s.workDir, "")
+			wsInfo, err := workspace.Discover(ctx, workDir, "")
 			if err != nil {
 				return nil, err
 			}
@@ -409,13 +434,17 @@ func (s *Server) registerBuiltinTools() {
 			"playbook": stringProp("Optional playbook ID from the card's playbooks index for on-demand deep dive"),
 		}, nil),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
+			workDir, err := s.resolveWorkDir(args)
+			if err != nil {
+				return nil, err
+			}
 			topic, _ := args["topic"].(string)
 			playbookID, _ := args["playbook"].(string)
 			if topic == "" {
 				topic = "overview"
 			}
 			var cards []compiler.ConventionCard
-			if wsInfo, err := workspace.Discover(ctx, s.workDir, ""); err == nil {
+			if wsInfo, err := workspace.Discover(ctx, workDir, ""); err == nil {
 				if bundle, _, bErr := s.eng.LoadBundle(ctx, wsInfo.RootDir, ""); bErr == nil {
 					cards = bundle.Cards
 				}
@@ -423,7 +452,7 @@ func (s *Server) registerBuiltinTools() {
 			if len(cards) == 0 {
 				builtin, _ := conventions.LoadBuiltin()
 				var cErr error
-				cards, cErr = card.ResolveCatalog(s.workDir, builtin)
+				cards, cErr = card.ResolveCatalog(workDir, builtin)
 				if cErr != nil {
 					return nil, cErr
 				}
@@ -452,9 +481,13 @@ func (s *Server) registerBuiltinTools() {
 			"section": stringProp("Optional reference ID from spec.references to read its full Markdown body"),
 		}, []string{"pack"}),
 		Handler: func(_ context.Context, args map[string]any) (any, error) {
+			workDir, err := s.resolveWorkDir(args)
+			if err != nil {
+				return nil, err
+			}
 			packName, _ := args["pack"].(string)
 			section, _ := args["section"].(string)
-			_, catalog, err := pack.ResolveCatalog(s.workDir)
+			_, catalog, err := pack.ResolveCatalog(workDir)
 			if err != nil {
 				return nil, err
 			}
@@ -496,13 +529,17 @@ func (s *Server) registerBuiltinTools() {
 			"force":   map[string]any{"type": "boolean", "description": "Overwrite existing slot files"},
 		}, []string{"pack"}),
 		Handler: func(_ context.Context, args map[string]any) (any, error) {
+			workDir, err := s.resolveWorkDir(args)
+			if err != nil {
+				return nil, err
+			}
 			packName, _ := args["pack"].(string)
 			variant, _ := args["variant"].(string)
 			action, _ := args["action"].(string)
 			params, _ := args["params"].(map[string]any)
 			dryRun, _ := args["dryRun"].(bool)
 			force, _ := args["force"].(bool)
-			return pack.ScaffoldWithOptions(s.workDir, packName, pack.ScaffoldOptions{
+			return pack.ScaffoldWithOptions(workDir, packName, pack.ScaffoldOptions{
 				Variant: variant,
 				Action:  action,
 				Params:  params,
@@ -520,12 +557,16 @@ func (s *Server) registerBuiltinTools() {
 			"baseRef": stringProp("Optional Git base ref for diff blast-radius calculation"),
 		}, nil),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
-			baseRef, _ := args["baseRef"].(string)
-			pg, bundle, _, err := s.eng.BuildFullGraph(ctx, s.workDir)
+			workDir, err := s.resolveWorkDir(args)
 			if err != nil {
 				return nil, err
 			}
-			wsInfo, err := workspace.Discover(ctx, s.workDir, baseRef)
+			baseRef, _ := args["baseRef"].(string)
+			pg, bundle, _, err := s.eng.BuildFullGraph(ctx, workDir)
+			if err != nil {
+				return nil, err
+			}
+			wsInfo, err := workspace.Discover(ctx, workDir, baseRef)
 			if err != nil {
 				return nil, err
 			}
@@ -552,8 +593,12 @@ func (s *Server) registerBuiltinTools() {
 			"ruleId": stringProp("Rule identifier (e.g. 'INV-ARCH-ORPHAN', 'INV-ARCH-PURE', 'GO-ERR-001')"),
 		}, []string{"ruleId"}),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
+			workDir, err := s.resolveWorkDir(args)
+			if err != nil {
+				return nil, err
+			}
 			ruleID, _ := args["ruleId"].(string)
-			fac := cmdutil.NewFactory(s.eng, s.workDir)
+			fac := cmdutil.NewFactory(s.eng, workDir)
 			for _, r := range cmdrules.CollectAllRules(fac) {
 				if strings.EqualFold(r.ID, ruleID) {
 					return r, nil
@@ -573,6 +618,10 @@ func (s *Server) registerBuiltinTools() {
 			"file":    stringProp("Optional single file path when profile='edit'"),
 		}, nil),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
+			workDir, err := s.resolveWorkDir(args)
+			if err != nil {
+				return nil, err
+			}
 			profile, _ := args["profile"].(string)
 			scope, _ := args["scope"].(string)
 			file, _ := args["file"].(string)
@@ -581,7 +630,7 @@ func (s *Server) registerBuiltinTools() {
 				files = []string{file}
 			}
 			return s.eng.Check(ctx, engine.CheckRequest{
-				WorkspaceDir: s.workDir,
+				WorkspaceDir: workDir,
 				Profile:      profile,
 				Scope:        scope,
 				TargetFiles:  files,
@@ -599,6 +648,10 @@ func (s *Server) registerBuiltinTools() {
 			"baseRef": stringProp("Optional Git base ref"),
 		}, nil),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
+			workDir, err := s.resolveWorkDir(args)
+			if err != nil {
+				return nil, err
+			}
 			profile, _ := args["profile"].(string)
 			if profile == "" {
 				profile = "task"
@@ -609,7 +662,7 @@ func (s *Server) registerBuiltinTools() {
 			}
 			baseRef, _ := args["baseRef"].(string)
 			return s.eng.Check(ctx, engine.CheckRequest{
-				WorkspaceDir: s.workDir,
+				WorkspaceDir: workDir,
 				Profile:      profile,
 				Scope:        scope,
 				BaseRef:      baseRef,
@@ -626,11 +679,15 @@ func (s *Server) registerBuiltinTools() {
 			"baseRef": stringProp("Base Git reference (defaults to 'HEAD')"),
 		}, nil),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
+			workDir, err := s.resolveWorkDir(args)
+			if err != nil {
+				return nil, err
+			}
 			baseRef, _ := args["baseRef"].(string)
 			if baseRef == "" {
 				baseRef = "HEAD"
 			}
-			return s.eng.ArchDiff(ctx, s.workDir, baseRef)
+			return s.eng.ArchDiff(ctx, workDir, baseRef)
 		},
 	})
 
@@ -643,9 +700,13 @@ func (s *Server) registerBuiltinTools() {
 			"dryRun": map[string]any{"type": "boolean", "description": "Preview generated files without writing to disk"},
 		}, nil),
 		Handler: func(_ context.Context, args map[string]any) (any, error) {
+			workDir, err := s.resolveWorkDir(args)
+			if err != nil {
+				return nil, err
+			}
 			cfgPath, _ := args["config"].(string)
 			dryRun, _ := args["dryRun"].(bool)
-			return blueprint.Apply(s.workDir, cfgPath, false, dryRun)
+			return blueprint.Apply(workDir, cfgPath, false, dryRun)
 		},
 	})
 
@@ -653,9 +714,16 @@ func (s *Server) registerBuiltinTools() {
 }
 
 func objectSchema(props map[string]any, required []string) map[string]any {
+	merged := make(map[string]any, len(props)+1)
+	for k, v := range props {
+		merged[k] = v
+	}
+	if _, exists := merged["workdir"]; !exists {
+		merged["workdir"] = stringProp("Optional target repository root directory (defaults to MCP server startup working directory)")
+	}
 	s := map[string]any{
 		"type":       "object",
-		"properties": props,
+		"properties": merged,
 	}
 	if len(required) > 0 {
 		s["required"] = required
