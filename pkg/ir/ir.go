@@ -7,7 +7,7 @@ package ir
 import (
 	"context"
 
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/pkg/report"
 )
 
 // Visibility classifies the export boundary of a logical code unit.

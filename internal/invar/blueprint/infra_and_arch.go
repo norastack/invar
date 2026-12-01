@@ -8,9 +8,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/LiangNing7/invar/internal/invar/compiler"
-	"github.com/LiangNing7/invar/internal/invar/fsx"
-	"github.com/LiangNing7/invar/internal/invar/tpl"
+	"github.com/norastack/invar/internal/invar/compiler"
+	"github.com/norastack/invar/internal/invar/fsx"
+	"github.com/norastack/invar/internal/invar/tpl"
 )
 
 func buildInfraArtifacts(bp *Blueprint) map[string]string {

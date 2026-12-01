@@ -12,9 +12,9 @@ VERSION ?= v0.1.0
 GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo "dev")
 BUILD_DATE := $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
 LDFLAGS := -s -w \
-	-X github.com/LiangNing7/invar/internal/invar/version.gitVersion=$(VERSION) \
-	-X github.com/LiangNing7/invar/internal/invar/version.gitCommit=$(GIT_COMMIT) \
-	-X github.com/LiangNing7/invar/internal/invar/version.buildDate=$(BUILD_DATE)
+	-X github.com/norastack/invar/internal/invar/version.gitVersion=$(VERSION) \
+	-X github.com/norastack/invar/internal/invar/version.gitCommit=$(GIT_COMMIT) \
+	-X github.com/norastack/invar/internal/invar/version.buildDate=$(BUILD_DATE)
 
 .PHONY: all build install test check fmt clean
 

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LiangNing7/invar/conventions"
-	"github.com/LiangNing7/invar/internal/invar/convention/card"
-	"github.com/LiangNing7/invar/internal/invar/driver/golang"
-	"github.com/LiangNing7/invar/internal/invar/driver/manifest"
+	"github.com/norastack/invar/conventions"
+	"github.com/norastack/invar/internal/invar/convention/card"
+	"github.com/norastack/invar/internal/invar/driver/golang"
+	"github.com/norastack/invar/internal/invar/driver/manifest"
 )
 
 func TestThreeTierCatalogProgressivePlaybooksAndLint(t *testing.T) {

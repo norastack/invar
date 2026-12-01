@@ -13,8 +13,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/LiangNing7/invar/pkg/ir"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/pkg/ir"
+	"github.com/norastack/invar/pkg/report"
 )
 
 const ProtocolVersion = "invar-driver/v1alpha1"

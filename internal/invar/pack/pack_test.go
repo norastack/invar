@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/LiangNing7/invar/internal/invar/pack"
+	"github.com/norastack/invar/internal/invar/pack"
 )
 
 func TestBuiltinPacksGeneratorGateIsomorphism(t *testing.T) {

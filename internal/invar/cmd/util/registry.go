@@ -10,7 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/LiangNing7/invar/pkg/engine"
+	"github.com/norastack/invar/pkg/engine"
 )
 
 // IOStreams decouples stdout (machine JSON/SARIF) and stderr (human logs/errors).

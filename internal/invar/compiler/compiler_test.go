@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LiangNing7/invar/internal/invar/compiler"
-	"github.com/LiangNing7/invar/internal/invar/fsx"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/internal/invar/compiler"
+	"github.com/norastack/invar/internal/invar/fsx"
+	"github.com/norastack/invar/pkg/report"
 )
 
 func seedValidContracts(mem *fsx.MemFS) {

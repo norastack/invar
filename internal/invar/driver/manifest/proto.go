@@ -8,9 +8,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/LiangNing7/invar/internal/invar/compiler"
-	"github.com/LiangNing7/invar/pkg/ir"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/internal/invar/compiler"
+	"github.com/norastack/invar/pkg/ir"
+	"github.com/norastack/invar/pkg/report"
 )
 
 var (

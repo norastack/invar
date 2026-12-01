@@ -135,7 +135,7 @@ func writeSARIF(w io.Writer, r *Report) error {
 					"driver": map[string]any{
 						"name":           "invar",
 						"version":        r.Digests.InvarVersion,
-						"informationUri": "https://github.com/LiangNing7/invar",
+						"informationUri": "https://github.com/norastack/invar",
 					},
 				},
 				"results": results,

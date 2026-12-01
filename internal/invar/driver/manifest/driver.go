@@ -15,9 +15,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/LiangNing7/invar/internal/invar/convention/check"
-	"github.com/LiangNing7/invar/pkg/ir"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/internal/invar/convention/check"
+	"github.com/norastack/invar/pkg/ir"
+	"github.com/norastack/invar/pkg/report"
 )
 
 // Driver discovers K8s CRDs, YAML manifests, and Protobuf schema artifacts,

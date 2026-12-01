@@ -3,10 +3,10 @@
 package runtimebundle
 
 import (
-	"github.com/LiangNing7/invar/conventions"
-	"github.com/LiangNing7/invar/internal/invar/verifier"
-	"github.com/LiangNing7/invar/packs"
-	"github.com/LiangNing7/invar/pkg/engine"
+	"github.com/norastack/invar/conventions"
+	"github.com/norastack/invar/internal/invar/verifier"
+	"github.com/norastack/invar/packs"
+	"github.com/norastack/invar/pkg/engine"
 )
 
 // NewDefaultEngine constructs an Engine configured with embedded packs, cards, and verifiers.

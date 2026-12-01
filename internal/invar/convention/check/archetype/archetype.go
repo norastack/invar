@@ -10,12 +10,12 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/LiangNing7/invar/internal/invar/compiler"
-	"github.com/LiangNing7/invar/internal/invar/convention/check"
-	"github.com/LiangNing7/invar/internal/invar/fsx"
-	"github.com/LiangNing7/invar/internal/invar/tpl"
-	"github.com/LiangNing7/invar/pkg/ir"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/internal/invar/compiler"
+	"github.com/norastack/invar/internal/invar/convention/check"
+	"github.com/norastack/invar/internal/invar/fsx"
+	"github.com/norastack/invar/internal/invar/tpl"
+	"github.com/norastack/invar/pkg/ir"
+	"github.com/norastack/invar/pkg/report"
 )
 
 // Evaluate runs PatternPack file invariants and escape-hatch suppression rules.

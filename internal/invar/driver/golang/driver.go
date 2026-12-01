@@ -19,9 +19,9 @@ import (
 	"golang.org/x/mod/modfile"
 	"golang.org/x/tools/go/packages"
 
-	"github.com/LiangNing7/invar/internal/invar/convention/check"
-	"github.com/LiangNing7/invar/internal/invar/fsx"
-	"github.com/LiangNing7/invar/pkg/ir"
+	"github.com/norastack/invar/internal/invar/convention/check"
+	"github.com/norastack/invar/internal/invar/fsx"
+	"github.com/norastack/invar/pkg/ir"
 )
 
 var _ ir.LanguageDriver = (*Driver)(nil)

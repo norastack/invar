@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LiangNing7/invar/internal/invar/driver/golang"
-	"github.com/LiangNing7/invar/pkg/ir"
-	"github.com/LiangNing7/invar/pkg/report"
+	"github.com/norastack/invar/internal/invar/driver/golang"
+	"github.com/norastack/invar/pkg/ir"
+	"github.com/norastack/invar/pkg/report"
 )
 
 func TestGolangDriverSemanticAnalyzers(t *testing.T) {

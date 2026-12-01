@@ -12,13 +12,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	cmdutil "github.com/LiangNing7/invar/internal/invar/cmd/util"
-	"github.com/LiangNing7/invar/internal/invar/compiler"
-	"github.com/LiangNing7/invar/internal/invar/convention/card"
-	"github.com/LiangNing7/invar/internal/invar/convention/check"
-	"github.com/LiangNing7/invar/internal/invar/workspace"
-	"github.com/LiangNing7/invar/pkg/ir"
-	"github.com/LiangNing7/invar/pkg/report"
+	cmdutil "github.com/norastack/invar/internal/invar/cmd/util"
+	"github.com/norastack/invar/internal/invar/compiler"
+	"github.com/norastack/invar/internal/invar/convention/card"
+	"github.com/norastack/invar/internal/invar/convention/check"
+	"github.com/norastack/invar/internal/invar/workspace"
+	"github.com/norastack/invar/pkg/ir"
+	"github.com/norastack/invar/pkg/report"
 )
 
 func init() {

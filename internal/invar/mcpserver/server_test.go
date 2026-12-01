@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LiangNing7/invar/internal/invar/mcpserver"
-	"github.com/LiangNing7/invar/internal/invar/runtimebundle"
+	"github.com/norastack/invar/internal/invar/mcpserver"
+	"github.com/norastack/invar/internal/invar/runtimebundle"
 )
 
 func TestMCPStdioToolsFeatureMapAndHTTPBearerAuth(t *testing.T) {
