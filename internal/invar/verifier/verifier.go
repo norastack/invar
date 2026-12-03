@@ -7,6 +7,7 @@ package verifier
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,12 +26,51 @@ import (
 
 const defaultStepTimeout = 2 * time.Minute
 
+type execBudget struct {
+	limited   bool
+	remaining time.Duration
+}
+
+func newExecBudget(timeoutSpec string) *execBudget {
+	if strings.TrimSpace(timeoutSpec) == "" {
+		return &execBudget{}
+	}
+	if d, err := time.ParseDuration(timeoutSpec); err == nil && d > 0 {
+		return &execBudget{limited: true, remaining: d}
+	}
+	return &execBudget{}
+}
+
+func (b *execBudget) stepTimeout(requested time.Duration) (time.Duration, bool) {
+	if b == nil || !b.limited {
+		return requested, true
+	}
+	if b.remaining <= 0 {
+		return 0, false
+	}
+	if requested <= 0 || b.remaining < requested {
+		return b.remaining, true
+	}
+	return requested, true
+}
+
+func (b *execBudget) deduct(d time.Duration) {
+	if b == nil || !b.limited || d <= 0 {
+		return
+	}
+	b.remaining -= d
+	if b.remaining < 0 {
+		b.remaining = 0
+	}
+}
+
 // Run executes all verifiers configured for `profile` in bundle.Config.Spec.Profiles[profile].
 func Run(ctx context.Context, rootDir string, bundle *compiler.CompiledBundle, wsInfo *workspace.Info, profile string) ([]report.VerificationResult, []string, error) {
 	profSpec, ok := bundle.Config.Spec.Profiles[profile]
 	if !ok || len(profSpec.Verifiers) == 0 {
 		return nil, nil, nil
 	}
+	budget := newExecBudget(profSpec.Timeout)
 
 	// Build Go graph once if needed for reverse-dependency test/feature scoping
 	var pg *ir.ProjectGraph
@@ -59,49 +99,49 @@ func Run(ctx context.Context, rootDir string, bundle *compiler.CompiledBundle, w
 		switch vid {
 		case "codegen.verify":
 			for _, step := range resolveCodegenVerifiers(rootDir, bundle, profile) {
-				results = append(results, runCmd(ctx, rootDir, step.id, "", nil, step.cmdArgs, step.timeout))
+				results = append(results, runCmd(ctx, budget, rootDir, step.id, "", nil, step.cmdArgs, step.timeout))
 			}
 
 		case "go.build-affected":
 			if len(affectedPkgs) > 0 {
 				args := append([]string{goBin, "build"}, affectedPkgs...)
-				results = append(results, runCmd(ctx, rootDir, vid, "", affectedPkgs, args, defaultStepTimeout))
+				results = append(results, runCmd(ctx, budget, rootDir, vid, "", affectedPkgs, args, defaultStepTimeout))
 			}
 
 		case "go.test-affected":
 			if len(affectedPkgs) > 0 {
 				args := append([]string{goBin, "test", "-count=1"}, affectedPkgs...)
-				results = append(results, runCmd(ctx, rootDir, vid, "", affectedPkgs, args, defaultStepTimeout))
+				results = append(results, runCmd(ctx, budget, rootDir, vid, "", affectedPkgs, args, defaultStepTimeout))
 			}
 
 		case "go.build-all":
 			if hasGoMod(rootDir) {
 				args := append([]string{goBin, "build"}, allGoPkgs...)
-				results = append(results, runCmd(ctx, rootDir, vid, "", allGoPkgs, args, defaultStepTimeout))
+				results = append(results, runCmd(ctx, budget, rootDir, vid, "", allGoPkgs, args, defaultStepTimeout))
 			}
 
 		case "go.test-race":
 			if hasGoMod(rootDir) {
 				args := append([]string{goBin, "test", "-race", "-count=1"}, allGoPkgs...)
-				results = append(results, runCmd(ctx, rootDir, vid, "", allGoPkgs, args, 5*time.Minute))
+				results = append(results, runCmd(ctx, budget, rootDir, vid, "", allGoPkgs, args, 5*time.Minute))
 			}
 
 		case "feature.affected-fast":
-			results = append(results, runFeatureVerifiers(ctx, rootDir, affected, []string{"fast", "task"})...)
+			results = append(results, runFeatureVerifiers(ctx, budget, rootDir, affected, []string{"fast", "task"})...)
 
 		case "feature.affected-ci":
-			results = append(results, runFeatureVerifiers(ctx, rootDir, affected, []string{"fast", "task", "ci"})...)
+			results = append(results, runFeatureVerifiers(ctx, budget, rootDir, affected, []string{"fast", "task", "ci"})...)
 
 		case "feature.all":
 			allFeats := feature.AnalyzeAffected(bundle, pg, nil, true)
-			results = append(results, runFeatureVerifiers(ctx, rootDir, allFeats, []string{"fast", "task", "ci", "release"})...)
+			results = append(results, runFeatureVerifiers(ctx, budget, rootDir, allFeats, []string{"fast", "task", "ci", "release"})...)
 		}
 	}
 
 	return results, affectedIDs, nil
 }
 
-func runFeatureVerifiers(ctx context.Context, rootDir string, affected []feature.AffectedFeature, allowedProfiles []string) []report.VerificationResult {
+func runFeatureVerifiers(ctx context.Context, budget *execBudget, rootDir string, affected []feature.AffectedFeature, allowedProfiles []string) []report.VerificationResult {
 	allow := make(map[string]bool, len(allowedProfiles))
 	for _, p := range allowedProfiles {
 		allow[p] = true
@@ -122,7 +162,7 @@ func runFeatureVerifiers(ctx context.Context, rootDir string, affected []feature
 			if cmdArgs[0] == "go" {
 				cmdArgs[0] = resolveGoBinary()
 			}
-			out = append(out, runCmd(ctx, rootDir, "feature:"+af.Feature.ID+":"+fv.Profile, af.Feature.ID, af.Feature.Owners, cmdArgs, timeout))
+			out = append(out, runCmd(ctx, budget, rootDir, "feature:"+af.Feature.ID+":"+fv.Profile, af.Feature.ID, af.Feature.Owners, cmdArgs, timeout))
 		}
 	}
 	return out
@@ -268,19 +308,74 @@ func computeAffectedGoPackages(rootDir string, pg *ir.ProjectGraph, changedFiles
 	return out
 }
 
-func runCmd(parentCtx context.Context, rootDir, verifierID, featureID string, targets, cmdArgs []string, timeout time.Duration) report.VerificationResult {
+func runCmd(parentCtx context.Context, budget *execBudget, rootDir, verifierID, featureID string, targets, cmdArgs []string, timeout time.Duration) report.VerificationResult {
 	start := time.Now()
-	stepCtx, cancel := context.WithTimeout(parentCtx, timeout)
+	displayArgs := append([]string(nil), cmdArgs...)
+	execArgs := displayArgs
+	env := fsx.EnvWithGoPath(rootDir)
+
+	// Coordinate all `go test` verifiers with the shared cross-session host resource gate
+	// before starting the active execution timeout so polite queuing never causes false timeouts.
+	if isGoTestCommand(cmdArgs) && isGoTestGuardEnabled(os.Getenv) {
+		isRace, isRepoWide, hasP, isHelp := parseGoTestArgs(cmdArgs[2:])
+		if !isHelp {
+			cfg := loadGateConfig(os.Getenv)
+			probe := linuxProcProbe{}
+			lease, gateErr := acquireGoTestGate(parentCtx, cfg, probe, os.Getenv, isRace, isRepoWide)
+			if gateErr != nil {
+				return report.VerificationResult{
+					VerifierID: verifierID,
+					FeatureID:  featureID,
+					Status:     report.StatusFail,
+					Targets:    targets,
+					Command:    strings.Join(displayArgs, " "),
+					Output:     gateErr.Error(),
+					DurationMs: time.Since(start).Milliseconds(),
+				}
+			}
+			defer lease.release()
+
+			if !hasP {
+				snap := probe.snapshot()
+				memMB := lease.memAvailMB
+				if !lease.hasMemAvail && snap.hasMemAvail {
+					memMB = snap.memAvailMB
+				}
+				targetP := computeBoundedP(cfg, snap.numCPU, memMB, isRace, lease.nestedUpgrade)
+				displayArgs = injectBoundedP(displayArgs, targetP)
+			}
+			execArgs = withNiceCommand(displayArgs, cfg.niceVal)
+			env = setEnvVar(env, envGuardHeld, lease.heldMode)
+		}
+	}
+
+	stepTimeout, ok := budget.stepTimeout(timeout)
+	if !ok {
+		return report.VerificationResult{
+			VerifierID: verifierID,
+			FeatureID:  featureID,
+			Status:     report.StatusFail,
+			Targets:    targets,
+			Command:    strings.Join(displayArgs, " "),
+			Output:     fmt.Sprintf("verifier execution budget exhausted before running %s", verifierID),
+			DurationMs: time.Since(start).Milliseconds(),
+		}
+	}
+
+	execStart := time.Now()
+	stepCtx, cancel := context.WithTimeout(parentCtx, stepTimeout)
 	defer cancel()
 
-	c := exec.CommandContext(stepCtx, cmdArgs[0], cmdArgs[1:]...)
+	c := exec.CommandContext(stepCtx, execArgs[0], execArgs[1:]...)
 	c.Dir = rootDir
-	c.Env = fsx.EnvWithGoPath(rootDir)
+	c.Env = env
 	var combined bytes.Buffer
 	c.Stdout = &combined
 	c.Stderr = &combined
 
 	err := c.Run()
+	budget.deduct(time.Since(execStart))
+
 	status := report.StatusPass
 	if err != nil {
 		status = report.StatusFail
@@ -294,7 +389,7 @@ func runCmd(parentCtx context.Context, rootDir, verifierID, featureID string, ta
 		FeatureID:  featureID,
 		Status:     status,
 		Targets:    targets,
-		Command:    strings.Join(cmdArgs, " "),
+		Command:    strings.Join(displayArgs, " "),
 		Output:     outStr,
 		DurationMs: time.Since(start).Milliseconds(),
 	}
