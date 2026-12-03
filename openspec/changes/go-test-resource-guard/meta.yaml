@@ -1,0 +1,8 @@
+change_id: go-test-resource-guard
+risk_tier: L2
+stage: verified
+invar_enabled: true
+branch: feat/go-test-resource-guard
+worktree_path: ../invar-go-test-resource-guard
+evidence_digest: "sha256:6de19ede2308020d36858e9c81ce0b255e4132f46f3ad78c259275d020066ffb"
+rework_rounds: 0

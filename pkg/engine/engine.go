@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -138,10 +139,13 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) *report.Report {
 		rep.Finalize(bundle.Config.Spec.Governance.FailOnWarn, time.Since(start))
 		return rep
 	}
+	callerCtx := ctx
+	var profDur time.Duration
 	if profSpec.Timeout != "" {
 		if dur, parseErr := time.ParseDuration(profSpec.Timeout); parseErr == nil && dur > 0 {
+			profDur = dur
 			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, dur)
+			ctx, cancel = context.WithTimeout(callerCtx, dur)
 			defer cancel()
 		}
 	}
@@ -271,14 +275,27 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) *report.Report {
 		rep.Diagnostics = append(rep.Diagnostics, d)
 	}
 
-	// Run behavioral verifiers when requested (invar verify)
+	// Run behavioral verifiers when requested (invar verify).
+	// When the local go-test resource gate is active, grant additional queue-wait
+	// headroom so polite cross-session waiting does not falsely trigger profile timeout
+	// while verifier.Run still bounds active execution to profDur.
+	timeoutCheckCtx := ctx
 	if req.RunVerifiers && e.opts.RunVerifiers != nil {
-		vResults, affectedFeats, vErr := e.opts.RunVerifiers(ctx, wsInfo.RootDir, bundle, wsInfo, profile)
+		verifyCtx := ctx
+		if profDur > 0 {
+			if waitBudget := verifierGateWaitBudget(os.Getenv); waitBudget > 0 {
+				var verifyCancel context.CancelFunc
+				verifyCtx, verifyCancel = context.WithTimeout(callerCtx, profDur+waitBudget)
+				defer verifyCancel()
+			}
+		}
+		timeoutCheckCtx = verifyCtx
+		vResults, affectedFeats, vErr := e.opts.RunVerifiers(verifyCtx, wsInfo.RootDir, bundle, wsInfo, profile)
 		rep.Verifications = vResults
 		rep.AffectedFeatures = affectedFeats
 		if vErr != nil {
 			rep.Status = report.StatusIncomplete
-			rep.ExitCode = classifyErrExit(ctx, vErr)
+			rep.ExitCode = classifyErrExit(verifyCtx, vErr)
 			rep.IncompleteReason = vErr.Error()
 		}
 	}
@@ -289,15 +306,15 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) *report.Report {
 		baseRef = "HEAD"
 	}
 	if baseRef != "" && wsInfo.InvarModified {
-		if diffRep, diffErr := e.ArchDiff(ctx, wsInfo.RootDir, baseRef); diffErr == nil {
+		if diffRep, diffErr := e.ArchDiff(timeoutCheckCtx, wsInfo.RootDir, baseRef); diffErr == nil {
 			rep.ArchDiff = diffRep
 		}
 	}
 
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(ctx.Err(), context.Canceled) {
+	if errors.Is(timeoutCheckCtx.Err(), context.DeadlineExceeded) || errors.Is(timeoutCheckCtx.Err(), context.Canceled) {
 		rep.Status = report.StatusIncomplete
 		rep.ExitCode = report.ExitTimeout
-		rep.IncompleteReason = ctx.Err().Error()
+		rep.IncompleteReason = timeoutCheckCtx.Err().Error()
 	}
 
 	rep.Finalize(bundle.Config.Spec.Governance.FailOnWarn, time.Since(start))
@@ -420,4 +437,26 @@ func nonEmpty(s, fallback string) string {
 		return s
 	}
 	return fallback
+}
+
+func verifierGateWaitBudget(getenv func(string) string) time.Duration {
+	switch strings.ToLower(strings.TrimSpace(getenv("CI"))) {
+	case "1", "true", "yes", "on":
+		return 0
+	}
+	switch strings.ToLower(strings.TrimSpace(getenv("GO_TEST_GUARD"))) {
+	case "0", "false", "no", "off":
+		return 0
+	}
+	raw := strings.TrimSpace(getenv("GO_TEST_WAIT_TIMEOUT"))
+	if raw == "" {
+		return 300 * time.Second
+	}
+	if secs, err := strconv.Atoi(raw); err == nil && secs > 0 {
+		return time.Duration(secs) * time.Second
+	}
+	if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+		return d
+	}
+	return 300 * time.Second
 }

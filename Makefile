@@ -26,10 +26,17 @@ build:
 
 install: build
 	@mkdir -p $(HOME)/.local/bin
-	cp $(OUTPUT_DIR)/$(BINARY) $(HOME)/.local/bin/$(BINARY)
+	cp $(OUTPUT_DIR)/$(BINARY) $(HOME)/.local/bin/.$(BINARY).tmp
+	chmod +x $(HOME)/.local/bin/.$(BINARY).tmp
+	mv -f $(HOME)/.local/bin/.$(BINARY).tmp $(HOME)/.local/bin/$(BINARY)
 
 test:
-	$(GO) test -race -count=1 ./...
+	@GUARD=$$(command -v go-test-guarded 2>/dev/null || ([ -x "$(HOME)/.local/bin/go-test-guarded" ] && echo "$(HOME)/.local/bin/go-test-guarded") || true); \
+	if [ -n "$$GUARD" ]; then \
+		GO="$(GO)" "$$GUARD" -race -count=1 ./...; \
+	else \
+		$(GO) test -race -count=1 ./...; \
+	fi
 
 check: build
 	./$(OUTPUT_DIR)/$(BINARY) policy validate
