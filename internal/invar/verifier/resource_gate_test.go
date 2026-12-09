@@ -30,14 +30,15 @@ func (s *stubHostProbe) snapshot() hostSnapshot {
 	return snap
 }
 
-func TestResourceGateParseGoTestArgs(t *testing.T) {
+func TestResourceGateParseGoCmdArgs(t *testing.T) {
 	tests := []struct {
-		name         string
-		args         []string
-		wantRace     bool
-		wantRepoWide bool
-		wantHasP     bool
-		wantHelp     bool
+		name            string
+		args            []string
+		wantRace        bool
+		wantRepoWide    bool
+		wantHasP        bool
+		wantHasParallel bool
+		wantHelp        bool
 	}{
 		{
 			name:         "race full repo",
@@ -46,21 +47,34 @@ func TestResourceGateParseGoTestArgs(t *testing.T) {
 			wantRepoWide: true,
 		},
 		{
+			name:         "multi-ellipsis invar verify patterns are repo wide",
+			args:         []string{"-race", "-count=1", "./cmd/...", "./internal/...", "./pkg/..."},
+			wantRace:     true,
+			wantRepoWide: true,
+		},
+		{
+			name:         "expanded 10+ explicit packages are repo wide",
+			args:         []string{"p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10"},
+			wantRepoWide: true,
+		},
+		{
 			name:     "targeted non-race package",
 			args:     []string{"-count=1", "./internal/invar/verifier/..."},
 			wantRace: false,
 		},
 		{
-			name:     "explicit -p separate flag",
-			args:     []string{"-p", "2", "-race", "./internal/foo/..."},
-			wantRace: true,
-			wantHasP: true,
+			name:            "explicit -p and -parallel separate flags",
+			args:            []string{"-p", "2", "-parallel", "3", "-race", "./internal/foo/..."},
+			wantRace:        true,
+			wantHasP:        true,
+			wantHasParallel: true,
 		},
 		{
-			name:     "explicit -p equals flag",
-			args:     []string{"--race=true", "-p=3", "./pkg/..."},
-			wantRace: true,
-			wantHasP: true,
+			name:            "explicit -p and -parallel equals flags",
+			args:            []string{"--race=true", "-p=3", "--parallel=2", "./pkg/..."},
+			wantRace:        true,
+			wantHasP:        true,
+			wantHasParallel: true,
 		},
 		{
 			name:         "flag value ./... is not repo wide",
@@ -68,10 +82,11 @@ func TestResourceGateParseGoTestArgs(t *testing.T) {
 			wantRepoWide: false,
 		},
 		{
-			name:     "flags after -args are ignored",
-			args:     []string{"./internal/foo/...", "-args", "-race", "-p", "1"},
-			wantRace: false,
-			wantHasP: false,
+			name:            "flags after -args are ignored",
+			args:            []string{"./internal/foo/...", "-args", "-race", "-p", "1", "-parallel", "1"},
+			wantRace:        false,
+			wantHasP:        false,
+			wantHasParallel: false,
 		},
 		{
 			name:     "help flag bypasses injection",
@@ -82,17 +97,21 @@ func TestResourceGateParseGoTestArgs(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			isRace, isRepoWide, hasP, isHelp := parseGoTestArgs(tc.args)
-			if isRace != tc.wantRace || isRepoWide != tc.wantRepoWide || hasP != tc.wantHasP || isHelp != tc.wantHelp {
-				t.Fatalf("parseGoTestArgs(%v) = (race=%v, repoWide=%v, hasP=%v, help=%v), want (%v, %v, %v, %v)",
-					tc.args, isRace, isRepoWide, hasP, isHelp, tc.wantRace, tc.wantRepoWide, tc.wantHasP, tc.wantHelp)
+			got := parseGoCmdArgs(tc.args)
+			if got.isRace != tc.wantRace || got.isRepoWide != tc.wantRepoWide || got.hasP != tc.wantHasP || got.hasParallel != tc.wantHasParallel || got.isHelp != tc.wantHelp {
+				t.Fatalf("parseGoCmdArgs(%v) = %+v, want (race=%v, repoWide=%v, hasP=%v, hasParallel=%v, help=%v)",
+					tc.args, got, tc.wantRace, tc.wantRepoWide, tc.wantHasP, tc.wantHasParallel, tc.wantHelp)
 			}
 		})
 	}
 }
 
 func TestResourceGateProcParsers(t *testing.T) {
-	meminfo := "MemTotal:       16384000 kB\nMemFree:          350000 kB\nMemAvailable:   10485760 kB\n"
+	meminfo := "MemTotal:       12249864 kB\nMemFree:          350000 kB\nMemAvailable:   10485760 kB\n"
+	total, ok := parseProcMemTotalMB(meminfo)
+	if !ok || total != 11962 {
+		t.Fatalf("parseProcMemTotalMB = (%d, %v), want (11962, true)", total, ok)
+	}
 	avail, ok := parseProcMemAvailMB(meminfo)
 	if !ok || avail != 10240 {
 		t.Fatalf("parseProcMemAvailMB = (%d, %v), want (10240, true)", avail, ok)
@@ -110,11 +129,13 @@ func TestResourceGateProcParsers(t *testing.T) {
 	}
 }
 
-func TestResourceGateEvaluatePressureAndBoundedP(t *testing.T) {
+func TestResourceGateEvaluatePressureAndBoundedFlags(t *testing.T) {
 	cfg := loadGateConfig(func(string) string { return "" })
 
 	healthy := hostSnapshot{
-		memAvailMB:  10240,
+		memTotalMB:  32768,
+		hasMemTotal: true,
+		memAvailMB:  20480,
 		hasMemAvail: true,
 		psiSome:     1.5,
 		psiFull:     0.1,
@@ -128,6 +149,8 @@ func TestResourceGateEvaluatePressureAndBoundedP(t *testing.T) {
 	}
 
 	busy := hostSnapshot{
+		memTotalMB:  12288,
+		hasMemTotal: true,
 		memAvailMB:  3072,
 		hasMemAvail: true,
 		psiSome:     14.2,
@@ -141,29 +164,117 @@ func TestResourceGateEvaluatePressureAndBoundedP(t *testing.T) {
 	if len(reasons) != 4 {
 		t.Fatalf("expected 4 pressure reasons, got %d: %v", len(reasons), reasons)
 	}
-	// Non-race allows MemAvailable >= 2048 MiB, so only PSI some/full and load1 trip
+	// Non-race allows MemAvailable >= 2048 MiB, so only PSI some/full and load1 trip.
 	nonRaceReasons := evaluateHostPressure(busy, cfg, false)
 	if len(nonRaceReasons) != 3 {
 		t.Fatalf("expected 3 non-race pressure reasons, got %d: %v", len(nonRaceReasons), nonRaceReasons)
 	}
 
-	if got := computeBoundedP(cfg, 16, 10240, true, false); got != 4 {
-		t.Fatalf("race normal -p = %d, want 4", got)
+	// Spacious 32 GiB workstation (16 CPU, 24 GiB avail):
+	if got := computeBoundedP(cfg, 16, 32768, 24576, true, false, false); got != 4 {
+		t.Fatalf("32GiB targeted race -p = %d, want 4", got)
 	}
-	if got := computeBoundedP(cfg, 16, 5120, true, false); got != 2 {
-		t.Fatalf("race tight mem -p = %d, want 2", got)
+	if got := computeBoundedP(cfg, 16, 32768, 24576, true, true, false); got != 2 {
+		t.Fatalf("32GiB repo-wide race -p = %d, want 2", got)
 	}
-	if got := computeBoundedP(cfg, 16, 10240, false, false); got != 8 {
-		t.Fatalf("non-race normal -p = %d, want 8", got)
-	}
-	if got := computeBoundedP(cfg, 16, 3072, false, false); got != 4 {
-		t.Fatalf("non-race tight mem -p = %d, want 4", got)
+	if got := computeBoundedP(cfg, 16, 32768, 24576, false, false, false); got != 8 {
+		t.Fatalf("32GiB targeted non-race -p = %d, want 8", got)
 	}
 
-	injected := injectBoundedP([]string{"/usr/bin/go", "test", "-race", "./..."}, 4)
-	want := "/usr/bin/go test -p 4 -race ./..."
-	if got := strings.Join(injected, " "); got != want {
-		t.Fatalf("injectBoundedP = %q, want %q", got, want)
+	// Tight 12 GiB WSL2 host (12 CPU, 11962 MiB total, 9000 MiB avail):
+	if got := computeBoundedP(cfg, 12, 11962, 9000, true, true, false); got != 1 {
+		t.Fatalf("12GiB repo-wide race -p = %d, want 1", got)
+	}
+	if got := computeBoundedP(cfg, 12, 11962, 9000, true, false, false); got != 2 {
+		t.Fatalf("12GiB targeted race -p = %d, want 2", got)
+	}
+	if got := computeBoundedP(cfg, 12, 11962, 9000, false, true, false); got != 3 {
+		t.Fatalf("12GiB repo-wide non-race -p = %d, want 3", got)
+	}
+	if got := computeBoundedP(cfg, 12, 11962, 9000, false, false, false); got != 4 {
+		t.Fatalf("12GiB targeted non-race -p = %d, want 4", got)
+	}
+	if got := computeBoundedP(cfg, 16, 32768, 3072, false, true, false); got != 2 {
+		t.Fatalf("tight avail repo-wide non-race -p = %d, want 2", got)
+	}
+
+	// Parallel bounds:
+	if got := computeBoundedParallel(cfg, 11962, 9000, true, true); got != 2 {
+		t.Fatalf("12GiB repo-wide race -parallel = %d, want 2", got)
+	}
+	if got := computeBoundedParallel(cfg, 32768, 24576, true, false); got != 4 {
+		t.Fatalf("32GiB targeted race -parallel = %d, want 4", got)
+	}
+	if got := computeBoundedParallel(cfg, 11962, 9000, false, false); got != 4 {
+		t.Fatalf("12GiB non-race -parallel = %d, want 4", got)
+	}
+	if got := computeBoundedParallel(cfg, 32768, 24576, false, false); got != 0 {
+		t.Fatalf("32GiB targeted non-race -parallel = %d, want 0 (unmodified)", got)
+	}
+
+	injectedTest := injectBoundedFlags([]string{"/usr/bin/go", "test", "-race", "./..."}, 1, 2)
+	if got, want := strings.Join(injectedTest, " "), "/usr/bin/go test -p 1 -parallel 2 -race ./..."; got != want {
+		t.Fatalf("injectBoundedFlags(test) = %q, want %q", got, want)
+	}
+	injectedBuild := injectBoundedFlags([]string{"/usr/bin/go", "build", "./..."}, 3, 0)
+	if got, want := strings.Join(injectedBuild, " "), "/usr/bin/go build -p 3 ./..."; got != want {
+		t.Fatalf("injectBoundedFlags(build) = %q, want %q", got, want)
+	}
+}
+
+func TestResourceGateRuntimeEnvAndCgroupComputation(t *testing.T) {
+	cfg := loadGateConfig(func(string) string { return "" })
+
+	// 12 GiB host repo-wide race (-p 1) injects GOMAXPROCS=4, GOGC=50, GOMEMLIMIT=3072MiB.
+	env := applyGoRuntimeEnv([]string{"PATH=/usr/bin"}, cfg, 12, 11962, 1, true, true)
+	if got := getEnvVar(env, "GOMAXPROCS"); got != "4" {
+		t.Fatalf("GOMAXPROCS = %q, want 4", got)
+	}
+	if got := getEnvVar(env, "GOGC"); got != "50" {
+		t.Fatalf("GOGC = %q, want 50", got)
+	}
+	if got := getEnvVar(env, "GOMEMLIMIT"); got != "3072MiB" {
+		t.Fatalf("GOMEMLIMIT = %q, want 3072MiB", got)
+	}
+
+	// Pre-existing caller env vars are preserved untouched.
+	callerEnv := []string{"GOMAXPROCS=2", "GOGC=100", "GOMEMLIMIT=5GiB"}
+	preserved := applyGoRuntimeEnv(callerEnv, cfg, 12, 11962, 1, true, true)
+	if getEnvVar(preserved, "GOMAXPROCS") != "2" || getEnvVar(preserved, "GOGC") != "100" || getEnvVar(preserved, "GOMEMLIMIT") != "5GiB" {
+		t.Fatalf("caller env vars were not preserved: %v", preserved)
+	}
+
+	// Opt-out env overrides suppress injection.
+	offCfg := loadGateConfig(func(k string) string {
+		switch k {
+		case "GO_TEST_GOMAXPROCS", "GO_TEST_GOGC", "GO_TEST_GOMEMLIMIT", "GO_TEST_PARALLEL", "GO_TEST_CGROUP_SWAP_MAX":
+			return "off"
+		default:
+			return ""
+		}
+	})
+	optOutEnv := applyGoRuntimeEnv([]string{"PATH=/usr/bin"}, offCfg, 12, 11962, 1, true, true)
+	if getEnvVar(optOutEnv, "GOMAXPROCS") != "" || getEnvVar(optOutEnv, "GOGC") != "" || getEnvVar(optOutEnv, "GOMEMLIMIT") != "" {
+		t.Fatalf("expected runtime env opt-out to leave vars unset: %v", optOutEnv)
+	}
+	if got := computeBoundedParallel(offCfg, 11962, 9000, true, true); got != 0 {
+		t.Fatalf("GO_TEST_PARALLEL=off yielded %d, want 0", got)
+	}
+
+	// Dynamic cgroup limits on 12 GiB WSL2 (11962 MiB): 50% = 5981M, 65% = 7775M, swap = 2G.
+	high, maxLim, swap := computeCgroupLimits(cfg, 11962)
+	if high != "5981M" || maxLim != "7775M" || swap != "2G" {
+		t.Fatalf("computeCgroupLimits(11962) = (%q, %q, %q), want (5981M, 7775M, 2G)", high, maxLim, swap)
+	}
+	_, _, offSwap := computeCgroupLimits(offCfg, 11962)
+	if offSwap != "" {
+		t.Fatalf("GO_TEST_CGROUP_SWAP_MAX=off yielded %q, want empty", offSwap)
+	}
+
+	scoped := buildSystemdScopeCommand("/usr/bin/systemd-run", true, high, maxLim, swap, []string{"/usr/bin/nice", "-n", "10", "/usr/bin/go", "test", "./..."})
+	wantScoped := "/usr/bin/systemd-run --user --scope --quiet --collect --same-dir --expand-environment=no -p MemoryHigh=5981M -p MemoryMax=7775M -p MemorySwapMax=2G -- /usr/bin/nice -n 10 /usr/bin/go test ./..."
+	if got := strings.Join(scoped, " "); got != wantScoped {
+		t.Fatalf("buildSystemdScopeCommand = %q, want %q", got, wantScoped)
 	}
 }
 
@@ -198,6 +309,7 @@ func TestResourceGateLockExclusionAndResourceWait(t *testing.T) {
 
 	healthyProbe := &stubHostProbe{
 		snaps: []hostSnapshot{{
+			memTotalMB: 12288, hasMemTotal: true,
 			memAvailMB: 8192, hasMemAvail: true,
 			psiSome: 0.5, psiFull: 0.0, hasPSI: true,
 			load1: 2.0, hasLoad1: true, numCPU: 16,
@@ -223,9 +335,9 @@ func TestResourceGateLockExclusionAndResourceWait(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first exclusive acquire failed: %v", err)
 	}
-	if ex1.heldMode != "exclusive" {
+	if ex1.heldMode != "exclusive" || ex1.nested {
 		ex1.release()
-		t.Fatalf("heldMode = %q, want exclusive", ex1.heldMode)
+		t.Fatalf("heldMode=%q nested=%v, want exclusive/false", ex1.heldMode, ex1.nested)
 	}
 
 	acquiredCh := make(chan gateLease, 1)
@@ -274,7 +386,7 @@ func TestResourceGateLockExclusionAndResourceWait(t *testing.T) {
 	}
 	lease.release()
 
-	// 4. Nested invocation skips re-lock and avoids deadlock even while lock is held.
+	// 4. Nested invocation skips re-lock and marks nested=true to skip cgroup re-wrap.
 	exHeld, err := acquireGoTestGate(context.Background(), cfg, healthyProbe, emptyEnv, true, true)
 	if err != nil {
 		t.Fatalf("outer exclusive acquire failed: %v", err)
@@ -290,6 +402,10 @@ func TestResourceGateLockExclusionAndResourceWait(t *testing.T) {
 	nested, err := acquireGoTestGate(context.Background(), cfg, healthyProbe, nestedEnv, true, true)
 	if err != nil {
 		t.Fatalf("nested acquire should not deadlock or fail: %v", err)
+	}
+	if !nested.nested {
+		nested.release()
+		t.Fatal("expected nested lease to set nested=true")
 	}
 	nested.release()
 
@@ -328,6 +444,12 @@ func TestResourceGateRunCmdSetsGuardEnv(t *testing.T) {
 	}
 	if isGoTestCommand([]string{"/usr/local/go/bin/go", "build", "./..."}) {
 		t.Fatal("go build must not be detected as go test")
+	}
+	if !isGoBuildCommand([]string{"/usr/local/go/bin/go", "build", "./..."}) {
+		t.Fatal("expected go build command to be detected")
+	}
+	if isGoBuildCommand([]string{"/usr/local/go/bin/go", "test", "./..."}) {
+		t.Fatal("go test must not be detected as go build")
 	}
 
 	// Verify active execution budget deducts only active runtime and enforces exhaustion.

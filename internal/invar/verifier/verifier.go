@@ -314,14 +314,16 @@ func runCmd(parentCtx context.Context, budget *execBudget, rootDir, verifierID, 
 	execArgs := displayArgs
 	env := fsx.EnvWithGoPath(rootDir)
 
-	// Coordinate all `go test` verifiers with the shared cross-session host resource gate
+	// Coordinate all `go test` and `go build` verifiers with the shared cross-session host resource gate
 	// before starting the active execution timeout so polite queuing never causes false timeouts.
-	if isGoTestCommand(cmdArgs) && isGoTestGuardEnabled(os.Getenv) {
-		isRace, isRepoWide, hasP, isHelp := parseGoTestArgs(cmdArgs[2:])
-		if !isHelp {
+	isGoTest := isGoTestCommand(cmdArgs)
+	isGoBuild := !isGoTest && isGoBuildCommand(cmdArgs)
+	if (isGoTest || isGoBuild) && isGoTestGuardEnabled(os.Getenv) {
+		meta := parseGoCmdArgs(cmdArgs[2:])
+		if !meta.isHelp {
 			cfg := loadGateConfig(os.Getenv)
 			probe := linuxProcProbe{}
-			lease, gateErr := acquireGoTestGate(parentCtx, cfg, probe, os.Getenv, isRace, isRepoWide)
+			lease, gateErr := acquireGoTestGate(parentCtx, cfg, probe, os.Getenv, meta.isRace, meta.isRepoWide)
 			if gateErr != nil {
 				return report.VerificationResult{
 					VerifierID: verifierID,
@@ -335,17 +337,31 @@ func runCmd(parentCtx context.Context, budget *execBudget, rootDir, verifierID, 
 			}
 			defer lease.release()
 
-			if !hasP {
-				snap := probe.snapshot()
-				memMB := lease.memAvailMB
-				if !lease.hasMemAvail && snap.hasMemAvail {
-					memMB = snap.memAvailMB
-				}
-				targetP := computeBoundedP(cfg, snap.numCPU, memMB, isRace, lease.nestedUpgrade)
-				displayArgs = injectBoundedP(displayArgs, targetP)
+			snap := probe.snapshot()
+			memTotalMB := lease.memTotalMB
+			if !lease.hasMemTotal && snap.hasMemTotal {
+				memTotalMB = snap.memTotalMB
 			}
-			execArgs = withNiceCommand(displayArgs, cfg.niceVal)
+			memAvailMB := lease.memAvailMB
+			if !lease.hasMemAvail && snap.hasMemAvail {
+				memAvailMB = snap.memAvailMB
+			}
+
+			targetP := computeBoundedP(cfg, snap.numCPU, memTotalMB, memAvailMB, meta.isRace, meta.isRepoWide, lease.nestedUpgrade)
+			injectP := 0
+			if !meta.hasP {
+				injectP = targetP
+			}
+			injectParallel := 0
+			if isGoTest && !meta.hasParallel {
+				injectParallel = computeBoundedParallel(cfg, memTotalMB, memAvailMB, meta.isRace, meta.isRepoWide)
+			}
+			displayArgs = injectBoundedFlags(displayArgs, injectP, injectParallel)
+
+			env = applyGoRuntimeEnv(env, cfg, snap.numCPU, memTotalMB, targetP, meta.isRace, meta.isRepoWide)
 			env = setEnvVar(env, envGuardHeld, lease.heldMode)
+			execArgs = withNiceCommand(displayArgs, cfg.niceVal)
+			execArgs, env = withCgroupContainment(parentCtx, execArgs, env, cfg, memTotalMB, lease.nested)
 		}
 	}
 
