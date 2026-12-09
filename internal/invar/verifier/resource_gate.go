@@ -10,23 +10,30 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 const (
 	envGuardHeld = "NORAFLOW_GO_TEST_GUARD_HELD"
 
-	defaultMinAvailMBRace = 4096
-	defaultMinAvailMB     = 2048
-	defaultMaxMemPSISome  = 10.0
-	defaultMaxMemPSIFull  = 2.0
-	defaultMaxLoadRatio   = 0.85
-	defaultWaitTimeout    = 300 * time.Second
-	defaultPollInterval   = 4 * time.Second
-	flockRetryInterval    = 200 * time.Millisecond
+	defaultMinAvailMBRace  = 4096
+	defaultMinAvailMB      = 2048
+	defaultMaxMemPSISome   = 10.0
+	defaultMaxMemPSIFull   = 2.0
+	defaultMaxLoadRatio    = 0.85
+	defaultWaitTimeout     = 300 * time.Second
+	defaultPollInterval    = 4 * time.Second
+	flockRetryInterval     = 200 * time.Millisecond
+	tightHostMemTotalMB    = 16384
+	repoWidePkgThreshold   = 10
+	defaultCgroupSwapMax   = "2G"
+	systemdHelpProbeTimout = 2 * time.Second
 )
 
 type hostSnapshot struct {
+	memTotalMB  int
+	hasMemTotal bool
 	memAvailMB  int
 	hasMemAvail bool
 	psiSome     float64
@@ -49,7 +56,12 @@ func (linuxProcProbe) snapshot() hostSnapshot {
 		snap.numCPU = 4
 	}
 	if data, err := os.ReadFile("/proc/meminfo"); err == nil {
-		if mb, ok := parseProcMemAvailMB(string(data)); ok {
+		raw := string(data)
+		if mb, ok := parseProcMemTotalMB(raw); ok {
+			snap.memTotalMB = mb
+			snap.hasMemTotal = true
+		}
+		if mb, ok := parseProcMemAvailMB(raw); ok {
 			snap.memAvailMB = mb
 			snap.hasMemAvail = true
 		}
@@ -71,26 +83,49 @@ func (linuxProcProbe) snapshot() hostSnapshot {
 }
 
 type gateConfig struct {
-	lockFile       string
-	forceMode      string
-	minAvailMBRace int
-	minAvailMB     int
-	maxMemPSISome  float64
-	maxMemPSIFull  float64
-	maxLoadRatio   float64
-	waitTimeout    time.Duration
-	pollInterval   time.Duration
-	explicitP      int
-	niceVal        string
+	lockFile        string
+	forceMode       string
+	minAvailMBRace  int
+	minAvailMB      int
+	maxMemPSISome   float64
+	maxMemPSIFull   float64
+	maxLoadRatio    float64
+	waitTimeout     time.Duration
+	pollInterval    time.Duration
+	explicitP       int
+	explicitPar     int
+	disablePar      bool
+	explicitMaxProc int
+	disableMaxProc  bool
+	explicitGOGC    string
+	disableGOGC     bool
+	explicitMemLim  string
+	disableMemLim   bool
+	cgroupDisabled  bool
+	cgroupMemHigh   string
+	cgroupMemMax    string
+	cgroupSwapMax   string
+	niceVal         string
 }
 
 type gateLease struct {
 	heldMode      string
+	memTotalMB    int
+	hasMemTotal   bool
 	memAvailMB    int
 	hasMemAvail   bool
+	nested        bool
 	nestedUpgrade bool
 	waited        time.Duration
 	release       func()
+}
+
+type goCmdMeta struct {
+	isRace      bool
+	isRepoWide  bool
+	hasP        bool
+	hasParallel bool
+	isHelp      bool
 }
 
 func isTruthyEnv(v string) bool {
@@ -131,6 +166,7 @@ func loadGateConfig(getenv func(string) string) gateConfig {
 		maxLoadRatio:   defaultMaxLoadRatio,
 		waitTimeout:    defaultWaitTimeout,
 		pollInterval:   defaultPollInterval,
+		cgroupSwapMax:  defaultCgroupSwapMax,
 		niceVal:        "10",
 	}
 	if v := strings.TrimSpace(getenv("GO_TEST_LOCK_FILE")); v != "" {
@@ -162,6 +198,46 @@ func loadGateConfig(getenv func(string) string) gateConfig {
 	}
 	if n, ok := parsePositiveInt(getenv("GO_TEST_P")); ok {
 		cfg.explicitP = n
+	}
+	if v := strings.TrimSpace(getenv("GO_TEST_PARALLEL")); v != "" {
+		if isFalsyEnv(v) {
+			cfg.disablePar = true
+		} else if n, ok := parsePositiveInt(v); ok {
+			cfg.explicitPar = n
+		}
+	}
+	if v := strings.TrimSpace(getenv("GO_TEST_GOMAXPROCS")); v != "" {
+		if isFalsyEnv(v) {
+			cfg.disableMaxProc = true
+		} else if n, ok := parsePositiveInt(v); ok {
+			cfg.explicitMaxProc = n
+		}
+	}
+	if v := strings.TrimSpace(getenv("GO_TEST_GOGC")); v != "" {
+		if isFalsyEnv(v) {
+			cfg.disableGOGC = true
+		} else {
+			cfg.explicitGOGC = v
+		}
+	}
+	if v := strings.TrimSpace(getenv("GO_TEST_GOMEMLIMIT")); v != "" {
+		if isFalsyEnv(v) {
+			cfg.disableMemLim = true
+		} else {
+			cfg.explicitMemLim = v
+		}
+	}
+	if v := strings.TrimSpace(getenv("GO_TEST_CGROUP")); v != "" && isFalsyEnv(v) {
+		cfg.cgroupDisabled = true
+	}
+	if v := strings.TrimSpace(getenv("GO_TEST_CGROUP_MEM_HIGH")); v != "" {
+		cfg.cgroupMemHigh = v
+	}
+	if v := strings.TrimSpace(getenv("GO_TEST_CGROUP_MEM_MAX")); v != "" {
+		cfg.cgroupMemMax = v
+	}
+	if v := strings.TrimSpace(getenv("GO_TEST_CGROUP_SWAP_MAX")); v != "" {
+		cfg.cgroupSwapMax = v
 	}
 	if v := strings.TrimSpace(getenv("GO_TEST_NICE")); v != "" {
 		cfg.niceVal = v
@@ -215,6 +291,14 @@ func isGoTestCommand(cmdArgs []string) bool {
 	return (base == "go" || base == "go.exe") && cmdArgs[1] == "test"
 }
 
+func isGoBuildCommand(cmdArgs []string) bool {
+	if len(cmdArgs) < 2 {
+		return false
+	}
+	base := strings.ToLower(filepath.Base(cmdArgs[0]))
+	return (base == "go" || base == "go.exe") && cmdArgs[1] == "build"
+}
+
 var goTestFlagsWithValue = map[string]bool{
 	"-bench": true, "-benchtime": true, "-blockprofile": true, "-blockprofilerate": true,
 	"-buildmode": true, "-buildvcs": true, "-compiler": true, "-count": true,
@@ -223,13 +307,16 @@ var goTestFlagsWithValue = map[string]bool{
 	"-fuzztime": true, "-gcflags": true, "-gocachehash": true, "-installsuffix": true,
 	"-ldflags": true, "-list": true, "-memprofile": true, "-memprofilerate": true,
 	"-mod": true, "-modfile": true, "-mutexprofile": true, "-mutexprofilefraction": true,
-	"-o": true, "-outputdir": true, "-overlay": true, "-parallel": true, "-pgo": true,
+	"-o": true, "-outputdir": true, "-overlay": true, "-pgo": true,
 	"-pkgdir": true, "-run": true, "-shuffle": true, "-skip": true, "-tags": true,
 	"-timeout": true, "-toolexec": true, "-trace": true, "-vet": true,
 }
 
-func parseGoTestArgs(args []string) (isRace, isRepoWide, hasP, isHelp bool) {
+func parseGoCmdArgs(args []string) goCmdMeta {
+	var meta goCmdMeta
 	expectVal := false
+	pkgCount := 0
+	ellipsisCount := 0
 	for _, arg := range args {
 		if expectVal {
 			expectVal = false
@@ -240,16 +327,23 @@ func parseGoTestArgs(args []string) (isRace, isRepoWide, hasP, isHelp bool) {
 		}
 		switch arg {
 		case "-h", "-help", "--help":
-			isHelp = true
-			return isRace, isRepoWide, hasP, isHelp
+			meta.isHelp = true
+			return meta
 		case "-race", "--race", "-race=true", "--race=true", "-race=1", "--race=1":
-			isRace = true
+			meta.isRace = true
 		case "-p", "--p":
-			hasP = true
+			meta.hasP = true
+			expectVal = true
+		case "-parallel", "--parallel":
+			meta.hasParallel = true
 			expectVal = true
 		default:
 			if strings.HasPrefix(arg, "-p=") || strings.HasPrefix(arg, "--p=") {
-				hasP = true
+				meta.hasP = true
+				continue
+			}
+			if strings.HasPrefix(arg, "-parallel=") || strings.HasPrefix(arg, "--parallel=") {
+				meta.hasParallel = true
 				continue
 			}
 			if goTestFlagsWithValue[arg] {
@@ -259,17 +353,24 @@ func parseGoTestArgs(args []string) (isRace, isRepoWide, hasP, isHelp bool) {
 			if strings.HasPrefix(arg, "-") {
 				continue
 			}
+			pkgCount++
 			if arg == "./..." || arg == "..." {
-				isRepoWide = true
+				meta.isRepoWide = true
+				ellipsisCount++
+			} else if strings.Contains(arg, "...") {
+				ellipsisCount++
 			}
 		}
 	}
-	return isRace, isRepoWide, hasP, isHelp
+	if ellipsisCount >= 2 || pkgCount >= repoWidePkgThreshold {
+		meta.isRepoWide = true
+	}
+	return meta
 }
 
-func parseProcMemAvailMB(data string) (int, bool) {
+func parseProcMemFieldMB(data, prefix string) (int, bool) {
 	for _, line := range strings.Split(data, "\n") {
-		if !strings.HasPrefix(line, "MemAvailable:") {
+		if !strings.HasPrefix(line, prefix) {
 			continue
 		}
 		fields := strings.Fields(line)
@@ -283,6 +384,14 @@ func parseProcMemAvailMB(data string) (int, bool) {
 		return kb / 1024, true
 	}
 	return 0, false
+}
+
+func parseProcMemTotalMB(data string) (int, bool) {
+	return parseProcMemFieldMB(data, "MemTotal:")
+}
+
+func parseProcMemAvailMB(data string) (int, bool) {
+	return parseProcMemFieldMB(data, "MemAvailable:")
 }
 
 func parseProcMemPSI(data string) (someAvg10, fullAvg10 float64, ok bool) {
@@ -354,13 +463,18 @@ func evaluateHostPressure(snap hostSnapshot, cfg gateConfig, isRace bool) []stri
 	return reasons
 }
 
-func computeBoundedP(cfg gateConfig, numCPU, memAvailMB int, isRace, nestedUpgrade bool) int {
+func isTightRAMHost(memTotalMB int) bool {
+	return memTotalMB > 0 && memTotalMB <= tightHostMemTotalMB
+}
+
+func computeBoundedP(cfg gateConfig, numCPU, memTotalMB, memAvailMB int, isRace, isRepoWide, nestedUpgrade bool) int {
 	if cfg.explicitP > 0 {
 		return cfg.explicitP
 	}
 	if numCPU < 1 {
 		numCPU = 4
 	}
+	tightHost := isTightRAMHost(memTotalMB)
 	if isRace {
 		p := numCPU / 4
 		if p < 1 {
@@ -369,8 +483,19 @@ func computeBoundedP(cfg gateConfig, numCPU, memAvailMB int, isRace, nestedUpgra
 		if p > 4 {
 			p = 4
 		}
-		if memAvailMB > 0 && memAvailMB < 6144 && p > 2 {
-			p = 2
+		if isRepoWide {
+			if tightHost || (memAvailMB > 0 && memAvailMB < 12288) {
+				p = 1
+			} else if p > 2 {
+				p = 2
+			}
+		} else {
+			if (tightHost || (memAvailMB > 0 && memAvailMB < 6144)) && p > 2 {
+				p = 2
+			}
+			if memAvailMB > 0 && memAvailMB < 4608 {
+				p = 1
+			}
 		}
 		if nestedUpgrade && p > 2 {
 			p = 2
@@ -384,20 +509,249 @@ func computeBoundedP(cfg gateConfig, numCPU, memAvailMB int, isRace, nestedUpgra
 	if p > 8 {
 		p = 8
 	}
-	if memAvailMB > 0 && memAvailMB < 4096 && p > 4 {
+	if (tightHost || (memAvailMB > 0 && memAvailMB < 4096)) && p > 4 {
 		p = 4
+	}
+	if isRepoWide {
+		if tightHost && p > 3 {
+			p = 3
+		}
+		if memAvailMB > 0 && memAvailMB < 4096 && p > 2 {
+			p = 2
+		}
 	}
 	return p
 }
 
-func injectBoundedP(cmdArgs []string, targetP int) []string {
-	if len(cmdArgs) < 2 || targetP <= 0 {
+func computeBoundedParallel(cfg gateConfig, memTotalMB, memAvailMB int, isRace, isRepoWide bool) int {
+	if cfg.disablePar {
+		return 0
+	}
+	if cfg.explicitPar > 0 {
+		return cfg.explicitPar
+	}
+	tightHost := isTightRAMHost(memTotalMB)
+	if isRace {
+		if isRepoWide || tightHost || (memAvailMB > 0 && memAvailMB < 8192) {
+			return 2
+		}
+		return 4
+	}
+	if isRepoWide || tightHost {
+		return 4
+	}
+	return 0
+}
+
+func injectBoundedFlags(cmdArgs []string, targetP, targetParallel int) []string {
+	if len(cmdArgs) < 2 {
 		return append([]string(nil), cmdArgs...)
 	}
-	out := make([]string, 0, len(cmdArgs)+2)
-	out = append(out, cmdArgs[0], cmdArgs[1], "-p", strconv.Itoa(targetP))
+	out := make([]string, 0, len(cmdArgs)+4)
+	out = append(out, cmdArgs[0], cmdArgs[1])
+	if targetP > 0 {
+		out = append(out, "-p", strconv.Itoa(targetP))
+	}
+	if targetParallel > 0 {
+		out = append(out, "-parallel", strconv.Itoa(targetParallel))
+	}
 	out = append(out, cmdArgs[2:]...)
 	return out
+}
+
+func applyGoRuntimeEnv(env []string, cfg gateConfig, numCPU, memTotalMB, targetP int, isRace, isRepoWide bool) []string {
+	if numCPU < 1 {
+		numCPU = 4
+	}
+	tightHost := isTightRAMHost(memTotalMB)
+
+	if getEnvVar(env, "GOMAXPROCS") == "" && !cfg.disableMaxProc {
+		mp := cfg.explicitMaxProc
+		if mp <= 0 {
+			if isRace || (isRepoWide && tightHost) {
+				mp = minInt(numCPU, 4)
+			} else if tightHost {
+				mp = minInt(numCPU, 6)
+			}
+		}
+		if mp > 0 {
+			env = setEnvVar(env, "GOMAXPROCS", strconv.Itoa(mp))
+		}
+	}
+
+	if getEnvVar(env, "GOGC") == "" && !cfg.disableGOGC {
+		gogc := cfg.explicitGOGC
+		if gogc == "" && (isRace || isRepoWide) {
+			gogc = "50"
+		}
+		if gogc != "" {
+			env = setEnvVar(env, "GOGC", gogc)
+		}
+	}
+
+	if getEnvVar(env, "GOMEMLIMIT") == "" && !cfg.disableMemLim {
+		memLimit := cfg.explicitMemLim
+		if memLimit == "" {
+			if tightHost {
+				if targetP <= 1 {
+					memLimit = "3072MiB"
+				} else {
+					memLimit = "2048MiB"
+				}
+			} else if isRace || isRepoWide {
+				memLimit = "4096MiB"
+			}
+		}
+		if memLimit != "" {
+			env = setEnvVar(env, "GOMEMLIMIT", memLimit)
+		}
+	}
+
+	return env
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func computeCgroupLimits(cfg gateConfig, memTotalMB int) (memHigh, memMax, swapMax string) {
+	memHigh = cfg.cgroupMemHigh
+	memMax = cfg.cgroupMemMax
+	swapMax = cfg.cgroupSwapMax
+
+	if memHigh == "" || memMax == "" {
+		if memTotalMB > 0 {
+			calcHigh := memTotalMB * 50 / 100
+			calcMax := memTotalMB * 65 / 100
+			if calcHigh < 1024 {
+				calcHigh = 1024
+			}
+			if calcHigh > 16384 {
+				calcHigh = 16384
+			}
+			if calcMax < 1536 {
+				calcMax = 1536
+			}
+			if calcMax > 24576 {
+				calcMax = 24576
+			}
+			if calcHigh >= calcMax {
+				calcHigh = calcMax - 256
+			}
+			if memHigh == "" {
+				memHigh = fmt.Sprintf("%dM", calcHigh)
+			}
+			if memMax == "" {
+				memMax = fmt.Sprintf("%dM", calcMax)
+			}
+		} else {
+			if memHigh == "" {
+				memHigh = "4G"
+			}
+			if memMax == "" {
+				memMax = "6G"
+			}
+		}
+	}
+
+	if isFalsyEnv(memHigh) {
+		memHigh = ""
+	}
+	if isFalsyEnv(memMax) {
+		memMax = ""
+	}
+	if isFalsyEnv(swapMax) {
+		swapMax = ""
+	}
+	return memHigh, memMax, swapMax
+}
+
+func buildSystemdScopeCommand(systemdRunPath string, expandEnvNo bool, memHigh, memMax, swapMax string, cmdArgs []string) []string {
+	out := make([]string, 0, len(cmdArgs)+16)
+	out = append(out, systemdRunPath, "--user", "--scope", "--quiet", "--collect", "--same-dir")
+	if expandEnvNo {
+		out = append(out, "--expand-environment=no")
+	}
+	if memHigh != "" {
+		out = append(out, "-p", "MemoryHigh="+memHigh)
+	}
+	if memMax != "" {
+		out = append(out, "-p", "MemoryMax="+memMax)
+	}
+	if swapMax != "" {
+		out = append(out, "-p", "MemorySwapMax="+swapMax)
+	}
+	out = append(out, "--")
+	out = append(out, cmdArgs...)
+	return out
+}
+
+var (
+	systemdExpandOnce      sync.Once
+	systemdExpandSupported bool
+)
+
+func probeSystemdExpandEnvFlag(ctx context.Context, systemdRunPath string) bool {
+	systemdExpandOnce.Do(func() {
+		probeCtx, cancel := context.WithTimeout(ctx, systemdHelpProbeTimout)
+		defer cancel()
+		out, _ := exec.CommandContext(probeCtx, systemdRunPath, "--help").CombinedOutput()
+		systemdExpandSupported = strings.Contains(string(out), "--expand-environment")
+	})
+	return systemdExpandSupported
+}
+
+func withCgroupContainment(ctx context.Context, cmdArgs, env []string, cfg gateConfig, memTotalMB int, isNested bool) ([]string, []string) {
+	if runtime.GOOS != "linux" || isNested || cfg.cgroupDisabled || len(cmdArgs) == 0 {
+		return cmdArgs, env
+	}
+	systemdRunPath, err := exec.LookPath("systemd-run")
+	if err != nil {
+		return cmdArgs, env
+	}
+	uid := os.Getuid()
+	if uid < 0 {
+		return cmdArgs, env
+	}
+	runtimeDir := getEnvVar(env, "XDG_RUNTIME_DIR")
+	if runtimeDir == "" {
+		cand := fmt.Sprintf("/run/user/%d", uid)
+		if info, statErr := os.Stat(filepath.Join(cand, "bus")); statErr == nil && (info.Mode()&os.ModeSocket) != 0 {
+			runtimeDir = cand
+			env = setEnvVar(env, "XDG_RUNTIME_DIR", runtimeDir)
+		}
+	}
+	if runtimeDir == "" {
+		return cmdArgs, env
+	}
+	if info, statErr := os.Stat(filepath.Join(runtimeDir, "bus")); statErr != nil || (info.Mode()&os.ModeSocket) == 0 {
+		return cmdArgs, env
+	}
+	ctrlPath := fmt.Sprintf("/sys/fs/cgroup/user.slice/user-%d.slice/user@%d.service/cgroup.controllers", uid, uid)
+	data, err := os.ReadFile(ctrlPath)
+	if err != nil {
+		return cmdArgs, env
+	}
+	hasMemory := false
+	for _, field := range strings.Fields(string(data)) {
+		if field == "memory" {
+			hasMemory = true
+			break
+		}
+	}
+	if !hasMemory {
+		return cmdArgs, env
+	}
+
+	memHigh, memMax, swapMax := computeCgroupLimits(cfg, memTotalMB)
+	if memHigh == "" && memMax == "" && swapMax == "" {
+		return cmdArgs, env
+	}
+	expandEnvNo := probeSystemdExpandEnvFlag(ctx, systemdRunPath)
+	return buildSystemdScopeCommand(systemdRunPath, expandEnvNo, memHigh, memMax, swapMax, cmdArgs), env
 }
 
 func acquireGoTestGate(ctx context.Context, cfg gateConfig, probe hostProbe, getenv func(string) string, isRace, isRepoWide bool) (gateLease, error) {
@@ -415,8 +769,11 @@ func acquireGoTestGate(ctx context.Context, cfg gateConfig, probe hostProbe, get
 		nestedUpgrade := held == "shared" && lockMode == "exclusive"
 		return gateLease{
 			heldMode:      held,
+			memTotalMB:    snap.memTotalMB,
+			hasMemTotal:   snap.hasMemTotal,
 			memAvailMB:    snap.memAvailMB,
 			hasMemAvail:   snap.hasMemAvail,
+			nested:        true,
 			nestedUpgrade: nestedUpgrade,
 			release:       func() {},
 		}, nil
@@ -492,6 +849,8 @@ func acquireGoTestGate(ctx context.Context, cfg gateConfig, probe hostProbe, get
 
 	return gateLease{
 		heldMode:    lockMode,
+		memTotalMB:  lastSnap.memTotalMB,
+		hasMemTotal: lastSnap.hasMemTotal,
 		memAvailMB:  lastSnap.memAvailMB,
 		hasMemAvail: lastSnap.hasMemAvail,
 		waited:      time.Since(start),
@@ -546,6 +905,16 @@ func withNiceCommand(cmdArgs []string, niceVal string) []string {
 	out = append(out, nicePath, "-n", val)
 	out = append(out, cmdArgs...)
 	return out
+}
+
+func getEnvVar(env []string, key string) string {
+	prefix := key + "="
+	for _, kv := range env {
+		if strings.HasPrefix(kv, prefix) {
+			return strings.TrimPrefix(kv, prefix)
+		}
+	}
+	return ""
 }
 
 func setEnvVar(env []string, key, val string) []string {
