@@ -64,21 +64,44 @@ func (b *execBudget) deduct(d time.Duration) {
 	}
 }
 
+// SupportedVerifierIDs returns all verifier IDs dispatched by Run/RunWithEvidence.
+func SupportedVerifierIDs() []string {
+	return []string{
+		compiler.VerifierCodegenVerify,
+		compiler.VerifierGoBuildAffected,
+		compiler.VerifierGoTestAffected,
+		compiler.VerifierGoBuildAll,
+		compiler.VerifierGoTestRace,
+		compiler.VerifierFeatureAffectedFast,
+		compiler.VerifierFeatureAffectedCI,
+		compiler.VerifierFeatureAll,
+		compiler.VerifierFormalGo2Lean,
+	}
+}
+
 // Run executes all verifiers configured for `profile` in bundle.Config.Spec.Profiles[profile].
 func Run(ctx context.Context, rootDir string, bundle *compiler.CompiledBundle, wsInfo *workspace.Info, profile string) ([]report.VerificationResult, []string, error) {
+	results, affectedIDs, _, err := RunWithEvidence(ctx, rootDir, bundle, wsInfo, profile)
+	return results, affectedIDs, err
+}
+
+// RunWithEvidence executes all verifiers configured for `profile` and also returns
+// an optional toolchainDigest sealed by active formal verifiers (empty when unused).
+func RunWithEvidence(ctx context.Context, rootDir string, bundle *compiler.CompiledBundle, wsInfo *workspace.Info, profile string) ([]report.VerificationResult, []string, string, error) {
 	profSpec, ok := bundle.Config.Spec.Profiles[profile]
 	if !ok || len(profSpec.Verifiers) == 0 {
-		return nil, nil, nil
+		return nil, nil, "", nil
 	}
 	budget := newExecBudget(profSpec.Timeout)
 
-	// Build Go graph once if needed for reverse-dependency test/feature scoping
+	// Build Go graph once if needed for reverse-dependency test/feature/formal scoping
 	var pg *ir.ProjectGraph
+	var pgErr error
 	var goInclude []string
 	for _, drv := range bundle.Config.Spec.Drivers {
 		if drv.Language == "go" || drv.Language == "golang" {
 			goInclude = drv.Include
-			pg, _ = golang.New().BuildGraph(ctx, ir.BuildOptions{RootDir: rootDir, Include: drv.Include})
+			pg, pgErr = golang.New().BuildGraph(ctx, ir.BuildOptions{RootDir: rootDir, Include: drv.Include})
 			break
 		}
 	}
@@ -95,50 +118,65 @@ func Run(ctx context.Context, rootDir string, bundle *compiler.CompiledBundle, w
 	affectedPkgs := computeAffectedGoPackages(rootDir, pg, wsInfo.ChangedFiles, fullScope, allGoPkgs)
 
 	var results []report.VerificationResult
+	var toolchainDigest string
 	for _, vid := range profSpec.Verifiers {
 		switch vid {
-		case "codegen.verify":
+		case compiler.VerifierCodegenVerify:
 			for _, step := range resolveCodegenVerifiers(rootDir, bundle, profile) {
 				results = append(results, runCmd(ctx, budget, rootDir, step.id, "", nil, step.cmdArgs, step.timeout))
 			}
 
-		case "go.build-affected":
+		case compiler.VerifierGoBuildAffected:
 			if len(affectedPkgs) > 0 {
 				args := append([]string{goBin, "build"}, affectedPkgs...)
 				results = append(results, runCmd(ctx, budget, rootDir, vid, "", affectedPkgs, args, defaultStepTimeout))
 			}
 
-		case "go.test-affected":
+		case compiler.VerifierGoTestAffected:
 			if len(affectedPkgs) > 0 {
 				args := append([]string{goBin, "test", "-count=1"}, affectedPkgs...)
 				results = append(results, runCmd(ctx, budget, rootDir, vid, "", affectedPkgs, args, defaultStepTimeout))
 			}
 
-		case "go.build-all":
+		case compiler.VerifierGoBuildAll:
 			if hasGoMod(rootDir) {
 				args := append([]string{goBin, "build"}, allGoPkgs...)
 				results = append(results, runCmd(ctx, budget, rootDir, vid, "", allGoPkgs, args, defaultStepTimeout))
 			}
 
-		case "go.test-race":
+		case compiler.VerifierGoTestRace:
 			if hasGoMod(rootDir) {
 				args := append([]string{goBin, "test", "-race", "-count=1"}, allGoPkgs...)
 				results = append(results, runCmd(ctx, budget, rootDir, vid, "", allGoPkgs, args, 5*time.Minute))
 			}
 
-		case "feature.affected-fast":
+		case compiler.VerifierFeatureAffectedFast:
 			results = append(results, runFeatureVerifiers(ctx, budget, rootDir, affected, []string{"fast", "task"})...)
 
-		case "feature.affected-ci":
+		case compiler.VerifierFeatureAffectedCI:
 			results = append(results, runFeatureVerifiers(ctx, budget, rootDir, affected, []string{"fast", "task", "ci"})...)
 
-		case "feature.all":
+		case compiler.VerifierFeatureAll:
 			allFeats := feature.AnalyzeAffected(bundle, pg, nil, true)
 			results = append(results, runFeatureVerifiers(ctx, budget, rootDir, allFeats, []string{"fast", "task", "ci", "release"})...)
+
+		case compiler.VerifierFormalGo2Lean:
+			res, tcDigest := runFormalGo2Lean(ctx, budget, rootDir, bundle, pg, pgErr, wsInfo.ChangedFiles, fullScope, osGo2LeanRunner{})
+			results = append(results, res)
+			if tcDigest != "" {
+				toolchainDigest = tcDigest
+			}
+
+		default:
+			results = append(results, report.VerificationResult{
+				VerifierID: vid,
+				Status:     report.StatusFail,
+				Output:     fmt.Sprintf("unknown verifier ID %q", vid),
+			})
 		}
 	}
 
-	return results, affectedIDs, nil
+	return results, affectedIDs, toolchainDigest, nil
 }
 
 func runFeatureVerifiers(ctx context.Context, budget *execBudget, rootDir string, affected []feature.AffectedFeature, allowedProfiles []string) []report.VerificationResult {

@@ -535,8 +535,9 @@ spec:
 	}
 
 	eng := engine.New(engine.Options{
-		BuiltinPacks: builtinMap,
-		RunVerifiers: verifier.Run,
+		BuiltinPacks:             builtinMap,
+		RunVerifiers:             verifier.Run,
+		RunVerifiersWithEvidence: verifier.RunWithEvidence,
 	})
 	rep := eng.Check(ctx, engine.CheckRequest{
 		WorkspaceDir: tmpDir,

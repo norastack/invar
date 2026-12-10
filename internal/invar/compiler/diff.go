@@ -50,6 +50,56 @@ func DiffBundles(baseRef string, oldB, newB *CompiledBundle) *report.ArchDiffRep
 		}
 	}
 
+	// 1b. Ring formal verification engine changes across persisting components
+	for name, newComp := range newComps {
+		oldComp, ok := oldComps[name]
+		if !ok {
+			continue
+		}
+		ringSet := make(map[string]struct{}, len(oldComp.Rings)+len(newComp.Rings))
+		for rn := range oldComp.Rings {
+			ringSet[rn] = struct{}{}
+		}
+		for rn := range newComp.Rings {
+			ringSet[rn] = struct{}{}
+		}
+		for rn := range ringSet {
+			var oldEng, newEng string
+			if rs, exists := oldComp.Rings[rn]; exists && rs.Formal != nil {
+				oldEng = rs.Formal.Engine
+			}
+			if rs, exists := newComp.Rings[rn]; exists && rs.Formal != nil {
+				newEng = rs.Formal.Engine
+			}
+			if oldEng == newEng {
+				continue
+			}
+			switch {
+			case oldEng == "" && newEng != "":
+				out.Changes = append(out.Changes, report.ArchChange{
+					Action:   "added",
+					Category: "formal_verification",
+					Subject:  name + "." + rn,
+					Detail:   fmt.Sprintf("formal.engine=%s", newEng),
+				})
+			case oldEng != "" && newEng == "":
+				out.Changes = append(out.Changes, report.ArchChange{
+					Action:   "removed",
+					Category: "formal_verification",
+					Subject:  name + "." + rn,
+					Detail:   fmt.Sprintf("formal.engine=%s", oldEng),
+				})
+			default:
+				out.Changes = append(out.Changes, report.ArchChange{
+					Action:   "modified",
+					Category: "formal_verification",
+					Subject:  name + "." + rn,
+					Detail:   fmt.Sprintf("formal.engine %s -> %s", oldEng, newEng),
+				})
+			}
+		}
+	}
+
 	// 2. Foundational & Confined external dependencies diff
 	oldFound := toSet(oldB.Architecture.Spec.ExternalDependencies.FoundationalAllowlist)
 	newFound := toSet(newB.Architecture.Spec.ExternalDependencies.FoundationalAllowlist)

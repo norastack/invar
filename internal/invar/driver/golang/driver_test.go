@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/norastack/invar/internal/invar/compiler"
 	"github.com/norastack/invar/internal/invar/driver/golang"
 	"github.com/norastack/invar/pkg/ir"
 	"github.com/norastack/invar/pkg/report"
@@ -817,5 +818,150 @@ func (Adapter) Kind() string { return "good" }
 	}
 	if counts["R-IFACE"] != 1 {
 		t.Fatalf("expected 1 R-IFACE diagnostic on adapter/bad (and 0 on multi-file adapter/good), got %d: %+v", counts["R-IFACE"], diags)
+	}
+}
+
+func TestGolangDriverLeanTrustedAnalyzer(t *testing.T) {
+	supported := false
+	for _, a := range golang.SupportedAnalyzers() {
+		if a == "go.lean-trusted" {
+			supported = true
+			break
+		}
+	}
+	if !supported {
+		t.Fatalf("expected go.lean-trusted in golang.SupportedAnalyzers()")
+	}
+
+	tmp := t.TempDir()
+	write := func(rel, content string) {
+		t.Helper()
+		full := filepath.Join(tmp, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write("go.mod", "module example.com/leantest\n\ngo 1.24\n")
+	write("internal/policy/domain/eval.go", `package domain
+
+//lean:requires x >= 0
+//lean:ensures res >= 0
+func SafeAdd(x int) int { return x }
+
+//lean:trusted
+func TrustedA(x int) int { return x }
+
+//nolint:all
+//lean:trusted legacy fast-path
+func TrustedB(x int) int {
+	_ = "//lean:trusted inside string literal"
+	return x
+}
+`)
+	write("internal/policy/domain/eval_test.go", `package domain
+
+import "testing"
+
+//lean:trusted helper in test
+func TestEval(t *testing.T) {
+	_ = "//lean:trusted in test string"
+	_ = SafeAdd(1)
+}
+`)
+	write("internal/policy/adapter/http.go", `package adapter
+
+//lean:trusted outside formal ring must be ignored
+func Serve() {}
+`)
+
+	arch := &compiler.ArchitectureMap{
+		Spec: compiler.ArchitectureSpec{
+			Components: []compiler.ComponentSpec{
+				{
+					Name: "policy",
+					Root: "internal/policy",
+					Rings: map[string]compiler.RingSpec{
+						"domain": {
+							Paths:  []string{"internal/policy/domain"},
+							Purity: "stdlib-only",
+							Formal: &compiler.FormalSpec{Engine: compiler.FormalEngineGo2Lean},
+						},
+						"adapter": {
+							Paths:  []string{"internal/policy/adapter"},
+							Purity: "unrestricted",
+						},
+					},
+				},
+			},
+		},
+	}
+
+	drv := golang.New()
+	ctx := context.Background()
+	pg, err := drv.BuildGraph(ctx, ir.BuildOptions{RootDir: tmp})
+	if err != nil {
+		t.Fatalf("BuildGraph: %v", err)
+	}
+
+	// Ensure _test.go imports did NOT leak into pg.Edges when includeTests=false
+	for _, e := range pg.Edges {
+		if strings.HasSuffix(e.File, "_test.go") {
+			t.Fatalf("unexpected edge from _test.go when includeTests=false: %+v", e)
+		}
+	}
+
+	rule := ir.SemanticRuleSpec{
+		ID:       compiler.RuleFormalLeanTrusted,
+		Severity: report.SeverityError,
+		Phase:    report.PhasePerEdit,
+		Analyzer: "go.lean-trusted",
+		Params: map[string]any{
+			"architecture": arch,
+			"engine":       compiler.FormalEngineGo2Lean,
+		},
+	}
+
+	diags, err := drv.RunSemanticChecks(ctx, ir.SemanticCheckRequest{
+		RootDir: tmp,
+		Graph:   pg,
+		Rules:   []ir.SemanticRuleSpec{rule},
+	})
+	if err != nil {
+		t.Fatalf("RunSemanticChecks: %v", err)
+	}
+	if len(diags) != 3 {
+		t.Fatalf("expected 3 INV-FORMAL-LEAN-TRUSTED diagnostics (2 in eval.go + 1 in eval_test.go), got %d: %+v", len(diags), diags)
+	}
+	seenFP := make(map[string]bool)
+	for i := range diags {
+		diags[i].EnsureFingerprint()
+		if diags[i].RuleID != compiler.RuleFormalLeanTrusted {
+			t.Fatalf("unexpected ruleID: %+v", diags[i])
+		}
+		if strings.Contains(diags[i].Path, "adapter") {
+			t.Fatalf("unexpected diagnostic outside formal ring: %+v", diags[i])
+		}
+		if seenFP[diags[i].Fingerprint] {
+			t.Fatalf("expected distinct fingerprints across trusted sites, got duplicate on %+v", diags[i])
+		}
+		seenFP[diags[i].Fingerprint] = true
+	}
+
+	// Single-file TargetFiles filter works for eval.go alone
+	diagsSingle, err := drv.RunSemanticChecks(ctx, ir.SemanticCheckRequest{
+		RootDir:     tmp,
+		Graph:       pg,
+		TargetFiles: []string{"internal/policy/domain/eval.go"},
+		Rules:       []ir.SemanticRuleSpec{rule},
+	})
+	if err != nil {
+		t.Fatalf("RunSemanticChecks single file: %v", err)
+	}
+	if len(diagsSingle) != 2 {
+		t.Fatalf("expected 2 diagnostics for eval.go alone, got %d: %+v", len(diagsSingle), diagsSingle)
 	}
 }

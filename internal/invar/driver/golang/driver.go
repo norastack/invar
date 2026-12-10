@@ -5,13 +5,16 @@
 package golang
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -119,6 +122,8 @@ func (d *Driver) BuildGraph(ctx context.Context, opts ir.BuildOptions) (*ir.Proj
 	d.mu.Unlock()
 
 	// 3. Populate Units, DependencyEdges, CommentMarkers, Structs, and Suppressions
+	seenFiles := make(map[string]bool)
+	scannedTestDirs := make(map[string]bool)
 	for _, p := range pkgs {
 		if strings.HasSuffix(p.ID, ".test") || strings.Contains(p.ID, " [") {
 			if !includeTests {
@@ -154,6 +159,7 @@ func (d *Driver) BuildGraph(ctx context.Context, opts ir.BuildOptions) (*ir.Proj
 				continue
 			}
 			relFile := toRelSlash(opts.RootDir, absFile)
+			seenFiles[relFile] = true
 			unit.Files = append(unit.Files, relFile)
 			generated := isGeneratedGoFile(relFile, astFile)
 
@@ -191,7 +197,7 @@ func (d *Driver) BuildGraph(ctx context.Context, opts ir.BuildOptions) (*ir.Proj
 				for _, c := range cg.List {
 					txt := strings.TrimSpace(c.Text)
 					pos := p.Fset.Position(c.Pos())
-					if strings.HasPrefix(txt, "// +") || strings.HasPrefix(txt, "//+") {
+					if strings.HasPrefix(txt, "// +") || strings.HasPrefix(txt, "//+") || check.IsLeanDirectiveComment(txt) {
 						unit.Markers = append(unit.Markers, ir.CommentMarker{
 							File: relFile,
 							Line: pos.Line,
@@ -257,9 +263,60 @@ func (d *Driver) BuildGraph(ctx context.Context, opts ir.BuildOptions) (*ir.Proj
 				}
 			}
 		}
+
+		// Collect //lean: directive comments from sibling *_test.go files even when includeTests is false,
+		// without adding test imports into pg.Edges.
+		if !scannedTestDirs[relDir] {
+			scannedTestDirs[relDir] = true
+			collectSiblingTestLeanMarkers(opts.RootDir, relDir, seenFiles, unit)
+		}
 	}
 
 	return pg, nil
+}
+
+func collectSiblingTestLeanMarkers(rootDir, relDir string, seenFiles map[string]bool, unit *ir.Unit) {
+	dirAbs := filepath.Join(rootDir, filepath.FromSlash(relDir))
+	entries, err := os.ReadDir(dirAbs)
+	if err != nil {
+		return
+	}
+	var names []string
+	for _, ent := range entries {
+		if !ent.IsDir() && strings.HasSuffix(ent.Name(), "_test.go") {
+			names = append(names, ent.Name())
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		absFile := filepath.Join(dirAbs, name)
+		relFile := toRelSlash(rootDir, absFile)
+		if seenFiles[relFile] {
+			continue
+		}
+		seenFiles[relFile] = true
+		raw, readErr := os.ReadFile(absFile)
+		if readErr != nil || !bytes.Contains(raw, []byte("//lean:")) {
+			continue
+		}
+		fset := token.NewFileSet()
+		astFile, parseErr := parser.ParseFile(fset, absFile, raw, parser.ParseComments)
+		if parseErr != nil || astFile == nil {
+			continue
+		}
+		for _, cg := range astFile.Comments {
+			for _, c := range cg.List {
+				txt := strings.TrimSpace(c.Text)
+				if check.IsLeanDirectiveComment(txt) {
+					unit.Markers = append(unit.Markers, ir.CommentMarker{
+						File: relFile,
+						Line: fset.Position(c.Pos()).Line,
+						Text: txt,
+					})
+				}
+			}
+		}
+	}
 }
 
 func computePatterns(opts ir.BuildOptions) []string {

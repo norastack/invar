@@ -76,8 +76,13 @@ func FormatText(r *Report) string {
 		}
 	}
 
-	fmt.Fprintf(&b, "\nSummary: units=%d errors=%d warnings=%d baselined=%d evidence=%s\n",
-		r.Summary.UnitsAnalyzed, r.Summary.Errors, r.Summary.Warnings, r.Summary.Baselined, r.Digests.EvidenceDigest)
+	if r.Summary.VerifiersSkipped > 0 {
+		fmt.Fprintf(&b, "\nSummary: units=%d errors=%d warnings=%d baselined=%d skipped=%d evidence=%s\n",
+			r.Summary.UnitsAnalyzed, r.Summary.Errors, r.Summary.Warnings, r.Summary.Baselined, r.Summary.VerifiersSkipped, r.Digests.EvidenceDigest)
+	} else {
+		fmt.Fprintf(&b, "\nSummary: units=%d errors=%d warnings=%d baselined=%d evidence=%s\n",
+			r.Summary.UnitsAnalyzed, r.Summary.Errors, r.Summary.Warnings, r.Summary.Baselined, r.Digests.EvidenceDigest)
+	}
 	if activeCount == 0 && r.Status == StatusPass {
 		fmt.Fprintf(&b, "Architecture holds.\n")
 	}

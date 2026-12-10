@@ -30,11 +30,15 @@ import (
 // to execute within Check/Verify runs cleanly.
 type VerifierHook func(ctx context.Context, rootDir string, bundle *compiler.CompiledBundle, wsInfo *workspace.Info, profile string) ([]report.VerificationResult, []string, error)
 
+// VerifierEvidenceHook extends VerifierHook with an optional toolchainDigest sealed by formal verifiers.
+type VerifierEvidenceHook func(ctx context.Context, rootDir string, bundle *compiler.CompiledBundle, wsInfo *workspace.Info, profile string) ([]report.VerificationResult, []string, string, error)
+
 // Options configures built-in/global PatternPacks, ConventionCards, and Verifiers.
 type Options struct {
-	BuiltinPacks map[string]*compiler.PatternPack
-	BuiltinCards []compiler.ConventionCard
-	RunVerifiers VerifierHook
+	BuiltinPacks             map[string]*compiler.PatternPack
+	BuiltinCards             []compiler.ConventionCard
+	RunVerifiers             VerifierHook
+	RunVerifiersWithEvidence VerifierEvidenceHook
 }
 
 // Engine coordinates contract compilation, IR extraction, invariant evaluation, and verification.
@@ -211,6 +215,16 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) *report.Report {
 
 		// Run language-specific semantic checks (e.g. Go types/AST rules)
 		semRules := bundle.CompileSemanticRules(drvCfg.Language, phase)
+		if len(semRules) > 0 {
+			filtered := make([]ir.SemanticRuleSpec, 0, len(semRules))
+			for _, r := range semRules {
+				if r.Analyzer == "go.lean-trusted" && !bundle.ProfileIncludesAnalyzer(profile, r.Analyzer) {
+					continue
+				}
+				filtered = append(filtered, r)
+			}
+			semRules = filtered
+		}
 		rep.Summary.RulesEvaluated += len(semRules)
 		if len(semRules) > 0 {
 			semDiags, semErr := drv.RunSemanticChecks(ctx, ir.SemanticCheckRequest{
@@ -280,7 +294,7 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) *report.Report {
 	// headroom so polite cross-session waiting does not falsely trigger profile timeout
 	// while verifier.Run still bounds active execution to profDur.
 	timeoutCheckCtx := ctx
-	if req.RunVerifiers && e.opts.RunVerifiers != nil {
+	if req.RunVerifiers && (e.opts.RunVerifiersWithEvidence != nil || e.opts.RunVerifiers != nil) {
 		verifyCtx := ctx
 		if profDur > 0 {
 			if waitBudget := verifierGateWaitBudget(os.Getenv); waitBudget > 0 {
@@ -290,9 +304,22 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) *report.Report {
 			}
 		}
 		timeoutCheckCtx = verifyCtx
-		vResults, affectedFeats, vErr := e.opts.RunVerifiers(verifyCtx, wsInfo.RootDir, bundle, wsInfo, profile)
+		var (
+			vResults        []report.VerificationResult
+			affectedFeats   []string
+			toolchainDigest string
+			vErr            error
+		)
+		if e.opts.RunVerifiersWithEvidence != nil {
+			vResults, affectedFeats, toolchainDigest, vErr = e.opts.RunVerifiersWithEvidence(verifyCtx, wsInfo.RootDir, bundle, wsInfo, profile)
+		} else {
+			vResults, affectedFeats, vErr = e.opts.RunVerifiers(verifyCtx, wsInfo.RootDir, bundle, wsInfo, profile)
+		}
 		rep.Verifications = vResults
 		rep.AffectedFeatures = affectedFeats
+		if toolchainDigest != "" {
+			rep.Digests.ToolchainDigest = toolchainDigest
+		}
 		if vErr != nil {
 			rep.Status = report.StatusIncomplete
 			rep.ExitCode = classifyErrExit(verifyCtx, vErr)
