@@ -14,8 +14,9 @@ func NewDefaultEngine() *engine.Engine {
 	builtinPacks, _, _ := packs.LoadBuiltin()
 	builtinCards, _ := conventions.LoadBuiltin()
 	return engine.New(engine.Options{
-		BuiltinPacks: builtinPacks,
-		BuiltinCards: builtinCards,
-		RunVerifiers: verifier.Run,
+		BuiltinPacks:             builtinPacks,
+		BuiltinCards:             builtinCards,
+		RunVerifiers:             verifier.Run,
+		RunVerifiersWithEvidence: verifier.RunWithEvidence,
 	})
 }

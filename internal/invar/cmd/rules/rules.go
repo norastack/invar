@@ -57,6 +57,16 @@ func BuiltinRuleCatalog() []RuleDescriptor {
 			Remediation: "Fix the underlying violation or register a time-bounded entry in .invar/exceptions.yaml.",
 		},
 		{
+			ID:          "INV-FORMAL-LEAN-TRUSTED",
+			Title:       "Forbid unregistered //lean:trusted formal-proof escape hatches in go2lean rings",
+			Severity:    report.SeverityError,
+			Phase:       report.PhasePerEdit,
+			Analyzer:    "go.lean-trusted",
+			Source:      "builtin",
+			Rationale:   "Each //lean:trusted directive assumes a function contract as an unproved Lean axiom, weakening formal proof guarantees.",
+			Remediation: "Prove the function without //lean:trusted, or register a time-bounded approval entry in .invar/exceptions.yaml.",
+		},
+		{
 			ID:          "INV-ARCH-UNCLAIMED",
 			Title:       "100% Unit Ownership across cmd/, internal/, and pkg/",
 			Severity:    report.SeverityError,

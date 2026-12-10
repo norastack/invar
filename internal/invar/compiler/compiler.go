@@ -76,6 +76,9 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 		)
 	}
 	b.ArchitectureDigest = report.HashBytes(archBytes)
+	if err := validateVerifiersAndProfiles(&b.Config, &b.Architecture); err != nil {
+		return nil, err
+	}
 
 	// 3. Load repo-local .invar/packs/**/pack.yaml
 	repoPacks, err := LoadPacksFromFS(contractFS, ".invar/packs")
@@ -617,6 +620,11 @@ func (b *CompiledBundle) CompileSemanticRules(lang string, maxPhase report.Phase
 			})
 		}
 	}
+	// 4. Built-in formal verification trusted-site check when formal.go2lean is enabled
+	if lang == "go" && b.IsFormalGo2LeanEnabled() && PhaseIncluded(report.PhasePerEdit, maxPhase) {
+		out = append(out, b.formalLeanTrustedRule())
+	}
+
 	return out
 }
 

@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-10
+goal: Add an opt-in, default-off formal.go2lean verifier with explicit
+  fail-closed semantics and sealed evidence

@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"go/types"
+	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -43,6 +46,7 @@ func SupportedAnalyzers() []string {
 		"go.options-hygiene",
 		"go.no-init-func",
 		"go.interface-assertion",
+		"go.lean-trusted",
 	}
 }
 
@@ -96,6 +100,8 @@ func (d *Driver) RunSemanticChecks(ctx context.Context, req ir.SemanticCheckRequ
 			diags = append(diags, evalE2EHygiene(req.RootDir, rule, targetFilter)...)
 		case "go.interface-assertion":
 			diags = append(diags, evalInterfaceAssertions(req.RootDir, pkgs, rule, targetFilter)...)
+		case "go.lean-trusted":
+			diags = append(diags, evalLeanTrusted(req.RootDir, pkgs, req.Graph, rule, targetFilter)...)
 		default:
 			diags = append(diags, evalTypedAST(req.RootDir, pkgs, rule, targetFilter)...)
 		}
@@ -169,6 +175,149 @@ func evalCommentMarker(pg *ir.ProjectGraph, rule ir.SemanticRuleSpec, targetFilt
 		}
 	}
 	return diags
+}
+
+func evalLeanTrusted(rootDir string, pkgs []*packages.Package, pg *ir.ProjectGraph, rule ir.SemanticRuleSpec, targetFilter map[string]bool) []report.Diagnostic {
+	if pg == nil {
+		return nil
+	}
+	arch, _ := rule.Params["architecture"].(*compiler.ArchitectureMap)
+	engineName, _ := rule.Params["engine"].(string)
+	if engineName == "" {
+		engineName = compiler.FormalEngineGo2Lean
+	}
+
+	// Index loaded AST files by slash-normalized relative path for symbol anchoring.
+	type parsedFile struct {
+		fset *token.FileSet
+		file *ast.File
+	}
+	astIndex := make(map[string]parsedFile)
+	for _, pkg := range pkgs {
+		for i, astFile := range pkg.Syntax {
+			if i >= len(pkg.CompiledGoFiles) {
+				break
+			}
+			rel := toRelSlash(rootDir, pkg.CompiledGoFiles[i])
+			astIndex[rel] = parsedFile{fset: pkg.Fset, file: astFile}
+		}
+	}
+	loadParsed := func(relFile string) (parsedFile, bool) {
+		if pf, ok := astIndex[relFile]; ok {
+			return pf, true
+		}
+		abs := filepath.Join(rootDir, filepath.FromSlash(relFile))
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, abs, nil, parser.ParseComments)
+		if err != nil || f == nil {
+			return parsedFile{}, false
+		}
+		pf := parsedFile{fset: fset, file: f}
+		astIndex[relFile] = pf
+		return pf, true
+	}
+
+	unitIDs := make([]string, 0, len(pg.Units))
+	for id := range pg.Units {
+		unitIDs = append(unitIDs, id)
+	}
+	sort.Strings(unitIDs)
+
+	var diags []report.Diagnostic
+	for _, id := range unitIDs {
+		u := pg.Units[id]
+		if arch != nil && !check.IsFormalRing(arch, u.RelDir, engineName) {
+			continue
+		}
+		perFileSymCount := make(map[string]int)
+		for _, m := range u.Markers {
+			if !check.IsLeanTrustedComment(m.Text) {
+				continue
+			}
+			if len(targetFilter) > 0 && !targetFilter[m.File] {
+				continue
+			}
+			if arch == nil && !matchesRuleFile(rule, m.File, targetFilter) {
+				continue
+			}
+			baseSym := fmt.Sprintf("lean:trusted@L%d", m.Line)
+			if pf, ok := loadParsed(m.File); ok {
+				if declSym := findNearestDeclSymbol(pf.fset, pf.file, m.Line); declSym != "" {
+					baseSym = "lean:trusted:" + declSym
+				}
+			}
+			key := m.File + "\x00" + baseSym
+			perFileSymCount[key]++
+			sym := baseSym
+			if perFileSymCount[key] > 1 {
+				sym = fmt.Sprintf("%s#%d", baseSym, perFileSymCount[key])
+			}
+			diags = append(diags, makeRuleDiag(rule, u.ID, m.File, m.Line, sym,
+				fmt.Sprintf("Unregistered //lean:trusted directive at %s:%d assumes contract without formal proof", m.File, m.Line)))
+		}
+	}
+	return diags
+}
+
+func findNearestDeclSymbol(fset *token.FileSet, file *ast.File, line int) string {
+	if fset == nil || file == nil {
+		return ""
+	}
+	bestNextLine := 0
+	bestNextSym := ""
+	for _, decl := range file.Decls {
+		startLine := fset.Position(decl.Pos()).Line
+		endLine := fset.Position(decl.End()).Line
+		sym := declSymbolName(decl)
+		if sym == "" {
+			continue
+		}
+		if line >= startLine && line <= endLine {
+			return sym
+		}
+		if startLine >= line && (bestNextLine == 0 || startLine < bestNextLine) {
+			bestNextLine = startLine
+			bestNextSym = sym
+		}
+	}
+	return bestNextSym
+}
+
+func declSymbolName(decl ast.Decl) string {
+	switch d := decl.(type) {
+	case *ast.FuncDecl:
+		if d.Recv != nil && len(d.Recv.List) > 0 {
+			return fmt.Sprintf("(%s).%s", exprTypeName(d.Recv.List[0].Type), d.Name.Name)
+		}
+		return d.Name.Name
+	case *ast.GenDecl:
+		for _, spec := range d.Specs {
+			switch s := spec.(type) {
+			case *ast.TypeSpec:
+				return s.Name.Name
+			case *ast.ValueSpec:
+				if len(s.Names) > 0 {
+					return s.Names[0].Name
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func exprTypeName(expr ast.Expr) string {
+	switch t := expr.(type) {
+	case *ast.Ident:
+		return t.Name
+	case *ast.StarExpr:
+		return "*" + exprTypeName(t.X)
+	case *ast.IndexExpr:
+		return exprTypeName(t.X)
+	case *ast.IndexListExpr:
+		return exprTypeName(t.X)
+	default:
+		return ""
+	}
 }
 
 func evalForbiddenImport(pg *ir.ProjectGraph, rule ir.SemanticRuleSpec, targetFilter map[string]bool) []report.Diagnostic {

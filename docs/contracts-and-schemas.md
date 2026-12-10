@@ -101,7 +101,25 @@ spec:
       phase: completion
       analyzers: ["@ci", external.govulncheck]
       verifiers: [codegen.verify, go.build-all, go.test-race, feature.all]
+
+  # 可选：显式 Opt-in 形式化验证器配置（默认关闭；仅允许已知可配置 ID；默认对接 kitproj/go2lean v0.5.0）
+  verifiers:
+    formal.go2lean:
+      enabled: false                 # 缺省为 false；需同时满足 enabled: true + ring 声明 formal.engine: go2lean + profile 列出 formal.go2lean 三重开关
+      command: ["go2lean"]           # 支持字符串或字符串列表（如 ["go", "tool", "go2lean"]），无 shell 执行
+      version: "v0.5.0"              # 可选：强校验 go2lean 版本，不匹配直接 FAIL（fail-closed）
+      timeout: 5m                    # 单步超时上限（默认 5m，并受 profile 剩余 budget 约束）
+      options:
+        proveArgs: ["check"]         # 可选：覆盖证明子命令参数（默认 ["check"]，对应 kitproj/go2lean）
+        diffArgs: ["run-diff"]       # 可选：覆盖差分测试子命令参数
+        versionArgs: ["version"]     # 可选：覆盖版本探测参数
+        lakeManifest: "lean/lake-manifest.json"  # 可选：显式指定 lake-manifest.json 路径
 ```
+
+> **Verifier ID 强校验与版本兼容说明**：
+> - `profiles.<p>.verifiers` 仅接受内置 ID（`codegen.verify`、`go.build-affected`、`go.test-affected`、`go.build-all`、`go.test-race`、`feature.affected-fast`、`feature.affected-ci`、`feature.all`）及可配置 ID（`formal.go2lean`）；拼写错误在编译阶段即阻断报错，并在编辑距离 ≤ 2 时给出相近建议。
+> - `formal.go2lean` 严禁配置在 `pre-write`、`edit`、`fast` 或 `phase` 为 `pre-write` / `per-edit` 的 profile 中（编译报错）。
+> - 因为 `DecodeStrictYAML` 启用了 `KnownFields(true)`，若仓库启用了 `spec.verifiers` 或 `rings.<r>.formal`，**旧版 `invar` 会直接编译报错而非假绿**；如需回滚至未支持该字段的旧版 `invar`，必须先从 `.invar/config.yaml` 与 `.invar/architecture.yaml` 移除对应字段。
 
 ---
 
@@ -183,6 +201,8 @@ spec:
         domain:
           paths: ["internal/channel", "internal/channel/identity", "internal/channel/lease"]
           purity: foundational-only  # 仅允许 stdlib + foundationalAllowlist
+          # formal:                  # 可选：为纯净核心环显式开启形式化验证（当前仅支持 engine: go2lean）
+          #   engine: go2lean
         application:
           paths: ["internal/channel/engine/**", "internal/channel/render/**", "internal/channel/manager/**"]
           allowRings: [domain]
@@ -405,6 +425,7 @@ spec:
 | `INV-ARCH-HEX` | 六边形环向违规 | `per-edit (T2)` / `completion (T3)` | 违反 `domain ← ports ← application ← {adapters, drivers, stores}` 或同层横向穿透 |
 | `INV-ARCH-CYCLE` | 包级依赖环 | `per-edit (T2)` / `completion (T3)` | 模块依赖图出现直接或传递循环引用 |
 | `INV-NO-ESCAPE-HATCH` | 非法行内抑制符 | `per-edit (T2)` / `completion (T3)` | 源码中出现未在 `exceptions.yaml` 审批登记的行内 `//nolint`、`@ts-ignore` 等 |
+| `INV-FORMAL-LEAN-TRUSTED` | 未登记形式化公理逃生舱 | `per-edit (T2)` / `completion (T3)` | 开启 `formal.go2lean` 且存在 opted-in ring 时，环内 Go 文件（含 `*_test.go`）出现未在 `exceptions.yaml` 登记的 `//lean:trusted` 指令（不可被行内注释抑制） |
 | `INV-ARCH-ORPHAN` | 组合根不可达死代码 | `completion (T3)` | 新建 Adapter / Provider / API 包在任务收尾时仍未被对应 `cmd/<binary>` 或注册入口可达引用 |
 | `INV-PACK-COMPANION-MISSING` | 伴生文件 / 产物缺失 | `completion (T3)` | `PatternPack` 要求配齐的伴生文件或 `manifests/crd/*.yaml` 在任务收尾时仍未补齐 |
 
@@ -462,7 +483,19 @@ spec:
     "packsDigest": "sha256:7d31aa09bc...",
     "policyDigest": "sha256:c82b4410ef...",
     "trustedPolicyRef": "origin/main",
+    "toolchainDigest": "sha256:9f86d08188...",
     "evidenceDigest": "sha256:e3b0c44298..."
+  },
+  "summary": {
+    "unitsAnalyzed": 12,
+    "rulesEvaluated": 19,
+    "errors": 0,
+    "warnings": 0,
+    "baselined": 0,
+    "verifiersPassed": 2,
+    "verifiersFailed": 0,
+    "verifiersSkipped": 1,
+    "durationMs": 2460
   },
   "archDiff": {
     "hasChanges": false
@@ -471,7 +504,19 @@ spec:
   "diagnostics": [],
   "verifications": [
     { "verifierId": "codegen.verify", "status": "PASS", "durationMs": 1840 },
-    { "verifierId": "go.test-affected", "featureId": "FEAT-CHANNEL-FEISHU", "status": "PASS", "durationMs": 620 }
+    { "verifierId": "go.test-affected", "featureId": "FEAT-CHANNEL-FEISHU", "status": "PASS", "durationMs": 620 },
+    {
+      "verifierId": "formal.go2lean",
+      "status": "SKIP",
+      "proofKind": "formal",
+      "output": "no-affected-formal-units",
+      "durationMs": 0
+    }
   ]
 }
 ```
+
+> **增量化兼容约定（`invar.dev/v1alpha1`）**：
+> - `status: "SKIP"` 仅允许出现在单条 `verifications[]` 记录中，**永不作为顶层 `Report.status`**；`SKIP` 为中性结果，计入 `summary.verifiersSkipped`（为 0 时省略），不影响退出码，且必须在 `output` 给出跳过原因（如 `disabled`、`no-formal-rings`、`no-affected-formal-units`）。
+> - `VerificationResult` 新增可选字段 `proofKind`（形式化验证为 `"formal"`）、`metrics`（`theoremsProved`、`differentialCases` 尽力解析，解析失败自动省略不影响 PASS/FAIL；`trustedCount` 统计作用域内全部 `//lean:trusted` 数量，含已豁免站点）及 `artifacts`。
+> - `digests.toolchainDigest` 仅在形式化验证器实际执行时输出（为 `go2lean` 版本、Lean 工具链版本与 `lake-manifest.json` 哈希或 `"none"` 的 SHA-256），并参与 `evidenceDigest` 计算；未启用形式化验证时省略所有新增字段，与旧版 `evidenceDigest` 字节级完全一致。

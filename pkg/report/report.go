@@ -30,6 +30,8 @@ const (
 	StatusPass       Status = "PASS"
 	StatusFail       Status = "FAIL"
 	StatusIncomplete Status = "INCOMPLETE"
+	// StatusSkip is valid only on individual VerificationResult entries, never as top-level Report.Status.
+	StatusSkip Status = "SKIP"
 )
 
 // Phase classifies when an invariant is enforced in the T0-T3 workflow.
@@ -62,19 +64,21 @@ type Digests struct {
 	PacksDigest        string `json:"packsDigest,omitempty"`
 	PolicyDigest       string `json:"policyDigest"`
 	TrustedPolicyRef   string `json:"trustedPolicyRef,omitempty"`
+	ToolchainDigest    string `json:"toolchainDigest,omitempty"`
 	EvidenceDigest     string `json:"evidenceDigest"`
 }
 
 // Summary aggregates execution counts and wall-clock latency.
 type Summary struct {
-	UnitsAnalyzed   int   `json:"unitsAnalyzed"`
-	RulesEvaluated  int   `json:"rulesEvaluated"`
-	Errors          int   `json:"errors"`
-	Warnings        int   `json:"warnings"`
-	Baselined       int   `json:"baselined"`
-	VerifiersPassed int   `json:"verifiersPassed"`
-	VerifiersFailed int   `json:"verifiersFailed"`
-	DurationMs      int64 `json:"durationMs"`
+	UnitsAnalyzed    int   `json:"unitsAnalyzed"`
+	RulesEvaluated   int   `json:"rulesEvaluated"`
+	Errors           int   `json:"errors"`
+	Warnings         int   `json:"warnings"`
+	Baselined        int   `json:"baselined"`
+	VerifiersPassed  int   `json:"verifiersPassed"`
+	VerifiersFailed  int   `json:"verifiersFailed"`
+	VerifiersSkipped int   `json:"verifiersSkipped,omitempty"`
+	DurationMs       int64 `json:"durationMs"`
 }
 
 // Diagnostic represents one actionable architectural or semantic finding.
@@ -116,15 +120,26 @@ func (d *Diagnostic) EnsureFingerprint() {
 	}
 }
 
-// VerificationResult captures the outcome of one behavioral verifier (build, test, codegen, feature).
+// VerificationMetrics holds optional quantitative counts emitted by formal or behavioral verifiers.
+// Pointer fields distinguish a parsed zero from an unavailable/unparseable metric (omitted in JSON).
+type VerificationMetrics struct {
+	TheoremsProved    *int `json:"theoremsProved,omitempty"`
+	DifferentialCases *int `json:"differentialCases,omitempty"`
+	TrustedCount      *int `json:"trustedCount,omitempty"`
+}
+
+// VerificationResult captures the outcome of one behavioral or formal verifier.
 type VerificationResult struct {
-	VerifierID string   `json:"verifierId"`
-	FeatureID  string   `json:"featureId,omitempty"`
-	Status     Status   `json:"status"`
-	Targets    []string `json:"targets,omitempty"`
-	Command    string   `json:"command,omitempty"`
-	Output     string   `json:"output,omitempty"`
-	DurationMs int64    `json:"durationMs"`
+	VerifierID string               `json:"verifierId"`
+	FeatureID  string               `json:"featureId,omitempty"`
+	Status     Status               `json:"status"`
+	ProofKind  string               `json:"proofKind,omitempty"`
+	Targets    []string             `json:"targets,omitempty"`
+	Command    string               `json:"command,omitempty"`
+	Output     string               `json:"output,omitempty"`
+	Metrics    *VerificationMetrics `json:"metrics,omitempty"`
+	Artifacts  []string             `json:"artifacts,omitempty"`
+	DurationMs int64                `json:"durationMs"`
 }
 
 // ArchChange represents one structural delta between base and working .invar/ contracts.
@@ -228,11 +243,14 @@ func (r *Report) Finalize(failOnWarn bool, duration time.Duration) {
 			errs++
 		}
 	}
-	var vPass, vFail int
+	var vPass, vFail, vSkip int
 	for _, v := range r.Verifications {
-		if v.Status == StatusPass {
+		switch v.Status {
+		case StatusPass:
 			vPass++
-		} else {
+		case StatusSkip:
+			vSkip++
+		default:
 			vFail++
 		}
 	}
@@ -241,6 +259,7 @@ func (r *Report) Finalize(failOnWarn bool, duration time.Duration) {
 	r.Summary.Baselined = baselined
 	r.Summary.VerifiersPassed = vPass
 	r.Summary.VerifiersFailed = vFail
+	r.Summary.VerifiersSkipped = vSkip
 	r.Summary.DurationMs = duration.Milliseconds()
 
 	if r.Status == StatusIncomplete {
@@ -267,28 +286,30 @@ func (r *Report) Finalize(failOnWarn bool, duration time.Duration) {
 
 func (r *Report) computeEvidenceDigest() string {
 	type canonical struct {
-		Status        Status               `json:"status"`
-		Profile       string               `json:"profile"`
-		Scope         string               `json:"scope"`
-		Snapshot      string               `json:"snapshot"`
-		ArchDigest    string               `json:"archDigest"`
-		PacksDigest   string               `json:"packsDigest"`
-		PolicyDigest  string               `json:"policyDigest"`
-		TrustedRef    string               `json:"trustedRef"`
-		Diagnostics   []Diagnostic         `json:"diagnostics"`
-		Verifications []VerificationResult `json:"verifications"`
+		Status          Status               `json:"status"`
+		Profile         string               `json:"profile"`
+		Scope           string               `json:"scope"`
+		Snapshot        string               `json:"snapshot"`
+		ArchDigest      string               `json:"archDigest"`
+		PacksDigest     string               `json:"packsDigest"`
+		PolicyDigest    string               `json:"policyDigest"`
+		TrustedRef      string               `json:"trustedRef"`
+		ToolchainDigest string               `json:"toolchainDigest,omitempty"`
+		Diagnostics     []Diagnostic         `json:"diagnostics"`
+		Verifications   []VerificationResult `json:"verifications"`
 	}
 	payload, _ := json.Marshal(canonical{
-		Status:        r.Status,
-		Profile:       r.Profile,
-		Scope:         r.Scope,
-		Snapshot:      r.Digests.WorkspaceSnapshot,
-		ArchDigest:    r.Digests.ArchitectureDigest,
-		PacksDigest:   r.Digests.PacksDigest,
-		PolicyDigest:  r.Digests.PolicyDigest,
-		TrustedRef:    r.Digests.TrustedPolicyRef,
-		Diagnostics:   r.Diagnostics,
-		Verifications: r.Verifications,
+		Status:          r.Status,
+		Profile:         r.Profile,
+		Scope:           r.Scope,
+		Snapshot:        r.Digests.WorkspaceSnapshot,
+		ArchDigest:      r.Digests.ArchitectureDigest,
+		PacksDigest:     r.Digests.PacksDigest,
+		PolicyDigest:    r.Digests.PolicyDigest,
+		TrustedRef:      r.Digests.TrustedPolicyRef,
+		ToolchainDigest: r.Digests.ToolchainDigest,
+		Diagnostics:     r.Diagnostics,
+		Verifications:   r.Verifications,
 	})
 	sum := sha256.Sum256(payload)
 	return "sha256:" + hex.EncodeToString(sum[:])

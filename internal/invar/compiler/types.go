@@ -30,9 +30,22 @@ type Config struct {
 }
 
 type ConfigSpec struct {
-	Drivers    []DriverConfig         `yaml:"drivers"`
-	Governance GovernanceConfig       `yaml:"governance"`
-	Profiles   map[string]ProfileSpec `yaml:"profiles"`
+	Drivers    []DriverConfig            `yaml:"drivers"`
+	Governance GovernanceConfig          `yaml:"governance"`
+	Verifiers  map[string]VerifierConfig `yaml:"verifiers,omitempty"`
+	Profiles   map[string]ProfileSpec    `yaml:"profiles"`
+}
+
+// CommandArgs accepts either a single executable path string or a string argument slice in YAML.
+type CommandArgs []string
+
+// VerifierConfig configures an opt-in configurable verifier (such as "formal.go2lean").
+type VerifierConfig struct {
+	Enabled bool           `yaml:"enabled,omitempty"`
+	Command CommandArgs    `yaml:"command,omitempty"`
+	Version string         `yaml:"version,omitempty"`
+	Timeout string         `yaml:"timeout,omitempty"`
+	Options map[string]any `yaml:"options,omitempty"`
 }
 
 type DriverConfig struct {
@@ -122,15 +135,21 @@ type ComponentSpec struct {
 	Rings          map[string]RingSpec `yaml:"rings,omitempty"`
 }
 
+// FormalSpec opts a component ring into a formal verification engine.
+type FormalSpec struct {
+	Engine string `yaml:"engine"`
+}
+
 type RingSpec struct {
-	Paths                          []string `yaml:"paths"`
-	ExcludePaths                   []string `yaml:"excludePaths,omitempty"`
-	Purity                         string   `yaml:"purity,omitempty"` // stdlib-only | foundational-only | unrestricted
-	AllowRings                     []string `yaml:"allowRings,omitempty"`
-	AllowExternal                  []string `yaml:"allowExternal,omitempty"`
-	ForbidExternal                 []string `yaml:"forbidExternal,omitempty"`
-	IsolateSiblings                bool     `yaml:"isolateSiblings,omitempty"`
-	RequireReachableFromComposedBy bool     `yaml:"requireReachableFromComposedBy,omitempty"`
+	Paths                          []string    `yaml:"paths"`
+	ExcludePaths                   []string    `yaml:"excludePaths,omitempty"`
+	Purity                         string      `yaml:"purity,omitempty"` // stdlib-only | foundational-only | unrestricted
+	AllowRings                     []string    `yaml:"allowRings,omitempty"`
+	AllowExternal                  []string    `yaml:"allowExternal,omitempty"`
+	ForbidExternal                 []string    `yaml:"forbidExternal,omitempty"`
+	IsolateSiblings                bool        `yaml:"isolateSiblings,omitempty"`
+	RequireReachableFromComposedBy bool        `yaml:"requireReachableFromComposedBy,omitempty"`
+	Formal                         *FormalSpec `yaml:"formal,omitempty"`
 }
 
 type IsolationGroup struct {

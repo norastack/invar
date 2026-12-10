@@ -227,7 +227,7 @@ func evaluateEdge(bundle *compiler.CompiledBundle, pg *ir.ProjectGraph, edge ir.
 	}
 
 	// 3f. Hexagonal / Component Ring Purity & Ring Direction (INV-ARCH-PURE, INV-ARCH-HEX)
-	comp, ringName, ringSpec := locateComponentRing(arch, edge.FromRelDir)
+	comp, ringName, ringSpec := check.LocateComponentRing(arch, edge.FromRelDir)
 	if comp != nil {
 		// Component-wide forbidExternal (matches external import path OR repo import path)
 		if check.MatchAnyGlob(comp.ForbidExternal, edge.ToTarget) || (edge.ToRelDir != "" && check.MatchAnyGlob(comp.ForbidExternal, edge.ToRelDir)) {
@@ -313,7 +313,7 @@ func evaluateEdge(bundle *compiler.CompiledBundle, pg *ir.ProjectGraph, edge ir.
 
 			// Intra-component ring-to-ring dependency direction & sibling isolation
 			if !edge.IsExternal && !edge.IsStdlib && edge.ToRelDir != "" {
-				targetComp, targetRing, _ := locateComponentRing(arch, edge.ToRelDir)
+				targetComp, targetRing, _ := check.LocateComponentRing(arch, edge.ToRelDir)
 				if targetComp != nil && targetComp.Name == comp.Name && targetRing != "" {
 					if targetRing != ringName {
 						if !containsStr(ringSpec.AllowRings, targetRing) {
@@ -602,46 +602,6 @@ func detectCycles(pg *ir.ProjectGraph) []report.Diagnostic {
 		}
 	}
 	return diags
-}
-
-func locateComponentRing(arch *compiler.ArchitectureMap, relDir string) (*compiler.ComponentSpec, string, *compiler.RingSpec) {
-	for i := range arch.Spec.Components {
-		comp := &arch.Spec.Components[i]
-		if relDir != comp.Root && !strings.HasPrefix(relDir, comp.Root+"/") && !check.MatchGlob(comp.Root, relDir) {
-			continue
-		}
-		// Match most specific ring (exact path match before wildcard /**)
-		var matchedName string
-		var matchedSpec *compiler.RingSpec
-		bestScore := -1
-		ringNames := make([]string, 0, len(comp.Rings))
-		for rn := range comp.Rings {
-			ringNames = append(ringNames, rn)
-		}
-		sort.Strings(ringNames)
-		for _, rn := range ringNames {
-			rs := comp.Rings[rn]
-			if check.MatchAnyGlob(rs.ExcludePaths, relDir) {
-				continue
-			}
-			for _, pat := range rs.Paths {
-				if check.MatchGlob(pat, relDir) {
-					score := len(strings.TrimSuffix(pat, "/**")) * 2
-					if !strings.Contains(pat, "*") {
-						score += 1000
-					}
-					if score > bestScore {
-						bestScore = score
-						matchedName = rn
-						rsCopy := rs
-						matchedSpec = &rsCopy
-					}
-				}
-			}
-		}
-		return comp, matchedName, matchedSpec
-	}
-	return nil, "", nil
 }
 
 func siblingBucket(ringPatterns []string, relDir string) string {
