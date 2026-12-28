@@ -1,0 +1,11 @@
+apiVersion: invar.dev/v1alpha1
+kind: FeatureMap
+metadata: {name: consumers}
+spec:
+  features:
+    - id: PUBLIC-CONSUMER
+      title: Run the independent consumer contract
+      owners: ["pkg/**/*.go", "go.mod", "go.sum", "storage/**", "apiserver/**", "manager/**", "internal/sample/**", "cmd/sample/**"]
+      verifiers:
+        - profile: task
+          command: ["go", "test", "-count=1", "./contract"]

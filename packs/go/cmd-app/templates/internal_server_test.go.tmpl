@@ -1,3 +1,17 @@
+{{- if and .goutils (eq .variant "oneshot-command") -}}
+package {{ .service_lower }}
+
+import (
+	"io"
+	"testing"
+)
+
+func TestExecute(t *testing.T) {
+	if err := (&Config{}).Execute(io.Discard); err != nil {
+		t.Fatal(err)
+	}
+}
+{{ else -}}
 package {{ .service_lower }}_test
 
 import (
@@ -67,3 +81,4 @@ func TestTwoPhaseAssemblyLIFORollbackAndIdempotentClose(t *testing.T) {
 		t.Fatalf("expected LIFO shutdown order %v, got %v", wantOrder, order)
 	}
 }
+{{ end -}}

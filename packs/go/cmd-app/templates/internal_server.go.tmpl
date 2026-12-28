@@ -1,3 +1,19 @@
+{{- if and .goutils (eq .variant "oneshot-command") -}}
+package {{ .service_lower }}
+
+import "io"
+
+const Name = "{{ .binary }}"
+
+// Config holds validated command inputs.
+type Config struct{}
+
+// Execute performs one task and returns its outcome to the entry point.
+func (cfg *Config) Execute(out io.Writer) error {
+	// SLOT: write the result and propagate any failure.
+	return nil
+}
+{{ else -}}
 // Package {{ .service_lower }} implements two-phase assembly and lifecycle management for {{ .binary }}.
 package {{ .service_lower }}
 
@@ -145,3 +161,4 @@ func (s *Server) Close() error {
 	})
 	return s.closeErr
 }
+{{ end -}}

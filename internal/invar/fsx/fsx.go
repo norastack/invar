@@ -435,6 +435,13 @@ func (m *MemFS) MaterializeToDisk(dir string) error {
 	})
 }
 
+// Flush persists only staged files after all template and anchor checks succeed.
+func (o *OverlayFS) Flush() error {
+	return o.mem.WalkFiles("", func(rel string, data []byte) error {
+		return o.base.WriteFile(rel, data, 0o644)
+	})
+}
+
 func (o *OverlayFS) ReadFile(relPath string) ([]byte, error) {
 	if b, err := o.mem.ReadFile(relPath); err == nil {
 		return b, nil

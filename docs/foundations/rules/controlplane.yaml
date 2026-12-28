@@ -1,0 +1,13 @@
+apiVersion: invar.dev/v1alpha1
+kind: ArchitectureMap
+metadata: {name: framework}
+spec:
+  globalInvariants:
+    requireFullUnitOwnership: true
+    claimedPaths: [storage, apiserver, manager]
+  externalDependencies:
+    confined:
+      - id: FOUNDATION-NO-PRODUCT
+        packages: ["github.com/{LiangNing7,norastack}/{nora,kai,nexorax}/**", "example.com/controlplane/**"]
+        allowIn: []
+        remediation: Accept an application callback or descriptor.

@@ -17,6 +17,7 @@ spec:
     imports:
       - "go.uber.org/automaxprocs/**"
       - "github.com/LiangNing7/goutils/pkg/app"
+      - "github.com/norastack/goutils/pkg/app"
   playbooks:
     - id: two-phase-assembly
       title: "Two-Phase Server Assembly: CompletedOptions + etcd/Wire LIFO Unwind"

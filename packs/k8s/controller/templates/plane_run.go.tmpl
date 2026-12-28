@@ -1,0 +1,38 @@
+package plane
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/norastack/controlplane/apiserver"
+	"github.com/norastack/controlplane/manager"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/rest"
+)
+
+// Run starts the manager only after the server accepts requests.
+func Run(ctx context.Context, endpoint string, ready func(*rest.Config)) error {
+	server, clients := apiserver.NewScheme(), runtime.NewScheme()
+	AddToScheme(server, true)
+	AddToScheme(clients, false)
+	cfg := apiserver.Config{Storage: StorageConfig(endpoint, server)}
+	cfg.OnReady = func(ctx context.Context, conn *rest.Config) error {
+		if ready != nil {
+			ready(conn)
+		}
+		if err := manager.Run(ctx, conn, ManagerOptions(clients),
+			// +invar:wiring:begin controllers
+			// +invar:wiring:end controllers
+		); err != nil {
+			return fmt.Errorf("run.go Run/manager.Run: %w", err)
+		}
+		return nil
+	}
+	if err := apiserver.Run(ctx, cfg,
+		// +invar:wiring:begin api-groups
+		// +invar:wiring:end api-groups
+	); err != nil {
+		return fmt.Errorf("run.go Run/apiserver.Run: %w", err)
+	}
+	return nil
+}

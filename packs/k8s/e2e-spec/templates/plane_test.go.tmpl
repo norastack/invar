@@ -1,0 +1,12 @@
+package plane_test
+
+import (
+	"testing"
+
+	plane "{{ .modulePath }}/{{ .entry }}"
+	contract "{{ .contractPath }}"
+)
+
+func Test{{ .kind_pascal }}(t *testing.T) {
+	contract.Check(t, plane.Run)
+}

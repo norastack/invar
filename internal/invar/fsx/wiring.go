@@ -86,12 +86,12 @@ func applyAnchorPatch(relPath, src, anchor, dedupKey, snippet string) (string, P
 		trimmed := strings.TrimSpace(line)
 		if trimmed == beginMarker {
 			if beginIdx >= 0 {
-				return "", "", fmt.Errorf("%s: duplicate wiring anchor begin marker %q", relPath, anchor)
+				return "", "", fmt.Errorf("%s:%d: duplicate wiring anchor begin marker %q (first line %d): keep one begin/end pair", relPath, i+1, anchor, beginIdx+1)
 			}
 			beginIdx = i
 		} else if trimmed == endMarker {
 			if endIdx >= 0 {
-				return "", "", fmt.Errorf("%s: duplicate wiring anchor end marker %q", relPath, anchor)
+				return "", "", fmt.Errorf("%s:%d: duplicate wiring anchor end marker %q (first line %d): keep one begin/end pair", relPath, i+1, anchor, endIdx+1)
 			}
 			endIdx = i
 		}
@@ -101,7 +101,7 @@ func applyAnchorPatch(relPath, src, anchor, dedupKey, snippet string) (string, P
 		return src, PatchMissingAnchor, nil
 	}
 	if beginIdx < 0 || endIdx < 0 || endIdx <= beginIdx {
-		return "", "", fmt.Errorf("%s: malformed wiring anchor %q (begin line=%d, end line=%d)", relPath, anchor, beginIdx+1, endIdx+1)
+		return "", "", fmt.Errorf("%s: malformed wiring anchor %q (begin line=%d, end line=%d): restore one ordered begin/end pair", relPath, anchor, beginIdx+1, endIdx+1)
 	}
 
 	cleanSnippet := strings.ReplaceAll(snippet, "\r\n", "\n")

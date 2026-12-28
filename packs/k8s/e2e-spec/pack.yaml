@@ -2,7 +2,7 @@ apiVersion: invar.dev/v1alpha1
 kind: PatternPack
 metadata:
   name: k8s/e2e-spec
-  version: 1.0.0
+  version: 1.1.0
   summary: "Kubernetes black-box control-plane E2E test suite (clientset + namespace isolation + Eventually convergence + idempotent cleanup)"
   languages: [go]
   cardFile: card.md
@@ -13,6 +13,10 @@ spec:
   decisionContract:
     summary: "E2E specs exercise the live control-plane loop (served API -> persistence -> controller reconcile -> status convergence) as a black box."
     requiredFacts:
+      - id: controlplane
+        askWhenMissing: "Is this a single-version consumer of the local controlplane framework?"
+        purpose: "Call an independent black-box contract with the real Run entry"
+        default: "Keep the standalone scaffold unless explicitly selected"
       - id: target_resource
         askWhenMissing: "Which served Kind is under test, and is it namespace-scoped or cluster-scoped?"
         default: "namespaced"
@@ -27,24 +31,49 @@ spec:
       file: references/e2e-convergence.md
 
   scaffold:
+    defaultVariant: default
+    variants:
+      - name: controlplane
+        summary: "Call an independent black-box contract with the real Run entry"
+        requiresExternalModules: true
+        protectedPaths: ["${entry}/${kind_snake}_e2e_test.go", "${entry}/${kind_snake}_registration_test.go"]
+        wiringSteps:
+          - "Ensure contractPath exports Check(t, Run) for this resource. Exercise storage, restart, status and deletion against temporary etcd."
+      - name: default
+        summary: "Use the existing standalone scaffold"
     params:
       group:      { type: string, required: true }
       kind:       { type: pascal_ident, required: true }
       e2eRoot:    { type: path, default: "test/e2e" }
       modulePath: { type: string, default: "example.com/app" }
+      entry: { type: path, default: "plane" }
+      contractPath: { type: string, default: "example.com/controlplane/contract" }
     outputs:
+      - template: templates/plane_registration_test.go.tmpl
+        to: "${entry}/${kind_snake}_registration_test.go"
+        role: plumbing
+        skipIfExists: true
+        onlyVariants: [controlplane]
+      - template: templates/plane_test.go.tmpl
+        to: "${entry}/${kind_snake}_e2e_test.go"
+        role: plumbing
+        onlyVariants: [controlplane]
+        skipIfExists: true
       - template: templates/suite_helper.go.tmpl
         to: "${e2eRoot}/suite_helper.go"
         role: plumbing
         skipIfExists: true
+        onlyVariants: [default]
       - template: templates/spec_test.go.tmpl
         to: "${e2eRoot}/${kind_snake}_e2e_test.go"
         role: slot
+        onlyVariants: [default]
     editableSlots:
       - id: SLOT-E2E-CONVERGENCE-SPEC
         path: "${e2eRoot}/${kind_snake}_e2e_test.go"
         symbols: ["TestE2E${kind_pascal}Convergence"]
         instruction: "Create resource in an isolated namespace, poll observed status via PollUntilConverged/Eventually (never time.Sleep), and register idempotent cleanup"
+        onlyVariants: [default]
     protectedPlumbing:
       paths:
         - "${e2eRoot}/suite_helper.go"

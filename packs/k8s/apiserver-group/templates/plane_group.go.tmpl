@@ -1,0 +1,33 @@
+package plane
+
+import (
+	"github.com/norastack/controlplane/apiserver"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+)
+
+var GV = schema.GroupVersion{Group: "{{ .group_lower }}.{{ .domain }}", Version: "{{ .version }}"}
+
+// AddToScheme installs external types for clients and external plus internal types for storage.
+func AddToScheme(s *runtime.Scheme, server bool) {
+	objects := []runtime.Object{
+		// +invar:wiring:begin known-types
+		// +invar:wiring:end known-types
+	}
+	s.AddKnownTypes(GV, objects...)
+	metav1.AddToGroupVersion(s, GV)
+	if server {
+		s.AddKnownTypes(schema.GroupVersion{Group: GV.Group, Version: runtime.APIVersionInternal}, objects...)
+	}
+}
+
+func Group() apiserver.Group {
+	return apiserver.Group{
+		Version: GV,
+		Resources: []apiserver.Resource{
+			// +invar:wiring:begin resources
+			// +invar:wiring:end resources
+		},
+	}
+}

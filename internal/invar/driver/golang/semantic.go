@@ -444,6 +444,22 @@ func isKlogPkgPath(pkgPath string) bool {
 		strings.HasSuffix(pkgPath, "/klog/v2") || strings.HasSuffix(pkgPath, "/klog")
 }
 
+// A package named errorsx alone does not imply a fluent error API.
+func hasCauseMethod(info *types.Info, call *ast.CallExpr) bool {
+	t := info.TypeOf(call)
+	if t == nil {
+		return false
+	}
+	method, _, _ := types.LookupFieldOrMethod(t, false, nil, "WithCause")
+	fn, ok := method.(*types.Func)
+	if !ok {
+		return false
+	}
+	sig := fn.Signature()
+	return sig.Params().Len() == 1 && types.Identical(sig.Params().At(0).Type(), types.Universe.Lookup("error").Type()) &&
+		sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), t)
+}
+
 func checkErrorWrap(pkg *packages.Package, file *ast.File, relFile string, rule ir.SemanticRuleSpec) []report.Diagnostic {
 	var diags []report.Diagnostic
 	errIface := types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
@@ -483,8 +499,8 @@ func checkErrorWrap(pkg *packages.Package, file *ast.File, relFile string, rule 
 		pkgPath, sym := resolvedCallSymbol(pkg.TypesInfo, call)
 
 		// 1. errorsx.New(code, reason, format, args...) formatting an error value without .WithCause(...)
-		if (pkgPath == "github.com/LiangNing7/goutils/pkg/errorsx" || strings.HasSuffix(pkgPath, "/errorsx")) &&
-			sym == "New" && len(call.Args) >= 4 && !withCauseCalls[call] {
+		if strings.HasSuffix(pkgPath, "/errorsx") && sym == "New" && len(call.Args) >= 4 &&
+			!withCauseCalls[call] && hasCauseMethod(pkg.TypesInfo, call) {
 			for _, arg := range call.Args[3:] {
 				if implementsErrorType(pkg.TypesInfo, arg, errIface) {
 					line := pkg.Fset.Position(call.Pos()).Line

@@ -244,15 +244,29 @@ type PackReferenceSpec struct {
 }
 
 type ParamSchema struct {
-	Type     string `yaml:"type" json:"type"`
-	Required bool   `yaml:"required,omitempty" json:"required,omitempty"`
-	Default  any    `yaml:"default,omitempty" json:"default,omitempty"`
+	GoModules map[string][]string `yaml:"goModules,omitempty" json:"goModules,omitempty"`
+	Type      string              `yaml:"type" json:"type"`
+	Required  bool                `yaml:"required,omitempty" json:"required,omitempty"`
+	Default   any                 `yaml:"default,omitempty" json:"default,omitempty"`
 }
 
 type PackVariantSpec struct {
-	Name      string `yaml:"name" json:"name"`
-	Summary   string `yaml:"summary" json:"summary"`
-	WhenToUse string `yaml:"whenToUse,omitempty" json:"whenToUse,omitempty"`
+	RequiresExternalModules bool     `yaml:"requiresExternalModules,omitempty" json:"requiresExternalModules,omitempty"`
+	ProtectedPaths          []string `yaml:"protectedPaths,omitempty" json:"protectedPaths,omitempty"`
+	WiringSteps             []string `yaml:"wiringSteps,omitempty" json:"wiringSteps,omitempty"`
+	Name                    string   `yaml:"name" json:"name"`
+	Summary                 string   `yaml:"summary" json:"summary"`
+	WhenToUse               string   `yaml:"whenToUse,omitempty" json:"whenToUse,omitempty"`
+}
+
+// VariantSpec returns the optional overrides for a resolved variant.
+func (s *PackScaffoldSpec) VariantSpec(name string) PackVariantSpec {
+	for _, v := range s.Variants {
+		if v.Name == name {
+			return v
+		}
+	}
+	return PackVariantSpec{}
 }
 
 type PackActionSpec struct {
@@ -278,6 +292,7 @@ type PackScaffoldSpec struct {
 
 // WiringPatchSpec declares an idempotent marker-anchored insertion into a Plumbing wiring file.
 type WiringPatchSpec struct {
+	Required     bool     `yaml:"required,omitempty" json:"required,omitempty"`
 	ID           string   `yaml:"id" json:"id"`
 	File         string   `yaml:"file" json:"file"`
 	Anchor       string   `yaml:"anchor" json:"anchor"`

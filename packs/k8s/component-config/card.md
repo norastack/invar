@@ -1,4 +1,4 @@
-# PatternPack: `k8s/component-config` (`v1.0.0`)
+# PatternPack: `k8s/component-config` (`v1.1.0`)
 
 Replaces `k8s-controller-config` with machine-enforced two-level controller-manager ComponentConfig (`shared` and `domain` variants).
 
@@ -11,3 +11,7 @@ Replaces `k8s-controller-config` with machine-enforced two-level controller-mana
 3. **Internal ⇄ `v1beta1` Pair**:
    - Internal `types.go`: zero `json` tags (`PACK-COMPCFG-INTERNAL-NO-JSON`).
    - External `v1beta1/types.go`: explicit `json` tags (`PACK-COMPCFG-VERSIONED-JSON`) and pointerized optional scalars so explicit `0`/`false`/`""` survive `latest.Default()`.
+
+## Local framework variant
+
+Use `--variant controlplane` with a single entry directory (`-p entry=plane` by default). Map the endpoint and client scheme to framework options. See docs/foundations for the four commands and supported test setup. This path needs a pinned framework workspace and live tests. Keep the default for independent projects.

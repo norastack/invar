@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-29
+goal: Generate and exercise the S3 Go service and control plane consumers

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/norastack/invar/internal/invar/compiler"
+	"github.com/norastack/invar/internal/invar/driver/golang"
 	"github.com/norastack/invar/internal/invar/fsx"
 	"github.com/norastack/invar/internal/invar/tpl"
 	"github.com/norastack/invar/internal/invar/verifier"
@@ -152,6 +153,26 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 	if err != nil {
 		return nil, fmt.Errorf("pack %q scaffold parameters: %w", packName, err)
 	}
+	var dependencySteps []string
+	for name, schema := range p.Spec.Scaffold.Params {
+		if len(schema.GoModules) == 0 {
+			continue
+		}
+		data, readErr := wsFS.ReadFile("go.mod")
+		if readErr != nil && !os.IsNotExist(readErr) {
+			return nil, fmt.Errorf("read go.mod: %w", readErr)
+		}
+		choice, _ := params[name].(string)
+		selected, step, selectErr := golang.SelectModule(data, schema.GoModules, choice, opts.DryRun)
+		if selectErr != nil {
+			return nil, fmt.Errorf("pack %q parameter %s: %w", packName, name, selectErr)
+		}
+		params[name] = selected
+		if step != "" {
+			dependencySteps = append(dependencySteps, step)
+		}
+	}
+	sort.Strings(dependencySteps)
 	if variant != "" {
 		params["variant"] = variant
 	}
@@ -159,7 +180,9 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 		params["action"] = action
 	}
 
-	fm := fsx.NewFileManager(wsFS, opts.Force, opts.DryRun)
+	// Validate the entire plan on the same overlay for both preview and apply.
+	staged := fsx.NewOverlayFS(wsFS)
+	fm := fsx.NewFileManager(staged, opts.Force, false)
 	var created, patched, skipped, fallbacks []string
 	patchedSet := make(map[string]bool)
 
@@ -227,6 +250,9 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 				patched = append(patched, destRel)
 			}
 		case fsx.PatchMissingFile, fsx.PatchMissingAnchor:
+			if wp.Required {
+				return nil, fmt.Errorf("%s: missing required wiring anchor %q (%s): restore one begin/end pair in the selected entry and retry --dry-run", destRel, anchor, outcome)
+			}
 			step := tpl.ExpandPlaceholders(wp.FallbackStep, params)
 			if strings.TrimSpace(step) == "" {
 				step = fmt.Sprintf("Manually wire anchor %q into %s (%s)", anchor, destRel, outcome)
@@ -235,6 +261,11 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 		}
 	}
 
+	if !opts.DryRun {
+		if err := staged.Flush(); err != nil {
+			return nil, fmt.Errorf("write scaffold: %w", err)
+		}
+	}
 	res := &report.ScaffoldResult{
 		Pack:            packName,
 		Variant:         variant,
@@ -244,6 +275,7 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 		PatchedFiles:    patched,
 		SkippedFiles:    skipped,
 		WiringFallbacks: fallbacks,
+		WiringChecklist: dependencySteps,
 	}
 	for _, slot := range p.Spec.Scaffold.ActiveSlots(variant, action) {
 		var syms []string
@@ -257,12 +289,19 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 			Instruction: tpl.ExpandPlaceholders(slot.Instruction, params),
 		})
 	}
-	if p.Spec.Scaffold.ProtectedPlumbing != nil {
-		for _, pp := range p.Spec.Scaffold.ProtectedPlumbing.Paths {
-			res.ProtectedPlumbing = append(res.ProtectedPlumbing, tpl.ExpandPlaceholders(pp, params))
-		}
+	v := p.Spec.Scaffold.VariantSpec(variant)
+	paths := v.ProtectedPaths
+	if paths == nil && p.Spec.Scaffold.ProtectedPlumbing != nil {
+		paths = p.Spec.Scaffold.ProtectedPlumbing.Paths
 	}
-	for _, st := range p.Spec.Scaffold.ActiveWiringSteps(action) {
+	for _, pp := range paths {
+		res.ProtectedPlumbing = append(res.ProtectedPlumbing, tpl.ExpandPlaceholders(pp, params))
+	}
+	steps := v.WiringSteps
+	if steps == nil {
+		steps = p.Spec.Scaffold.ActiveWiringSteps(action)
+	}
+	for _, st := range steps {
 		res.WiringChecklist = append(res.WiringChecklist, tpl.ExpandPlaceholders(st, params))
 	}
 	for _, fb := range fallbacks {
@@ -489,7 +528,7 @@ spec:
 	// cannot compile against an empty bare go.mod offline; verify template rendering, idempotent
 	// wiringPatches re-execution, and manifest/edit-phase invariants here while real builds/tests
 	// run in the dedicated integration suite.
-	if entry.Pack.Spec.Scaffold != nil && entry.Pack.Spec.Scaffold.RequiresExternalModules {
+	if entry.Pack.Spec.Scaffold != nil && (entry.Pack.Spec.Scaffold.RequiresExternalModules || entry.Pack.Spec.Scaffold.VariantSpec(variant).RequiresExternalModules) {
 		if len(entry.Pack.Spec.Scaffold.WiringPatches) > 0 {
 			res2, err2 := ScaffoldWithOptions(tmpDir, entry.Name, ScaffoldOptions{
 				Variant: variant,

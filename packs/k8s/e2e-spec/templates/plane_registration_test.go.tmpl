@@ -1,0 +1,63 @@
+package plane_test
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"testing"
+)
+
+// Test{{ .kind_pascal }}Registration checks the explicit variadic arguments of the generated
+// entry. Run this file alone for fast feedback. Test{{ .kind_pascal }} covers the live behavior.
+func Test{{ .kind_pascal }}Registration(t *testing.T) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "run.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range []struct {
+		pkg, factory string
+		fixed        int
+	}{
+		{"apiserver", "Group", 2},
+		{"manager", "{{ .kind_pascal }}Controller", 3},
+	} {
+		found := 0
+		at := fset.Position(file.Pos())
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Name.Name != "Run" || fn.Recv != nil || fn.Body == nil {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "Run" {
+					return true
+				}
+				id, ok := sel.X.(*ast.Ident)
+				if !ok || id.Name != check.pkg {
+					return true
+				}
+				at = fset.Position(call.Pos())
+				for i, arg := range call.Args {
+					reg, ok := arg.(*ast.CallExpr)
+					if !ok || i < check.fixed {
+						continue
+					}
+					name, ok := reg.Fun.(*ast.Ident)
+					if ok && name.Name == check.factory && len(reg.Args) == 0 {
+						found++
+					}
+				}
+				return true
+			})
+		}
+		if found != 1 {
+			t.Errorf("%s Run: expected exactly one %s() argument to %s.Run, got %d", at, check.factory, check.pkg, found)
+		}
+	}
+}
