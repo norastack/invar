@@ -130,3 +130,20 @@ func TestControlPlaneWiring(t *testing.T) {
 		}
 	}
 }
+
+func TestStandaloneStorageSameGroupAndKind(t *testing.T) {
+	root := t.TempDir()
+	params := map[string]any{"group": "sample", "kind": "Sample", "modulePath": "example.org/regression"}
+	if _, err := pack.Scaffold(root, "k8s/apiserver-group", params, false, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "internal/apiserver/registry/sample/sample/storage/storage.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`sampleapi "example.org/regression/pkg/apis/sample"`, "[]sampleapi.Sample", "sample.NewStrategy()"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("storage must distinguish API and registry packages, missing %q", want)
+		}
+	}
+}

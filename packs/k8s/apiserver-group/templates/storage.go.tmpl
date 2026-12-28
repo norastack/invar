@@ -1,8 +1,9 @@
+{{- $sameName := eq .group_lower .kind_lower -}}
 // Package storage binds {{ .kind_pascal }} REST and StatusREST endpoints for {{ .group_lower }}.
 package storage
 
 import (
-	"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}"
+	{{ if $sameName }}{{ .group_lower }}api {{ end }}"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}"
 	"{{ .modulePath }}/{{ .registryRoot }}/{{ .group_lower }}/{{ .kind_lower }}"
 )
 
@@ -51,7 +52,7 @@ func NewREST() (*REST, *StatusREST) {
 }
 
 // ConvertToTable renders {{ .kind_pascal }} items into DeepCopyJSONValue-safe table rows.
-func (r *REST) ConvertToTable(items []{{ .group_lower }}.{{ .kind_pascal }}) []TableRow {
+func (r *REST) ConvertToTable(items []{{ .group_lower }}{{ if $sameName }}api{{ end }}.{{ .kind_pascal }}) []TableRow {
 	rows := make([]TableRow, 0, len(items))
 	for _, item := range items {
 		rows = append(rows, TableRow{
