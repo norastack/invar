@@ -1,5 +1,7 @@
 # Foundation consumer checks
 
+[Local validation results and tested revisions](results.md)
+
 Use an absolute path to a build of tag v0.1.0 for repository checks. Keep the generator under test separate. Run `docs/foundations/check.sh /path/to/stable/invar` from the Invar checkout for temporary positive and negative repositories. These fixtures exercise detection only. Each owner merges the examples with its existing policy.
 
 - Install one of [goutils](rules/goutils.yaml), [framework](rules/controlplane.yaml), [application](rules/consumer.yaml) as the module's `.invar/architecture.yaml`. Enumerate actual pkg paths before enabling full ownership. The ownership check covers cmd, internal and pkg. Top-level storage, apiserver and manager still need explicit review. Inspect every nested module separately.
