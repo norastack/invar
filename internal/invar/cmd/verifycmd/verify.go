@@ -5,6 +5,9 @@ package verifycmd
 
 import (
 	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -33,7 +36,11 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 			if err := cmdutil.ValidateTrustedFlag(cmd); err != nil {
 				return err
 			}
-			rep := f.Engine().Check(cmd.Context(), engine.CheckRequest{
+			// Verifiers use their own process groups. Forward runner shutdown
+			// through the context so they cannot outlive a cancelled CLI.
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			rep := f.Engine().Check(ctx, engine.CheckRequest{
 				WorkspaceDir:     f.WorkDir(),
 				Profile:          profile,
 				Scope:            scope,
@@ -52,6 +59,7 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 		},
 	}
 
+	cmd.AddCommand(impactCommand(f, ioStreams))
 	cmd.Flags().StringVar(&profile, "profile", "task", "Verification profile (task | ci | release)")
 	cmd.Flags().StringVar(&scope, "scope", "diff", "Evaluation scope (diff | full)")
 	cmd.Flags().StringVar(&baseRef, "base", "", "Base Git ref for diff scoping and arch diff")

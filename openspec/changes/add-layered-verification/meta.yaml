@@ -1,0 +1,43 @@
+change_id: add-layered-verification
+risk_level: L3
+stage: verified
+invar_enabled: true
+acceptance:
+  change_id: add-layered-verification
+  version: noraflow-acceptance-and-research-v1
+  scope: Invar pilot, T0.5, staged checks, trusted PR impact, main verification and release eligibility
+  ids: [R-01, R-02, R-03, CI-01, CI-02, CI-03, CI-04, CI-05, CI-06, CI-07, CI-08, CI-09, CI-10, CI-11, CI-12, CI-13, CI-14]
+  confirmed_by: "用户已审阅该版完整计划并明确要求按计划开始实施，保护论文实验"
+  authorization: implement
+research:
+  - kind: upstream
+    version: noraflow-acceptance-and-research-v1
+    ids: [CI-03, CI-04, CI-14]
+    source: "dorny/paths-filter v3 src/git.ts, linked in design.md"
+    tests: "__tests__/git.test.ts and local TestImpact"
+    history: "Upstream Git compatibility fixes linked in design.md"
+    choice: "Use NUL-delimited paths together with old and current Go package graphs"
+    counterexample: "A moved dependency drops a surviving caller from a single-graph selection"
+    limits: "Single Go module and current build platform"
+  - kind: local
+    version: noraflow-acceptance-and-research-v1
+    ids: [R-01, R-02, R-03]
+    evidence: "Conditional design guide and MCP test in internal/invar/mcpserver/server_test.go"
+  - kind: local
+    version: noraflow-acceptance-and-research-v1
+    ids: [CI-01, CI-02, CI-05, CI-06, CI-07, CI-08, CI-09, CI-10, CI-11, CI-12, CI-13]
+    evidence: "Shared staged hook, process group helper and noraflow .github/ci/test_policy.py and tests/test_delivery.py. Hosted branch policy remains separately administered."
+spec_approved: true
+approval_version: noraflow-acceptance-and-research-v1
+scope_approval: "User approved the pilot plan and requested implementation"
+design_approval: "User approved noraflow-acceptance-and-research v1, then requested review and fixes"
+rollback_approval: "Section 7 of the same approved plan, no external changes"
+verification:
+  full: passed
+  task: passed
+  scope: local
+  trusted_policy: e308659a7fd2e1a224a30e9c3479d8e22145dec6
+  tested_snapshot: "sha256:44bd677221d3e9d3ef6bb557e138264bdae0b2be2ce25842d2f5b1f8ab9ed048"
+  ci_digest: "sha256:9f3cead608eee2ff2ac2d4766c5f19961f02ed11996206f3f166384171f275ba"
+  task_digest: "sha256:bf03a65f73307ce290cbed06aa750bb7f3eb6a76d151ff87079d6d6ca473c0de"
+  eligibility: false

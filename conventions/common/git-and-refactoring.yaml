@@ -3,14 +3,19 @@ kind: ConventionCard
 metadata:
   name: common/git-and-refactoring
   title: "Architectural Integrity, Slot Discipline & Change Hygiene"
-  summary: "Keep plumbing invariant, evolve business logic inside slots, wire every new adapter at composition roots, and surface contract changes via arch diff."
+  summary: "Check local precedents first. For a missing production capability, use the T0.5 production-references playbook before design or scaffolding. Preserve plumbing, wire adapters and review contract changes."
 spec:
   triggers:
     paths: ["**/*"]
+  playbooks:
+    - id: production-references
+      title: "T0.5 · Research production implementations on GitHub"
+      whenToRead: "After explicit acceptance and T0, before design or generation, when no local implementation, approved dependency or PatternPack covers the required behavior and failure modes."
+      file: playbooks/production-references.md
   rules:
     - id: ARCH-WORKFLOW-001
       level: mandatory
-      summary: "Before creating a new package or API group, run invar_arch_map or invar new <pack> so unit ownership and plumbing are established upfront."
+      summary: "Before creating a package or API group, inspect ownership with invar_arch_map and review available patterns before generating files."
 
     - id: ARCH-WORKFLOW-002
       level: mandatory
@@ -19,3 +24,7 @@ spec:
     - id: ARCH-WORKFLOW-003
       level: recommended
       summary: "When a task legitimately requires a new external SDK or new component, update .invar/architecture.yaml and include invar arch diff in the review summary."
+
+    - id: ARCH-WORKFLOW-004
+      level: mandatory
+      summary: "After acceptance, when local precedents do not cover a production capability, research comparable GitHub implementations and tests before choosing a design. Record acceptance IDs, versions, failure history, what transfers, what does not, and the local failure tests. Disclose missing evidence."

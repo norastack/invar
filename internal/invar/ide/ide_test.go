@@ -127,6 +127,10 @@ func TestIDEInitGitHookFreshRepoAndIdempotency(t *testing.T) {
 	}
 
 	invarHookPath := filepath.Join(tmp, ".invar", "hooks", "pre-commit")
+	staged, err := os.ReadFile(invarHookPath)
+	if err != nil || !strings.Contains(string(staged), "--cached") || strings.Contains(string(staged), "--profile fast") {
+		t.Fatalf("expected index-only pre-commit, got %s (%v)", staged, err)
+	}
 	invarInfo, err := os.Stat(invarHookPath)
 	if err != nil {
 		t.Fatalf("expected .invar/hooks/pre-commit to exist: %v", err)

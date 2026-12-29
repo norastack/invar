@@ -26,11 +26,15 @@ This repository is governed by **Invar** (`.invar/` + `~/.invar/`). Follow the f
 - **Tests:** `make test` (`go test -race -count=1 ./...`).
 - **Verification Gates (T3 / CI Parity):**
   - Task gate: `./_output/invar verify --profile task --base origin/main` (or `invar verify --profile task --base origin/main`).
-  - CI gate (matches `.github/workflows/ci.yml`): `./_output/invar verify --profile ci --trusted-policy-ref origin/main`.
+  - Local CI parity gate: `./_output/invar verify --profile ci --trusted-policy-ref origin/main`.
 - **Toolchain Note:** `Makefile` automatically falls back to `~/.g/go/bin/go` when `go` is not in `PATH`; for direct `go` commands in non-login shells, include `~/.g/go/bin` in `PATH`.
+
+For staged checks, trusted PR impact, main-only full verification and artifact eligibility see [layered verification](docs/guide/layered-verification.md).
 
 ## Engineering Workflow (`noraflow` + OpenSpec)
 
+- **Before risk routing or resuming:** Inspect read-only context. Translate ambiguous requests into observable, versioned acceptance criteria. Ask one unresolved decision at a time and wait for explicit confirmation before writing plans, opening worktrees or implementing. Only exact mechanical edits preserving behavior, contracts and permissions may simplify. Honor plan-only scope. Match the confirmed revision before resuming.
+- **After confirmation:** Use the production-references playbook for gaps before design. Capture local or upstream tests and failures. Re-align on changed commitments. Verify each ID with fresh evidence and critical negative controls. Escalate independent recurrences and first severe incidents to their owning mechanism.
 - **Risk Tiering (`noraflow`):**
   - **L1 Fast** (localized docs, copy, isolated low-risk fixes with no contract change): branch from `origin/main` and run `noraflow-build` → `noraflow-verify` → `noraflow-ship` (no `openspec/changes/` entry required).
   - **L2 Standard** (features, multi-file changes, CLI/MCP/analyzer behavior updates): run `noraflow-start` → `noraflow-spec` (`openspec/changes/<change-id>/` with `proposal.md`, Delta `specs/`, `design.md`, `tasks.md`, passing `openspec validate <change-id> --strict --no-interactive`) → pre-coding approval → `noraflow-build` → `noraflow-verify` → `noraflow-ship`.

@@ -5,6 +5,7 @@ package ide
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -287,7 +288,7 @@ func buildReviewCommandMD() string {
 }
 
 func buildCommitCommandMD() string {
-	return `Before creating a Git commit, execute ` + "`invar verify --profile task --scope diff`" + `. Proceed with committing only when Invar reports ` + "`PASS (exit 0)`" + `.
+	return `Before creating a Git commit, execute ` + "`bash .invar/hooks/pre-commit`" + `. Proceed with committing only when the staged checks return ` + "`PASS (exit 0)`" + `.
 `
 }
 
@@ -333,12 +334,11 @@ esac
 `, bin)
 }
 
+//go:embed pre-commit
+var stagedHook string
+
 func buildGitPreCommitScript(bin string) string {
-	return fmt.Sprintf(`#!/usr/bin/env bash
-set -euo pipefail
-export PATH="$HOME/.local/bin:$HOME/go/bin:$HOME/.g/go/bin:/usr/local/go/bin:$PATH"
-exec %s check --profile fast --scope diff
-`, bin)
+	return strings.Replace(stagedHook, "'invar'", "'"+strings.ReplaceAll(bin, "'", `'"'"'`)+"'", 1)
 }
 
 func buildGitHookManagedBlock() string {
