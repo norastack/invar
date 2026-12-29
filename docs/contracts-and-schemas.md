@@ -520,3 +520,23 @@ spec:
 > - `status: "SKIP"` 仅允许出现在单条 `verifications[]` 记录中，**永不作为顶层 `Report.status`**；`SKIP` 为中性结果，计入 `summary.verifiersSkipped`（为 0 时省略），不影响退出码，且必须在 `output` 给出跳过原因（如 `disabled`、`no-formal-rings`、`no-affected-formal-units`）。
 > - `VerificationResult` 新增可选字段 `proofKind`（形式化验证为 `"formal"`）、`metrics`（`theoremsProved`、`differentialCases` 尽力解析，解析失败自动省略不影响 PASS/FAIL；`trustedCount` 统计作用域内全部 `//lean:trusted` 数量，含已豁免站点）及 `artifacts`。
 > - `digests.toolchainDigest` 仅在形式化验证器实际执行时输出（为 `go2lean` 版本、Lean 工具链版本与 `lake-manifest.json` 哈希或 `"none"` 的 SHA-256），并参与 `evidenceDigest` 计算；未启用形式化验证时省略所有新增字段，与旧版 `evidenceDigest` 字节级完全一致。
+
+## Direct provider packages (v1alpha1)
+
+The [minimal producer and consumer](../internal/invar/compiler/testdata/provider) are executable fixtures. All documents have one YAML document, exact kind and apiVersion, strict fields and no inherited policy.
+
+* `invar/manifest.yaml` is a PackageManifest. metadata.name is the namespace. spec.module is the Go import path. compatibility.moduleVersions lists **exact** supported versions (`local` only for a development build). Optional compatibility.conflicts lists alternate module paths that must not coexist. requires.capabilities accepts module-selection, protected-paths, wiring-patches and parameter-validation. Unknown requirements need an engine upgrade. exports.packs points at directories containing pack.yaml. exports.conventions points at YAML cards. IDs must equal metadata.name inside each asset and use the publisher namespace.
+* Only relative, slash-separated file names are valid. A pack owns its cardFile (default card.md), references/*.md and templates/ used by outputs and wiring. A card owns playbooks/*.md relative to the card. Template inheritance, links, provider verifiers and implicit directory imports are forbidden. Set commands and component bindings in the consumer. Review generated code before execution.
+* A module's `.invar/dependencies.yaml` (Dependencies) opts in. Empty spec.dependencies keeps generic packs. Each name selects at least one exact pack or convention. source is a local Git directory, a credential-free HTTPS Git URL, or the module path for same-version Go sources. path defaults to invar. version is auto (selected Go version), a tag or a commit. In a multi-module checkout use -C for each target module. Missing declarations retain legacy selection.
+* `.invar/dependencies.lock` (DependencyLock) fixes sorted requests, selected module versions, go.mod digest, immutable revisions, capability lists and SHA-256 of every reachable file. Prepare via `deps sync`, review before committing. Only `deps update NAME` replaces one request. `deps sync --locked` may populate INVAR_CACHE (default user cache under invar), never write the lock. Use --trusted-policy-ref REF for baseline preparation. Other catalog operations are offline.
+* Set INVAR_WORK to an explicit Workspace file for local development. Relative workspace filenames resolve from the target module. spec.replace maps selected names to export directories relative to the file. Unset to return to locked inputs. Workspaces never authorize lock writes or trusted verification. Local code selection and local pack selection are separate. A local source does not establish published compatibility.
+* `blueprint apply` supports ordered spec.steps (pack, optional variant, action and params). A steps-only document leaves project policy in the consumer's hands. JSON reports include origin, output digests, slots, patches and protected files. Preview never writes. Review a changed plan before applying it.
+
+For a failing example use [bad.yaml](../internal/invar/compiler/testdata/provider/bad.yaml). Changing the export ID, pointing a reference outside its pack, adding a verifier, or requesting an unknown capability must also fail before scaffold writes.
+
+
+### Provider input validation
+
+Use the parameter-validation capability for scaffold parameters with `pattern` (a whole-string Go regular expression), `reserved` (disallowed exact values), `go_package` (the normalized package identifier must be importable) or `go_import` (a valid Go import path). Use `requiredFiles` for prerequisites and `requiredContent` for literal checks after placeholder expansion. A required wiring patch must render nonempty content. External `pack test` returns STATIC after syntax and asset checks. The consumer separately authorizes and runs application tests.
+
+CLI check, verify, deps and policy validate reject an explicitly empty --trusted-policy-ref. MCP invar_check and invar_verify accept the same revision as trustedPolicyRef. Historical diffs use the committed go.mod. Trusted verification compares the baseline lock to the candidate go.mod.

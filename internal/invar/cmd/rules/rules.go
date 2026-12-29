@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	cmdutil "github.com/norastack/invar/internal/invar/cmd/util"
-	"github.com/norastack/invar/internal/invar/workspace"
+
 	"github.com/norastack/invar/pkg/report"
 )
 
@@ -180,65 +180,64 @@ func BuiltinRuleCatalog() []RuleDescriptor {
 }
 
 // CollectAllRules merges built-in catalog entries with workspace policies, PatternPacks, and ConventionCards.
-func CollectAllRules(f cmdutil.Factory) []RuleDescriptor {
+func CollectAllRules(f cmdutil.Factory) ([]RuleDescriptor, error) {
 	byID := make(map[string]RuleDescriptor)
 	for _, r := range BuiltinRuleCatalog() {
 		byID[r.ID] = r
 	}
 
 	ctx := context.Background()
-	wsInfo, err := workspace.Discover(ctx, f.WorkDir(), "")
-	if err == nil {
-		if bundle, _, loadErr := f.Engine().LoadBundle(ctx, wsInfo.RootDir, ""); loadErr == nil {
-			for _, pb := range bundle.Policies {
-				for _, r := range pb.Spec.Rules {
-					byID[r.ID] = RuleDescriptor{
-						ID:          r.ID,
-						Title:       r.Title,
-						Severity:    nonEmpty(r.Severity, report.SeverityError),
-						Phase:       nonEmptyPhase(r.Phase, report.PhasePerEdit),
-						Analyzer:    r.Analyzer,
-						Source:      "policy:" + pb.Metadata.Name,
-						Rationale:   r.Rationale,
-						Remediation: r.Remediation,
-						Examples:    r.Examples,
-					}
-				}
+	bundle, err := f.Engine().Browse(ctx, f.WorkDir())
+	if err != nil {
+		return nil, err
+	}
+	for _, pb := range bundle.Policies {
+		for _, r := range pb.Spec.Rules {
+			byID[r.ID] = RuleDescriptor{
+				ID:          r.ID,
+				Title:       r.Title,
+				Severity:    nonEmpty(r.Severity, report.SeverityError),
+				Phase:       nonEmptyPhase(r.Phase, report.PhasePerEdit),
+				Analyzer:    r.Analyzer,
+				Source:      "policy:" + pb.Metadata.Name,
+				Rationale:   r.Rationale,
+				Remediation: r.Remediation,
+				Examples:    r.Examples,
 			}
-			for _, pack := range bundle.Packs {
-				for _, inv := range pack.Spec.Invariants {
-					byID[inv.ID] = RuleDescriptor{
-						ID:          inv.ID,
-						Title:       fmt.Sprintf("[%s] %s", pack.Metadata.Name, inv.Kind),
-						Severity:    nonEmpty(inv.Severity, report.SeverityError),
-						Phase:       nonEmptyPhase(inv.Phase, report.PhaseCompletion),
-						Analyzer:    inv.Kind,
-						Source:      "pack:" + pack.Metadata.Name,
-						Rationale:   inv.Rationale,
-						Remediation: inv.Remediation,
-					}
-				}
+		}
+	}
+	for _, pack := range bundle.Packs {
+		for _, inv := range pack.Spec.Invariants {
+			byID[inv.ID] = RuleDescriptor{
+				ID:          inv.ID,
+				Title:       fmt.Sprintf("[%s] %s", pack.Metadata.Name, inv.Kind),
+				Severity:    nonEmpty(inv.Severity, report.SeverityError),
+				Phase:       nonEmptyPhase(inv.Phase, report.PhaseCompletion),
+				Analyzer:    inv.Kind,
+				Source:      "pack:" + pack.Metadata.Name,
+				Rationale:   inv.Rationale,
+				Remediation: inv.Remediation,
 			}
-			for _, card := range bundle.Cards {
-				for _, cr := range card.Spec.Rules {
-					if cr.Check == nil {
-						continue
-					}
-					byID[cr.ID] = RuleDescriptor{
-						ID:          cr.ID,
-						Title:       cr.Summary,
-						Severity:    report.SeverityError,
-						Phase:       nonEmptyPhase(cr.Check.Phase, report.PhasePerEdit),
-						Analyzer:    cr.Check.Analyzer,
-						Source:      "card:" + card.Metadata.Name,
-						Rationale:   cr.Summary,
-						Remediation: cr.Remediation,
-						Examples: map[string]string{
-							"good": cr.GoodExample,
-							"bad":  cr.BadExample,
-						},
-					}
-				}
+		}
+	}
+	for _, card := range bundle.Cards {
+		for _, cr := range card.Spec.Rules {
+			if cr.Check == nil {
+				continue
+			}
+			byID[cr.ID] = RuleDescriptor{
+				ID:          cr.ID,
+				Title:       cr.Summary,
+				Severity:    report.SeverityError,
+				Phase:       nonEmptyPhase(cr.Check.Phase, report.PhasePerEdit),
+				Analyzer:    cr.Check.Analyzer,
+				Source:      "card:" + card.Metadata.Name,
+				Rationale:   cr.Summary,
+				Remediation: cr.Remediation,
+				Examples: map[string]string{
+					"good": cr.GoodExample,
+					"bad":  cr.BadExample,
+				},
 			}
 		}
 	}
@@ -252,7 +251,7 @@ func CollectAllRules(f cmdutil.Factory) []RuleDescriptor {
 	for _, k := range keys {
 		out = append(out, byID[k])
 	}
-	return out
+	return out, nil
 }
 
 // NewCommand constructs `invar rules`.
@@ -274,7 +273,10 @@ func newListCmd(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 		Use:   "list",
 		Short: "List all active built-in, policy, PatternPack, and ConventionCard rules",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			all := CollectAllRules(f)
+			all, err := CollectAllRules(f)
+			if err != nil {
+				return err
+			}
 			if output == "json" {
 				enc := json.NewEncoder(ioStreams.Out)
 				enc.SetIndent("", "  ")
@@ -298,7 +300,11 @@ func newExplainCmd(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comman
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target := strings.TrimSpace(args[0])
-			for _, r := range CollectAllRules(f) {
+			all, err := CollectAllRules(f)
+			if err != nil {
+				return err
+			}
+			for _, r := range all {
 				if strings.EqualFold(r.ID, target) {
 					if output == "json" {
 						enc := json.NewEncoder(ioStreams.Out)

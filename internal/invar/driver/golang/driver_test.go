@@ -437,6 +437,9 @@ func Fatalf(format string, args ...any) {}
 func Exit(args ...any)                  {}
 `)
 
+	write("thirdparty/errorsx/lib.go", `package errorsx
+func New(code int, reason, format string, args ...any) error { return nil }
+`)
 	write("pkg/errorsx/errorsx.go", `package errorsx
 
 type ErrorX struct{}
@@ -461,6 +464,7 @@ import (
 	"log/slog"
 
 	"example.com/feedbacktest/pkg/errorsx"
+ other "example.com/feedbacktest/thirdparty/errorsx"
 	"example.com/feedbacktest/pkg/klog/v2"
 	"example.com/feedbacktest/pkg/metav1"
 )
@@ -491,7 +495,8 @@ func CrashAndTruncateErrors(cause error) error {
 	if cause == nil {
 		klog.Fatalf("fatal: %v", cause)
 	}
-	_ = errorsx.New(500, "Internal", "failed: %v", cause)
+	_ = other.New(500, "Internal", "unrelated: %v", cause)
+ _ = errorsx.New(500, "Internal", "failed: %v", cause)
 	_ = errorsx.New(500, "Internal", "wrapped properly: %v", cause).WithCause(cause)
 	_ = fmt.Errorf("%w: %w", ErrBad, cause)
 	return fmt.Errorf("%w: %v", ErrBad, cause)

@@ -24,12 +24,26 @@ func FuncMap() template.FuncMap {
 	}
 }
 
-// Render executes a Go text/template with FuncMap() and strict missingkey=error.
-func Render(name, src string, data map[string]any) ([]byte, error) {
-	enriched := EnrichParams(data)
+// Validate checks template syntax without executing template actions.
+func Validate(name, src string) error {
+	_, err := parse(name, src)
+	return err
+}
+
+func parse(name, src string) (*template.Template, error) {
 	t, err := template.New(name).Option("missingkey=error").Funcs(FuncMap()).Parse(src)
 	if err != nil {
 		return nil, fmt.Errorf("parse template %s: %w", name, err)
+	}
+	return t, nil
+}
+
+// Render executes a Go text/template with FuncMap() and strict missingkey=error.
+func Render(name, src string, data map[string]any) ([]byte, error) {
+	enriched := EnrichParams(data)
+	t, err := parse(name, src)
+	if err != nil {
+		return nil, err
 	}
 	var buf bytes.Buffer
 	if err := t.Execute(&buf, enriched); err != nil {

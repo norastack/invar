@@ -1,0 +1,7 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata: {name: demo/style, title: Greeting style}
+spec:
+  triggers: {paths: [hello.txt]}
+  playbooks: [{id: greeting, title: Greetings, whenToRead: Before writing, file: playbooks/greeting.md}]
+  rules: [{id: DEMO-01, level: recommended, summary: Use a short greeting.}]

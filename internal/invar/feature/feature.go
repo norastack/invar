@@ -73,11 +73,20 @@ func AnalyzeAffected(bundle *compiler.CompiledBundle, pg *ir.ProjectGraph, chang
 		}
 	}
 
+	return MatchImpact(bundle, changedFiles, impactedDirs)
+}
+
+// MatchImpact matches actual changed paths and previously computed package
+// impact, including removed edges from earlier snapshots.
+func MatchImpact(bundle *compiler.CompiledBundle, changedFiles []string, impactedDirs map[string]bool) []AffectedFeature {
+	if bundle == nil || bundle.Features == nil {
+		return nil
+	}
 	var out []AffectedFeature
-	for _, feat := range feats {
+	for _, feat := range bundle.Features.Spec.Features {
 		directHit := ""
 		for _, cf := range changedFiles {
-			if check.MatchAnyGlob(feat.Owners, filepath.ToSlash(cf)) {
+			if check.MatchAnyGlob(feat.Owners, filepath.ToSlash(cf)) || check.MatchAnyGlob(feat.Entrypoints, filepath.ToSlash(cf)) {
 				directHit = filepath.ToSlash(cf)
 				break
 			}

@@ -35,6 +35,9 @@ func newValidateCmd(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comma
 		Use:   "validate",
 		Short: "Strictly validate .invar/ contract schemas, bindings, and exception timestamps",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := cmdutil.ValidateTrustedFlag(cmd); err != nil {
+				return err
+			}
 			ctx := cmd.Context()
 			wsInfo, err := workspace.Discover(ctx, f.WorkDir(), "")
 			if err != nil {

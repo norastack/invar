@@ -1,4 +1,4 @@
-# PatternPack: `k8s/apiserver-group` (`v2.0.0`)
+# PatternPack: `k8s/apiserver-group` (`v2.1.0`)
 
 Replaces separate `k8s-crd-api` and `k8s-apiserver-rest` workflows with one unified, machine-governed Hub-and-Spoke API + Aggregated APIServer REST storage pack.
 
@@ -21,3 +21,7 @@ Choose **`k8s/apiserver-group`** (`<group>.<domain>`, e.g. `agent.nora.io`, `ai.
 3. **Codegen & Doc Integrity**: Never hand-write `zz_generated.*` (`PACK-APISERVER-GENERATED-HEADER`). Every exported API type, constant, function, and struct field begins its doc comment with its exact identifier (`PACK-APISERVER-EXPORTED-DOCS`).
 
 Expand `invar pack explain k8s/apiserver-group --section crd-api-design` or `--section apiserver-rest-wiring` for full `k8s.io/apimachinery` and `k8s.io/apiserver` production idioms.
+
+## Local framework variant
+
+Use `--variant controlplane` with a single entry directory (`-p entry=plane` by default). Register a cluster-scoped single-version group and storage resources. See docs/foundations for the four commands and supported test setup. This path needs a pinned framework workspace and live tests. Keep the default for independent projects.

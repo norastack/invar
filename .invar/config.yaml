@@ -32,7 +32,7 @@ spec:
       analyzers: ["@fast"]
       verifiers: [go.build-affected, go.test-affected, feature.affected-fast]
     ci:
-      timeout: 10m
+      timeout: 20m
       scope: full
       phase: completion
       analyzers: ["@fast"]

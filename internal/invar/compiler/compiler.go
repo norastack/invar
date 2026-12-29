@@ -2,11 +2,15 @@ package compiler
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,6 +24,9 @@ import (
 
 // CompileOptions supplies extra PatternPack and ConventionCard sources (built-in + user global).
 type CompileOptions struct {
+	Catalog      *Catalog
+	BuiltinFS    fsx.FS
+	Generic      func(map[string]*PatternPack, []ConventionCard) (map[string]*PatternPack, []ConventionCard)
 	Now          time.Time
 	BuiltinPacks map[string]*PatternPack
 	GlobalPacks  map[string]*PatternPack
@@ -35,13 +42,6 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 	b := &CompiledBundle{
 		BaselineSet: make(map[string]struct{}),
 		Packs:       make(map[string]*PatternPack),
-	}
-
-	for k, v := range opts.BuiltinPacks {
-		b.Packs[k] = v
-	}
-	for k, v := range opts.GlobalPacks {
-		b.Packs[k] = v
 	}
 
 	// 1. Load .invar/config.yaml
@@ -80,15 +80,20 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 		return nil, err
 	}
 
-	// 3. Load repo-local .invar/packs/**/pack.yaml
-	repoPacks, err := LoadPacksFromFS(contractFS, ".invar/packs")
-	if err != nil {
-		return nil, err
+	catalog := opts.Catalog
+	if catalog == nil {
+		catalog, err = (Resolution{Contracts: contractFS}).Catalog(context.Background(), opts)
+		if err != nil {
+			return nil, err
+		}
 	}
-	for k, v := range repoPacks {
-		b.Packs[k] = v
-	}
+	b.ExplicitDependencies = catalog.Explicit
+	b.ExplicitVerification = catalog.Explicit
+	b.Packs, b.Cards, b.Dependencies = catalog.Packs, catalog.Cards, catalog.Dependencies
 	b.PacksDigest = hashPacks(b.Packs)
+	if digest := b.DependencyDigest(); digest != "" {
+		b.PacksDigest = report.HashBytes([]byte(b.PacksDigest + digest))
+	}
 
 	// Validate archetypeBindings against loaded PatternPacks
 	for i := range b.Architecture.Spec.ArchetypeBindings {
@@ -106,6 +111,7 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 
 	// 4. Load .invar/policies/*.yaml
 	policyHash := sha256.New()
+	fmt.Fprintf(policyHash, "config:%x\n", sha256.Sum256(cfgBytes))
 	seenRuleIDs := make(map[string]string)
 	err = contractFS.WalkFiles(".invar/policies", func(relPath string, data []byte) error {
 		if !isYAMLFile(relPath) {
@@ -135,43 +141,16 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 		return nil, err
 	}
 
-	// 5. Load ConventionCards (built-in -> global -> .invar/conventions)
-	cardMap := make(map[string]ConventionCard)
-	var cardOrder []string
-	addCard := func(c ConventionCard) {
-		if _, exists := cardMap[c.Metadata.Name]; !exists {
-			cardOrder = append(cardOrder, c.Metadata.Name)
+	for _, card := range b.Cards {
+		if card.Builtin {
+			continue
 		}
-		cardMap[c.Metadata.Name] = c
+		raw, _ := yaml.Marshal(card)
+		fmt.Fprintf(policyHash, "%s:%s:%x\n", card.Tier, card.Metadata.Name, sha256.Sum256(raw))
 	}
-	for _, c := range opts.BuiltinCards {
-		c.Builtin = true
-		if c.Tier == "" {
-			c.Tier = "builtin"
-		}
-		addCard(c)
+	if digest := b.DependencyDigest(); digest != "" {
+		fmt.Fprintln(policyHash, digest)
 	}
-	for _, c := range opts.GlobalCards {
-		if c.Tier == "" {
-			c.Tier = "global"
-		}
-		addCard(c)
-		rawGlobal, _ := yaml.Marshal(c)
-		fmt.Fprintf(policyHash, "global:%s:%x\n", c.Metadata.Name, sha256.Sum256(rawGlobal))
-	}
-	repoCards, err := LoadCardsFromFS(contractFS, ".invar/conventions", "repo")
-	if err != nil {
-		return nil, err
-	}
-	for _, card := range repoCards {
-		addCard(card)
-		rawRepo, _ := yaml.Marshal(card)
-		fmt.Fprintf(policyHash, "repo:%s:%x\n", card.Metadata.Name, sha256.Sum256(rawRepo))
-	}
-	for _, name := range cardOrder {
-		b.Cards = append(b.Cards, cardMap[name])
-	}
-	b.PolicyDigest = "sha256:" + hex.EncodeToString(policyHash.Sum(nil))
 
 	// 6. Load optional .invar/features.yaml
 	if exists, _ := contractFS.Exists(".invar/features.yaml"); exists {
@@ -187,7 +166,10 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 			return nil, err
 		}
 		b.Features = &fm
+		fmt.Fprintf(policyHash, "features:%x\n", sha256.Sum256(featBytes))
 	}
+
+	b.PolicyDigest = "sha256:" + hex.EncodeToString(policyHash.Sum(nil))
 
 	// 7. Load optional .invar/exceptions.yaml
 	if exists, _ := contractFS.Exists(".invar/exceptions.yaml"); exists {
@@ -292,6 +274,9 @@ func LoadPacksFromFS(sourceFS fsx.FS, rootRel string) (map[string]*PatternPack, 
 				ref.Body = string(refBytes)
 			}
 			p.References[ref.ID] = ref.Body
+		}
+		if prev := packs[p.Metadata.Name]; prev != nil {
+			return fmt.Errorf("duplicate pack %s in %s and %s", p.Metadata.Name, prev.SourceDir, dir)
 		}
 		packs[p.Metadata.Name] = &p
 		return nil
@@ -459,25 +444,42 @@ func matchesSelector(allowed []string, actual string) bool {
 
 // ResolvePackParams validates provided parameters against schema and fills default values.
 func ResolvePackParams(schema map[string]ParamSchema, provided map[string]any) (map[string]any, error) {
-	out := make(map[string]any)
-	for k, spec := range schema {
-		if val, ok := provided[k]; ok && val != nil {
-			out[k] = val
-			continue
-		}
-		if spec.Default != nil {
-			out[k] = spec.Default
-			continue
-		}
-		if spec.Required {
-			return nil, fmt.Errorf("missing required parameter %q", k)
+	out := make(map[string]any, len(schema))
+	for _, k := range slices.Sorted(maps.Keys(provided)) {
+		v := provided[k]
+		if _, ok := schema[k]; !ok {
+			if len(schema) > 0 {
+				return nil, fmt.Errorf("unknown parameter %q", k)
+			}
+			out[k] = v
 		}
 	}
-	for k, v := range provided {
-		if _, ok := schema[k]; !ok && len(schema) > 0 {
-			return nil, fmt.Errorf("unknown parameter %q", k)
+	for _, k := range slices.Sorted(maps.Keys(schema)) {
+		spec := schema[k]
+		val := provided[k]
+		if val == nil {
+			val = spec.Default
 		}
-		out[k] = v
+		if val == nil {
+			if spec.Required {
+				return nil, fmt.Errorf("missing required parameter %q", k)
+			}
+			continue
+		}
+		if text, ok := val.(string); ok && slices.Contains(spec.Reserved, text) {
+			return nil, fmt.Errorf("parameter %q value %q is reserved", k, text)
+		}
+		if spec.Pattern != "" {
+			text, ok := val.(string)
+			matches, err := regexp.MatchString("^(?:"+spec.Pattern+")$", text)
+			if err != nil {
+				return nil, fmt.Errorf("parameter %q: %w", k, err)
+			}
+			if !ok || !matches {
+				return nil, fmt.Errorf("parameter %q must match %q", k, spec.Pattern)
+			}
+		}
+		out[k] = val
 	}
 	return out, nil
 }
@@ -727,6 +729,9 @@ func DecodeStrictYAML(filename string, data []byte, out any) error {
 			return fmt.Errorf("%s: empty YAML document", filename)
 		}
 		return fmt.Errorf("%s: schema error: %w", filename, err)
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return fmt.Errorf("%s: expected exactly one YAML document", filename)
 	}
 	return nil
 }

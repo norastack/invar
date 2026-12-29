@@ -35,6 +35,11 @@ type VerifierEvidenceHook func(ctx context.Context, rootDir string, bundle *comp
 
 // Options configures built-in/global PatternPacks, ConventionCards, and Verifiers.
 type Options struct {
+	// Isolated excludes personal catalog layers from synthetic fixtures and repository diffs.
+	Isolated                 bool
+	AssetError               error
+	BuiltinFS                fsx.FS
+	Generic                  func(map[string]*compiler.PatternPack, []compiler.ConventionCard) (map[string]*compiler.PatternPack, []compiler.ConventionCard)
 	BuiltinPacks             map[string]*compiler.PatternPack
 	BuiltinCards             []compiler.ConventionCard
 	RunVerifiers             VerifierHook
@@ -66,6 +71,10 @@ type CheckRequest struct {
 
 // LoadBundle compiles .invar/ from workspace disk or from TrustedPolicyRef when specified.
 func (e *Engine) LoadBundle(ctx context.Context, rootDir, trustedPolicyRef string) (*compiler.CompiledBundle, fsx.FS, error) {
+	return e.load(ctx, rootDir, trustedPolicyRef, trustedPolicyRef != "")
+}
+
+func (e *Engine) load(ctx context.Context, rootDir, trustedPolicyRef string, formal bool) (*compiler.CompiledBundle, fsx.FS, error) {
 	wsFS, err := fsx.NewOsFS(rootDir)
 	if err != nil {
 		return nil, nil, err
@@ -80,19 +89,15 @@ func (e *Engine) LoadBundle(ctx context.Context, rootDir, trustedPolicyRef strin
 		contractFS = gitMemFS
 	}
 
-	globalPacks, globalCards, gErr := loadUserGlobalAssets()
-	if gErr != nil {
-		return nil, nil, fmt.Errorf("load global architecture memory (%s): %w", fsx.GlobalHomeDir(), gErr)
-	}
-	bundle, err := compiler.Compile(contractFS, compiler.CompileOptions{
-		BuiltinPacks: e.opts.BuiltinPacks,
-		GlobalPacks:  globalPacks,
-		BuiltinCards: e.opts.BuiltinCards,
-		GlobalCards:  globalCards,
-	})
+	catalog, err := e.catalog(ctx, wsFS.Root(), contractFS, formal)
 	if err != nil {
 		return nil, nil, err
 	}
+	bundle, err := compiler.Compile(contractFS, compiler.CompileOptions{Catalog: catalog})
+	if err != nil {
+		return nil, nil, err
+	}
+	bundle.ExplicitVerification = bundle.ExplicitVerification || formal
 	return bundle, wsFS, nil
 }
 
@@ -123,7 +128,7 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) *report.Report {
 	}
 	rep.Digests.WorkspaceSnapshot = wsInfo.SnapshotDigest
 
-	bundle, wsFS, err := e.LoadBundle(ctx, wsInfo.RootDir, req.TrustedPolicyRef)
+	bundle, wsFS, err := e.load(ctx, wsInfo.RootDir, req.TrustedPolicyRef, req.TrustedPolicyRef != "" || profile == "ci" || profile == "release")
 	if err != nil {
 		rep.Status = report.StatusIncomplete
 		rep.ExitCode = classifyErrExit(ctx, err)
@@ -133,6 +138,10 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) *report.Report {
 	}
 	rep.Digests.ArchitectureDigest = bundle.ArchitectureDigest
 	rep.Digests.PacksDigest = bundle.PacksDigest
+	rep.Digests.Dependencies = bundle.DependencyDigest()
+	for _, l := range bundle.Dependencies {
+		rep.Digests.Providers = append(rep.Digests.Providers, l.Origin())
+	}
 	rep.Digests.PolicyDigest = bundle.PolicyDigest
 
 	profSpec, ok := bundle.Config.Spec.Profiles[profile]
@@ -357,15 +366,33 @@ func (e *Engine) ArchDiff(ctx context.Context, startDir, baseRef string) (*repor
 	if baseRef == "" {
 		baseRef = "HEAD"
 	}
-	newB, _, err := e.LoadBundle(ctx, wsInfo.RootDir, "")
+	// Personal rules have no counterpart in a Git snapshot. Do not let
+	// them create a spurious delta or modify the shared engine.
+	current := *e
+	current.opts.Isolated = true
+	newB, _, err := current.LoadBundle(ctx, wsInfo.RootDir, "")
 	if err != nil {
 		return nil, fmt.Errorf("compile workspace .invar/: %w", err)
 	}
-	oldB, _, oldErr := e.LoadBundle(ctx, wsInfo.RootDir, baseRef)
+	oldFiles, oldErr := workspace.LoadGitSubtreeFS(ctx, wsInfo.RootDir, baseRef, ".invar")
 	if oldErr != nil {
+		if !errors.Is(oldErr, workspace.ErrNoSubtree) {
+			return nil, fmt.Errorf("compile baseline %q: %w", baseRef, oldErr)
+		}
 		// Newly initialized .invar/ not yet in baseRef
 		emptyOld := &compiler.CompiledBundle{Packs: newB.Packs}
 		return compiler.DiffBundles(baseRef, emptyOld, newB), nil
+	}
+	// Compare each revision to its own module snapshot. This path never
+	// authorizes running verification against a mismatched candidate go.mod.
+	baseline := compiler.Resolution{Contracts: oldFiles, Trusted: true, Isolated: true, Inspect: golang.ModuleInput}
+	oldCatalog, err := baseline.Catalog(ctx, e.assets())
+	if err != nil {
+		return nil, fmt.Errorf("load baseline %q: %w", baseRef, err)
+	}
+	oldB, err := compiler.Compile(oldFiles, compiler.CompileOptions{Catalog: oldCatalog})
+	if err != nil {
+		return nil, fmt.Errorf("compile baseline %q: %w", baseRef, err)
 	}
 	return compiler.DiffBundles(baseRef, oldB, newB), nil
 }
@@ -410,30 +437,66 @@ func resolveDriver(cfg compiler.DriverConfig) ir.LanguageDriver {
 	}
 }
 
-func loadUserGlobalAssets() (map[string]*compiler.PatternPack, []compiler.ConventionCard, error) {
-	globalRoot := fsx.GlobalHomeDir()
-	if globalRoot == "" {
-		return nil, nil, nil
+func (e *Engine) assets() compiler.CompileOptions {
+	return compiler.CompileOptions{
+		BuiltinPacks: e.opts.BuiltinPacks,
+		BuiltinFS:    e.opts.BuiltinFS,
+		BuiltinCards: e.opts.BuiltinCards,
+		Generic:      e.opts.Generic,
 	}
-	if st, err := os.Stat(globalRoot); err != nil || !st.IsDir() {
-		return nil, nil, nil
+}
+
+// Dependencies validates conflicts against the same embedded and repository
+// entries used during generation before allowing the lock to change.
+func (e *Engine) Dependencies(ctx context.Context, r compiler.Resolution) (compiler.DependencyLock, error) {
+	if e.opts.AssetError != nil {
+		return compiler.DependencyLock{}, e.opts.AssetError
 	}
-	gFS, err := fsx.NewOsFS(globalRoot)
+	r.Inspect = golang.ModuleInput
+	return r.Dependencies(ctx, e.assets())
+}
+
+func (e *Engine) catalog(ctx context.Context, root string, contracts fsx.FS, trusted bool) (*compiler.Catalog, error) {
+	if e.opts.AssetError != nil {
+		return nil, e.opts.AssetError
+	}
+	return (compiler.Resolution{Root: root, Contracts: contracts, Inspect: golang.ModuleInput, Trusted: trusted, Isolated: e.opts.Isolated}).Catalog(ctx, e.assets())
+}
+
+// Browse works in an ungoverned Go module too. A partial governance
+// configuration is a configuration error, never a reason to switch catalogs.
+func (e *Engine) Browse(ctx context.Context, dir string) (*compiler.Catalog, error) {
+	if dir == "" {
+		return e.catalog(ctx, ".", fsx.NewMemFS(), false)
+	}
+	root, err := filepath.Abs(dir)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	packs, err := compiler.LoadPacksFromFS(gFS, "packs")
+	root = workspace.Root(root)
+	disk, err := fsx.NewOsFS(root)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	for _, p := range packs {
-		p.Tier = "global"
-	}
-	cards, err := compiler.LoadCardsFromFS(gFS, "conventions", "global")
+	c, err := e.catalog(ctx, root, disk, false)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return packs, cards, nil
+	for _, file := range []string{".invar/config.yaml", ".invar/architecture.yaml"} {
+		exists, err := disk.Exists(file)
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			bundle, err := compiler.Compile(disk, compiler.CompileOptions{Catalog: c})
+			if err != nil {
+				return nil, err
+			}
+			c.Policies = bundle.Policies
+			break
+		}
+	}
+	return c, nil
 }
 
 func toRelPath(rootDir, p string) string {

@@ -1,0 +1,57 @@
+target-vet.log
+ok  	github.com/norastack/invar/internal/invar/compiler	0.091s
+ok  	github.com/norastack/invar/internal/invar/cmd/packcmd	0.311s
+ok  	github.com/norastack/invar/internal/invar/driver/golang	0.664s
+ok  	github.com/norastack/invar/internal/invar/pack	0.730s
+ok  	github.com/norastack/invar/internal/invar/workspace	0.042s
+ok  	github.com/norastack/invar/internal/invar/fsx	0.007s
+ok  	github.com/norastack/invar/internal/invar/mcpserver	0.689s
+ok  	github.com/norastack/invar/internal/invar/convention/card	0.009s
+ok  	github.com/norastack/invar/pkg/engine	1.151s
+
+final-gates.log
+checking 29 files
+Invar [PASS] profile=edit scope=full (275ms)
+[PASS] Validated 17 ConventionCards across builtin/global/repo tiers (0 issues)
+Invar [PASS] profile=fast scope=full (356ms)
+Invar [PASS] profile=task scope=full (337ms)
+ok  	github.com/norastack/invar/internal/invar/compiler	1.043s
+ok  	github.com/norastack/invar/internal/invar/workspace	1.048s
+ok  	github.com/norastack/invar/internal/invar/cmd/packcmd	1.517s
+ok  	github.com/norastack/invar/internal/invar/pack	1.114s
+ok  	github.com/norastack/invar/internal/invar/fsx	1.012s
+ok  	github.com/norastack/invar/internal/invar/mcpserver	1.141s
+ok  	github.com/norastack/invar/internal/invar/driver/golang	1.015s
+
+live-app.log
+A1 default LISTEN 127.0.0.1:41198 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A1 file LISTEN 127.0.0.1:41076 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 local-echo-service --config input.yaml exit=1 reason='listen'
+A2 env>file LISTEN 127.0.0.1:41760 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A1 restored LISTEN 127.0.0.1:41350 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 local-echo-service -c input.yaml exit=1 reason='listen'
+A2 flag>env LISTEN 127.0.0.1:41414 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 local-echo-service --listen bad exit=1 reason='listen'
+A2 local-echo-service --listen 127.0.0.1:44476 exit=1 reason='listen'
+A2 local-echo-once  exit=0 reason=''
+A2 stdout=once count=1
+A2 local-echo-once --fail exit=1 reason='task failed'
+local-app PASS
+
+replay-final.log
+Generic / indirect / unselected legacy version PASS
+Version selection and alternate paths PASS
+One export, missing contract and undeclared replacement PASS
+Matched plan goutils/cmd-app sha256:6039570f895bf3428510eebe63275c8f667af47c6cdda61c01be76c7c6a98af5 []
+Matched plan controlplane/controller sha256:c8d1c53f7458069580b017249ad9c7c584a98cb57888dffa433aaf8016b673fa ['plane/run.go:api-groups', 'plane/run.go:controllers']
+Matched conflict apply wiring patch "plane-controllers" on plane/run.go: plane/run.go: malformed wiring anchor "controllers" (begin line=0, end line=26): restore one ordered begin/end pair
+Selective update PASS, second source disconnected and unchanged
+Sample conflict checks PASS
+Sample both byte comparisons PASS
+
+generated-tests.log
+ok  	example.org/echo/internal/app	0.002s
+ok  	example.org/echo/internal/echo	0.002s
+ok  	example.org/echo/internal/once	0.001s
+ok  	example.org/echo/internal/options	0.002s
+ok  	command-line-arguments	0.002s

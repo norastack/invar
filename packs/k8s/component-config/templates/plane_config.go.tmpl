@@ -1,0 +1,23 @@
+package plane
+
+import (
+	"github.com/norastack/controlplane/storage"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/serializer"
+	ctrl "sigs.k8s.io/controller-runtime"
+)
+
+// StorageConfig maps the caller's endpoint and a consumer-owned key prefix.
+func StorageConfig(endpoint string, scheme *runtime.Scheme) storage.Config {
+	return storage.Config{
+		Endpoints: []string{endpoint},
+		Prefix: "/registry/{{ .group_lower }}",
+		Scheme: scheme,
+		Codecs: serializer.NewCodecFactory(scheme),
+	}
+}
+
+// ManagerOptions delegates defaults to the framework.
+func ManagerOptions(scheme *runtime.Scheme) ctrl.Options {
+	return ctrl.Options{Scheme: scheme}
+}

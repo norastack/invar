@@ -2,7 +2,7 @@ apiVersion: invar.dev/v1alpha1
 kind: PatternPack
 metadata:
   name: k8s/component-config
-  version: 1.0.0
+  version: 1.1.0
   summary: "Kubernetes controller-manager versioned ComponentConfig (internal + v1beta1 pair, scheme, latest.Default(), validation, decoupled shared/domain levels)"
   languages: [go]
   cardFile: card.md
@@ -15,6 +15,10 @@ spec:
   decisionContract:
     summary: "ComponentConfig is a startup config-file schema, NEVER a served apiserver resource."
     requiredFacts:
+      - id: controlplane
+        askWhenMissing: "Is this a single-version consumer of the local controlplane framework?"
+        purpose: "Map the endpoint and client scheme to framework options"
+        default: "Keep the standalone scaffold unless explicitly selected"
       - id: variant
         askWhenMissing: "Are we bootstrapping the overall shared controller-manager config (shared) or adding a per-domain controller config tree (domain)?"
         purpose: "Shared config lives at internal/controller/apis/config/ once per binary; domain config lives at internal/controller/<group>/apis/config/"
@@ -41,6 +45,12 @@ spec:
   scaffold:
     defaultVariant: domain
     variants:
+      - name: controlplane
+        summary: "Map the endpoint and client scheme to framework options"
+        requiresExternalModules: true
+        protectedPaths: []
+        wiringSteps:
+          - "Review the consumer storage prefix and leave unspecified manager options to the framework."
       - name: domain
         summary: "Per-domain controller configuration under internal/controller/<group>/apis/config/"
       - name: shared
@@ -50,7 +60,12 @@ spec:
       domain:         { type: string, default: "nora.io" }
       controllerRoot: { type: path, default: "internal/controller" }
       modulePath:     { type: string, default: "example.com/app" }
+      entry: { type: path, default: "plane" }
     outputs:
+      - template: templates/plane_config.go.tmpl
+        to: "${entry}/config.go"
+        role: slot
+        onlyVariants: [controlplane]
       # Domain variant outputs
       - template: templates/domain_doc.go.tmpl
         to: "${controllerRoot}/${group_lower}/apis/config/doc.go"
@@ -174,6 +189,11 @@ spec:
         onlyVariants: [shared]
 
     editableSlots:
+      - id: SLOT-PLANE-CONFIG
+        path: "${entry}/config.go"
+        onlyVariants: [controlplane]
+        symbols: ["StorageConfig"]
+        instruction: "Choose a stable consumer-owned prefix and deployment options."
       - id: SLOT-CONFIG-TYPES
         path: "${controllerRoot}/${group_lower}/apis/config/types.go"
         symbols: ["${group_pascal}ControllerConfiguration"]

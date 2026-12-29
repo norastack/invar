@@ -1,0 +1,10 @@
+apiVersion: invar.dev/v1alpha1
+kind: PackageManifest
+metadata: {name: demo}
+spec:
+  module: example.org/demo
+  requires: {capabilities: [module-selection, protected-paths]}
+  compatibility: {moduleVersions: [v1.0.0]}
+  exports:
+    packs: [{id: demo/hello, path: ../hello}]
+    conventions: [{id: demo/style, path: conventions/style.yaml}]

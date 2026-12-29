@@ -1,0 +1,11 @@
+apiVersion: invar.dev/v1alpha1
+kind: FeatureMap
+metadata: {name: sample}
+spec:
+  features:
+    - id: SAMPLE-LIFECYCLE
+      title: Check storage, restart, convergence and deletion
+      owners: ["plane/**", "go.mod", "go.sum"]
+      verifiers:
+        - profile: task
+          command: ["go", "test", "-count=1", "-v", "-timeout=120s", "-run", "^TestSample$", "./plane"]

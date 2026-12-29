@@ -2,7 +2,7 @@ apiVersion: invar.dev/v1alpha1
 kind: PatternPack
 metadata:
   name: go/cmd-app
-  version: 1.0.0
+  version: 1.1.0
   summary: "Go CLI/Daemon application entrypoint (cmd/<bin>/app + resource-free Options + two-phase LIFO cleanup Server + stateful shutdown)"
   languages: [go]
   cardFile: card.md
@@ -21,8 +21,8 @@ spec:
         default: "daemon-two-phase"
         options: ["daemon-two-phase", "oneshot-command"]
       - id: framework_integration
-        askWhenMissing: "Does the target repository use github.com/LiangNing7/goutils/pkg/app.NewApp + pkg/options?"
-        purpose: "Reuse goutils NewApp + NamedFlagSetOptions + root _ \"go.uber.org/automaxprocs\" when present in go.mod (see goutils-app-wiring reference)"
+        askWhenMissing: "Use go.mod auto-detection, generic, or one explicitly required goutils module?"
+        purpose: "Reuse goutils v1.3.0 NewApp + FlagSetOptions + root _ \"go.uber.org/automaxprocs\" when present in go.mod (see goutils-app-wiring reference)"
         default: "auto-detect goutils in go.mod"
     selectionTable:
       - condition: "Long-running HTTP/gRPC/supervisor daemon owning DB locks, listeners, or child processes"
@@ -50,6 +50,12 @@ spec:
       - name: oneshot-command
         summary: "Single-run CLI entrypoint + internal Runner that executes once and exits cleanly"
     params:
+      goutils:
+        type: string
+        default: auto
+        goModules:
+          github.com/LiangNing7/goutils: [v1.3.0]
+          github.com/norastack/goutils: []
       binary:       { type: string, required: true }
       service:      { type: string, required: true }
       cmdRoot:      { type: path, default: "cmd" }
@@ -79,17 +85,17 @@ spec:
         instruction: "Compose capability option groups, validate cross-group constraints without opening resources, and map cleanly into internal Config"
       - id: SLOT-TWO-PHASE-SERVER
         path: "${internalRoot}/${service_lower}/server.go"
-        symbols: ["resolveInputs", "newServer", "Server.Run", "Server.Close"]
-        instruction: "Keep file/digest/config decoding in resource-free resolveInputs; register every owned resource in newServer's LIFO cleanups slice before acquisition"
+        symbols: ["Config", "Server.Run", "Config.Execute"]
+        instruction: "Implement Server.Run with bounded cleanup, or Config.Execute for a goutils one-shot. Add owned resources to the LIFO stack."
     protectedPlumbing:
       paths:
         - "${cmdRoot}/${binary}/main.go"
+        - "${cmdRoot}/${binary}/app/server.go"
       policy: "cmd entrypoints remain thin wrappers delegating to app.NewApp() and internal two-phase Server lifecycle"
     wiringContract:
       steps:
-        - "If go.mod uses goutils + automaxprocs, add `_ \"go.uber.org/automaxprocs\"` (root package, NEVER `/maxprocs`) in ${cmdRoot}/${binary}/main.go and wire `goutils/pkg/app.NewApp` in app/server.go"
-        - "Place shared capability option groups in pkg/options/<capability>.go without importing cmd or internal packages"
-        - "Verify startup failure LIFO rollback, cancellation exit, and idempotent Close()"
+        - "Keep options resource-free. For goutils compose pkg/options groups in the outer app options."
+        - "Test startup rollback and bounded cancellation for daemons, or a single call and propagated errors for one-shot commands."
 
   invariants:
     - id: PACK-CMD-AUTOMAXPROCS

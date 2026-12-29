@@ -1,0 +1,33 @@
+CI on e0eb332, trusted e308659, initial GOPROXY=off
+Invar [FAIL] profile=ci scope=diff (251386ms)
+  - [PASS] go.build-all (477ms)
+  - [FAIL] go.test-race (155976ms)
+      --- FAIL: TestE2EKratosServiceBootstrapAddRPCIdempotentWiringAndDualProtocol (0.30s)
+github.com/kr/text: cannot find module providing package github.com/kr/text: module lookup disabled by GOPROXY=off
+  - [PASS] feature:FEAT-PACK-ISOMORPHISM:task [FEAT-PACK-ISOMORPHISM] (34488ms)
+  - [PASS] feature:FEAT-PACK-ISOMORPHISM:ci [FEAT-PACK-ISOMORPHISM] (32710ms)
+  - [PASS] feature:FEAT-MCP-AND-IDE:task [FEAT-MCP-AND-IDE] (1679ms)
+  - [PASS] feature:FEAT-DOMAIN-SEMANTIC:task [FEAT-DOMAIN-SEMANTIC] (2230ms)
+  - [PASS] feature:FEAT-BLUEPRINT:task [FEAT-BLUEPRINT] (19329ms)
+  - [PASS] feature:FEAT-ARCH-MEMORY:task [FEAT-ARCH-MEMORY] (1418ms)
+  - [PASS] feature:FEAT-ARCH-MEMORY:ci [FEAT-ARCH-MEMORY] (16ms)
+Summary: units=45 errors=0 warnings=0 baselined=0 evidence=sha256:b8cc7783d0b7c9f0078ea78201f95195a901923adbaba6f743aa43f7c082f844
+
+Isolated Kratos test with local file proxy
+ok  	github.com/norastack/invar/internal/invar/verifier	12.418s
+
+Final selected race tests, including Kratos, after go vet ./...
+ok  	github.com/norastack/invar/internal/invar/compiler	1.107s
+ok  	github.com/norastack/invar/internal/invar/fsx	1.010s
+ok  	github.com/norastack/invar/internal/invar/pack	1.085s
+ok  	github.com/norastack/invar/internal/invar/cmd/packcmd	1.408s
+ok  	github.com/norastack/invar/internal/invar/mcpserver	1.112s
+ok  	github.com/norastack/invar/internal/invar/verifier	13.255s
+
+Host guard stops (available MiB, successive swap samples, hot samples)
+task resource stop 6943 2 0
+task-r2 resource stop 6813 2 0
+ci-r2 resource stop 6911 2 0
+ci-r3 resource stop 6810 2 0
+suite resource stop 6870 1 20
+verifier resource stop 6802 0 20

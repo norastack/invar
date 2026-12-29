@@ -54,6 +54,15 @@ func (b *execBudget) stepTimeout(requested time.Duration) (time.Duration, bool) 
 	return requested, true
 }
 
+// Cold full-suite builds can exceed the PR deadline. Keep the configured
+// CI deadline shared with other verifiers and preserve the bounded fallback.
+func (b *execBudget) raceLimit(profile string) time.Duration {
+	if profile == "ci" && b != nil && b.limited {
+		return b.remaining
+	}
+	return 5 * time.Minute
+}
+
 func (b *execBudget) deduct(d time.Duration) {
 	if b == nil || !b.limited || d <= 0 {
 		return
@@ -107,7 +116,7 @@ func RunWithEvidence(ctx context.Context, rootDir string, bundle *compiler.Compi
 	}
 
 	fullScope := profSpec.Scope == "full" || profile == "ci" || profile == "release"
-	affected := feature.AnalyzeAffected(bundle, pg, wsInfo.ChangedFiles, fullScope)
+	affected := profileFeatures(bundle, pg, wsInfo.ChangedFiles, fullScope)
 	affectedIDs := make([]string, 0, len(affected))
 	for _, af := range affected {
 		affectedIDs = append(affectedIDs, af.Feature.ID)
@@ -119,6 +128,8 @@ func RunWithEvidence(ctx context.Context, rootDir string, bundle *compiler.Compi
 
 	var results []report.VerificationResult
 	var toolchainDigest string
+	var raceDirs, unitDirs []string
+	var tested []string
 	for _, vid := range profSpec.Verifiers {
 		switch vid {
 		case compiler.VerifierCodegenVerify:
@@ -135,7 +146,19 @@ func RunWithEvidence(ctx context.Context, rootDir string, bundle *compiler.Compi
 		case compiler.VerifierGoTestAffected:
 			if len(affectedPkgs) > 0 {
 				args := append([]string{goBin, "test", "-count=1"}, affectedPkgs...)
-				results = append(results, runCmd(ctx, budget, rootDir, vid, "", affectedPkgs, args, defaultStepTimeout))
+				// The affected set can include slow integration packages. Keep the
+				// profile-wide budget instead of truncating it at the default step cap.
+				limit := defaultStepTimeout
+				if budget.limited {
+					limit = budget.remaining
+				}
+				results = append(results, runCmd(ctx, budget, rootDir, vid, "", affectedPkgs, args, limit))
+				if results[len(results)-1].Status == report.StatusPass {
+					tested = affectedPkgs
+					if len(affected) > 0 {
+						unitDirs = testDirectories(ctx, rootDir, false)
+					}
+				}
 			}
 
 		case compiler.VerifierGoBuildAll:
@@ -147,14 +170,19 @@ func RunWithEvidence(ctx context.Context, rootDir string, bundle *compiler.Compi
 		case compiler.VerifierGoTestRace:
 			if hasGoMod(rootDir) {
 				args := append([]string{goBin, "test", "-race", "-count=1"}, allGoPkgs...)
-				results = append(results, runCmd(ctx, budget, rootDir, vid, "", allGoPkgs, args, 5*time.Minute))
+				results = append(results, runCmd(ctx, budget, rootDir, vid, "", allGoPkgs, args, budget.raceLimit(profile)))
+				if len(allGoPkgs) == 1 && allGoPkgs[0] == "./..." && pgErr == nil && results[len(results)-1].Status == report.StatusPass {
+					if len(affected) > 0 {
+						raceDirs = testDirectories(ctx, rootDir, true)
+					}
+				}
 			}
 
 		case compiler.VerifierFeatureAffectedFast:
-			results = append(results, runFeatureVerifiers(ctx, budget, rootDir, affected, []string{"fast", "task"})...)
+			results = append(results, runFeatureVerifiers(ctx, budget, rootDir, withoutCoveredTests(affected, unitDirs, tested, false), []string{"fast", "task"})...)
 
 		case compiler.VerifierFeatureAffectedCI:
-			results = append(results, runFeatureVerifiers(ctx, budget, rootDir, affected, []string{"fast", "task", "ci"})...)
+			results = append(results, runFeatureVerifiers(ctx, budget, rootDir, withoutCoveredTests(affected, raceDirs, allGoPkgs, true), []string{"fast", "task", "ci"})...)
 
 		case compiler.VerifierFeatureAll:
 			allFeats := feature.AnalyzeAffected(bundle, pg, nil, true)
@@ -177,6 +205,13 @@ func RunWithEvidence(ctx context.Context, rootDir string, bundle *compiler.Compi
 	}
 
 	return results, affectedIDs, toolchainDigest, nil
+}
+
+func profileFeatures(bundle *compiler.CompiledBundle, pg *ir.ProjectGraph, files []string, full bool) []feature.AffectedFeature {
+	if full {
+		files = nil
+	}
+	return feature.AnalyzeAffected(bundle, pg, files, full)
 }
 
 func runFeatureVerifiers(ctx context.Context, budget *execBudget, rootDir string, affected []feature.AffectedFeature, allowedProfiles []string) []report.VerificationResult {
@@ -231,7 +266,7 @@ func resolveCodegenVerifiers(rootDir string, bundle *compiler.CompiledBundle, pr
 	// 1. Collect all bound PatternPack verifiers for codegen.verify
 	for _, bind := range bundle.Architecture.Spec.ArchetypeBindings {
 		p := bundle.Packs[bind.Uses]
-		if p == nil {
+		if p == nil || p.Tier == "dependency" || p.Tier == "workspace" {
 			continue
 		}
 		for _, pv := range p.Spec.Verifiers {
@@ -247,6 +282,11 @@ func resolveCodegenVerifiers(rootDir string, bundle *compiler.CompiledBundle, pr
 		}
 	}
 
+	// A candidate Makefile must not add a command to a trusted or explicit
+	// configuration. The consumer can approve its own feature verifier.
+	if bundle.ExplicitVerification {
+		return steps
+	}
 	// 2. Discover standard Makefile codegen verification targets when not already scheduled
 	if data, err := os.ReadFile(filepath.Join(rootDir, "Makefile")); err == nil {
 		for _, line := range strings.Split(string(data), "\n") {
@@ -421,6 +461,7 @@ func runCmd(parentCtx context.Context, budget *execBudget, rootDir, verifierID, 
 	defer cancel()
 
 	c := exec.CommandContext(stepCtx, execArgs[0], execArgs[1:]...)
+	configureProcessGroup(c)
 	c.Dir = rootDir
 	c.Env = env
 	var combined bytes.Buffer
@@ -431,8 +472,13 @@ func runCmd(parentCtx context.Context, budget *execBudget, rootDir, verifierID, 
 	budget.deduct(time.Since(execStart))
 
 	status := report.StatusPass
-	if err != nil {
+	if err != nil || stepCtx.Err() != nil {
 		status = report.StatusFail
+		if stepCtx.Err() != nil {
+			combined.WriteString("\n" + stepCtx.Err().Error())
+		} else if combined.Len() == 0 {
+			combined.WriteString(err.Error())
+		}
 	}
 	outStr := strings.TrimSpace(combined.String())
 	if len(outStr) > 4096 {

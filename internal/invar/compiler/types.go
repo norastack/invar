@@ -194,6 +194,7 @@ type RuleMatch struct {
 
 // PatternPack models pack.yaml inside built-in packs/, ~/.invar/packs/, or .invar/packs/.
 type PatternPack struct {
+	Origin     string            `yaml:"-" json:"origin,omitempty"`
 	APIVersion string            `yaml:"apiVersion" json:"apiVersion"`
 	Kind       string            `yaml:"kind" json:"kind"`
 	Metadata   Metadata          `yaml:"metadata" json:"metadata"`
@@ -244,15 +245,31 @@ type PackReferenceSpec struct {
 }
 
 type ParamSchema struct {
-	Type     string `yaml:"type" json:"type"`
-	Required bool   `yaml:"required,omitempty" json:"required,omitempty"`
-	Default  any    `yaml:"default,omitempty" json:"default,omitempty"`
+	Reserved  []string            `yaml:"reserved,omitempty" json:"reserved,omitempty"`
+	Pattern   string              `yaml:"pattern,omitempty" json:"pattern,omitempty"`
+	GoModules map[string][]string `yaml:"goModules,omitempty" json:"goModules,omitempty"`
+	Type      string              `yaml:"type" json:"type"`
+	Required  bool                `yaml:"required,omitempty" json:"required,omitempty"`
+	Default   any                 `yaml:"default,omitempty" json:"default,omitempty"`
 }
 
 type PackVariantSpec struct {
-	Name      string `yaml:"name" json:"name"`
-	Summary   string `yaml:"summary" json:"summary"`
-	WhenToUse string `yaml:"whenToUse,omitempty" json:"whenToUse,omitempty"`
+	RequiresExternalModules bool     `yaml:"requiresExternalModules,omitempty" json:"requiresExternalModules,omitempty"`
+	ProtectedPaths          []string `yaml:"protectedPaths,omitempty" json:"protectedPaths,omitempty"`
+	WiringSteps             []string `yaml:"wiringSteps,omitempty" json:"wiringSteps,omitempty"`
+	Name                    string   `yaml:"name" json:"name"`
+	Summary                 string   `yaml:"summary" json:"summary"`
+	WhenToUse               string   `yaml:"whenToUse,omitempty" json:"whenToUse,omitempty"`
+}
+
+// VariantSpec returns the optional overrides for a resolved variant.
+func (s *PackScaffoldSpec) VariantSpec(name string) PackVariantSpec {
+	for _, v := range s.Variants {
+		if v.Name == name {
+			return v
+		}
+	}
+	return PackVariantSpec{}
 }
 
 type PackActionSpec struct {
@@ -262,6 +279,8 @@ type PackActionSpec struct {
 }
 
 type PackScaffoldSpec struct {
+	RequiredContent         map[string]string      `yaml:"requiredContent,omitempty" json:"requiredContent,omitempty"`
+	RequiredFiles           []string               `yaml:"requiredFiles,omitempty" json:"requiredFiles,omitempty"`
 	DefaultVariant          string                 `yaml:"defaultVariant,omitempty" json:"defaultVariant,omitempty"`
 	DefaultAction           string                 `yaml:"defaultAction,omitempty" json:"defaultAction,omitempty"`
 	RequiresExternalModules bool                   `yaml:"requiresExternalModules,omitempty" json:"requiresExternalModules,omitempty"`
@@ -278,6 +297,7 @@ type PackScaffoldSpec struct {
 
 // WiringPatchSpec declares an idempotent marker-anchored insertion into a Plumbing wiring file.
 type WiringPatchSpec struct {
+	Required     bool     `yaml:"required,omitempty" json:"required,omitempty"`
 	ID           string   `yaml:"id" json:"id"`
 	File         string   `yaml:"file" json:"file"`
 	Anchor       string   `yaml:"anchor" json:"anchor"`
@@ -461,17 +481,20 @@ type BaselineEntry struct {
 
 // CompiledBundle holds all validated, digest-pinned governance contracts for a run.
 type CompiledBundle struct {
-	Config             Config
-	Architecture       ArchitectureMap
-	Policies           []PolicyBundle
-	Features           *FeatureMap
-	Exceptions         []ExceptionEntry
-	ActiveExceptions   []ExceptionEntry
-	ExpiredExceptions  []ExceptionEntry
-	BaselineSet        map[string]struct{}
-	Packs              map[string]*PatternPack
-	Cards              []ConventionCard
-	ArchitectureDigest string
-	PacksDigest        string
-	PolicyDigest       string
+	ExplicitVerification bool
+	ExplicitDependencies bool
+	Dependencies         []LockedDependency
+	Config               Config
+	Architecture         ArchitectureMap
+	Policies             []PolicyBundle
+	Features             *FeatureMap
+	Exceptions           []ExceptionEntry
+	ActiveExceptions     []ExceptionEntry
+	ExpiredExceptions    []ExceptionEntry
+	BaselineSet          map[string]struct{}
+	Packs                map[string]*PatternPack
+	Cards                []ConventionCard
+	ArchitectureDigest   string
+	PacksDigest          string
+	PolicyDigest         string
 }

@@ -1,0 +1,15 @@
+apiVersion: invar.dev/v1alpha1
+kind: ArchitectureMap
+metadata: {name: library}
+spec:
+  globalInvariants:
+    requireFullUnitOwnership: true
+    claimedPaths: ["pkg/app", "pkg/options", "pkg/log", "pkg/errorsx"]
+  externalDependencies:
+    confined:
+      - id: FOUNDATION-NO-UPSTREAM-APP
+        packages:
+          - github.com/norastack/controlplane/**
+          - github.com/{LiangNing7,norastack}/{nora,kai,nexorax}/**
+        allowIn: []
+        remediation: Move application wiring to the consumer.

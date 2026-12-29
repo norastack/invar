@@ -106,3 +106,67 @@ func TestPatchAnchorFallbacksAndFailClosedMalformed(t *testing.T) {
 		t.Fatal("expected error for duplicate begin marker, got nil")
 	}
 }
+
+func TestRegistrationNamesAreNotSubstrings(t *testing.T) {
+	mem := fsx.NewMemFS()
+	body := "// +invar:wiring:begin controllers\nMySampleController(),\n// SampleController(),\n// +invar:wiring:end controllers\n"
+	if err := mem.WriteFile("run.go", []byte(body), 0644); err != nil {
+		t.Fatal(err)
+	}
+	fm := fsx.NewFileManager(mem, false, false)
+	for _, want := range []fsx.PatchOutcome{fsx.PatchApplied, fsx.PatchUnchanged} {
+		got, err := fm.PatchAnchor("run.go", "controllers", "", "\tSampleController(),")
+		if got != want || err != nil {
+			t.Fatalf("got %q %v, want %q", got, err, want)
+		}
+	}
+}
+
+func TestDuplicateRegistrationRejected(t *testing.T) {
+	mem := fsx.NewMemFS()
+	body := "// +invar:wiring:begin registrations\nGroup(),\nGroup(),\n// +invar:wiring:end registrations\n"
+	if err := mem.WriteFile("run.go", []byte(body), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fsx.NewFileManager(mem, false, false).PatchAnchor("run.go", "registrations", "", "Group(),"); err == nil || !strings.Contains(err.Error(), "duplicate registration") {
+		t.Fatal(err)
+	}
+}
+
+func TestRootedReplacementPreservesLinkedFiles(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	target := filepath.Join(outside, "owned")
+	if err := os.WriteFile(target, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(target, filepath.Join(root, "copy")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	disk, err := fsx.NewOsFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := disk.ReplaceFile("link/owned", []byte("wrong"), 0644); err == nil {
+		t.Fatal("escaped through parent")
+	}
+	if err := disk.ReplaceFile("copy", []byte("changed"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(target); err != nil || string(got) != "original" {
+		t.Fatalf("modified outside link %q %v", got, err)
+	}
+}
+
+func TestOutputPathConflictPreflight(t *testing.T) {
+	root := t.TempDir()
+	disk, err := fsx.NewOsFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := disk.ReplaceFile("../outside", []byte("unsafe"), 0600); err == nil {
+		t.Fatal("relative traversal accepted")
+	}
+}

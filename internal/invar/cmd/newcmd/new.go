@@ -21,7 +21,7 @@ func init() {
 // NewCommand constructs `invar new`.
 func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 	var paramFlags []string
-	var variant string
+	var variant, expected string
 	var action string
 	var dryRun bool
 	var force bool
@@ -42,11 +42,12 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 			}
 
 			res, err := pack.ScaffoldWithOptions(f.WorkDir(), args[0], pack.ScaffoldOptions{
-				Variant: variant,
-				Action:  action,
-				Params:  params,
-				Force:   force,
-				DryRun:  dryRun,
+				ExpectedPlan: expected,
+				Variant:      variant,
+				Action:       action,
+				Params:       params,
+				Force:        force,
+				DryRun:       dryRun,
 			})
 			if err != nil {
 				return &cmdutil.ExitError{Code: report.ExitIncomplete, Msg: err.Error()}
@@ -67,6 +68,7 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 				qual = fmt.Sprintf(" (variant=%s action=%s)", res.Variant, res.Action)
 			}
 			fmt.Fprintf(ioStreams.Out, "%sScaffolded PatternPack %q%s\n", prefix, res.Pack, qual)
+			fmt.Fprintf(ioStreams.Out, "  SOURCE %s\n  PLAN %s\n", res.Origin, res.PlanDigest)
 			for _, cf := range res.CreatedFiles {
 				fmt.Fprintf(ioStreams.Out, "  CREATED  %s\n", cf)
 			}
@@ -105,6 +107,7 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 	}
 
 	cmd.Flags().StringArrayVarP(&paramFlags, "param", "p", nil, "Template parameter key=value (repeatable)")
+	cmd.Flags().StringVar(&expected, "expect-plan", "", "Require a matching preview plan digest")
 	cmd.Flags().StringVar(&variant, "variant", "", "PatternPack variant (see `invar pack explain <pack>`)")
 	cmd.Flags().StringVar(&action, "action", "", "PatternPack lifecycle action (e.g. bootstrap-group, add-kind)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview scaffolded files and slots without writing to disk")

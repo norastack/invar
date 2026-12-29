@@ -1,0 +1,22 @@
+=== RUN   TestSample
+    sample_test.go:8: etcd pid=329353 endpoint=http://127.0.0.1:41778 /health=200
+    sample_test.go:8: API + Manager pid=329362 https://127.0.0.1:41218 /readyz=200 unsigned=401
+    sample_test.go:8: B1 discovery: only sample.norastack.io/v1alpha1, cluster-scoped samples and samples/status
+    sample_test.go:8: B1 invalid create=422, create uid=fe02ed03-29e2-42b5-9947-85535c3ed6b2 rv=2 status cleared, managed fields present
+    sample_test.go:8: B2 converged rv=4 spec="alpha" status="alpha"
+    sample_test.go:8: B2 controller status PUTs after concurrent patch: 409,200
+    sample_test.go:8: B1 invalid update=422, unchanged rv=4
+    sample_test.go:8: B2 converged rv=6 spec="beta" status="beta"
+    sample_test.go:8: B2 converged rv=9 spec="beta" status="beta"
+    sample_test.go:8: B2 three metadata changes, no extra status writes, PUTs=409,200,200 stable rv=9
+    sample_test.go:8: API + Manager stopped, rebound 127.0.0.1:41218
+    sample_test.go:8: etcd pid=329353 stopped on requested SIGINT
+    sample_test.go:8: B1 restarting etcd with same data directory and a fresh API + Manager process
+    sample_test.go:8: etcd pid=329371 endpoint=http://127.0.0.1:41778 /health=200
+    sample_test.go:8: API + Manager pid=329378 https://127.0.0.1:40584 /readyz=200 unsigned=401
+    sample_test.go:8: B1 read back uid=fe02ed03-29e2-42b5-9947-85535c3ed6b2 rv=9 spec=beta status=beta
+    sample_test.go:8: B2 deleted, 10 consecutive 404 responses in 1s
+    sample_test.go:8: API + Manager stopped, rebound 127.0.0.1:40584
+    sample_test.go:8: etcd pid=329371 stopped on requested SIGINT
+--- PASS: TestSample (5.00s)
+PASS

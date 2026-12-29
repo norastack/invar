@@ -2,7 +2,7 @@ apiVersion: invar.dev/v1alpha1
 kind: PatternPack
 metadata:
   name: k8s/controller
-  version: 2.0.0
+  version: 2.1.0
   summary: "Kubernetes level-triggered Controller across 4 behavioral variants (observer, owned-resource, external-lifecycle, aggregate) with Status().Patch isolation and finalizer contract"
   languages: [go]
   cardFile: card.md
@@ -16,6 +16,10 @@ spec:
   decisionContract:
     summary: "There is NO universal controller skeleton. Select the smallest variant matching source of truth, identity, and pre-deletion obligations."
     requiredFacts:
+      - id: controlplane
+        askWhenMissing: "Is this a single-version consumer of the local controlplane framework?"
+        purpose: "Register a status observer with manager.Run"
+        default: "Keep the standalone scaffold unless explicitly selected"
       - id: variant
         askWhenMissing: "What is the primary reconciliation pattern (observer, owned-resource, external-lifecycle, or aggregate)?"
         purpose: "Prevents adding unneeded finalizers, polling, or Provider registries onto simple read-only/owned controllers"
@@ -57,6 +61,12 @@ spec:
     defaultVariant: external-lifecycle
     defaultAction: add-controller
     variants:
+      - name: controlplane-observer
+        summary: "Register a status observer with manager.Run"
+        requiresExternalModules: true
+        protectedPaths: ["${entry}/run.go"]
+        wiringSteps:
+          - "Supply group and config in this entry. Confirm manager.Run receives each controller exactly once."
       - name: observer
         summary: "Read-only dependency synthesis without finalizer or child/external mutations"
       - name: owned-resource
@@ -78,17 +88,30 @@ spec:
       binaryName:     { type: string, default: "controller-manager" }
       runtime:        { type: string, default: "portable" }
       modulePath:     { type: string, default: "example.com/app" }
+      entry: { type: path, default: "plane" }
     outputs:
+      - template: templates/plane_run.go.tmpl
+        to: "${entry}/run.go"
+        role: wiring
+        onlyVariants: [controlplane-observer]
+        skipIfExists: true
+      - template: templates/plane_controller.go.tmpl
+        to: "${entry}/${kind_snake}_controller.go"
+        role: slot
+        onlyVariants: [controlplane-observer]
       - template: templates/doc.go.tmpl
         to: "${controllerRoot}/${group_lower}/${kind_lower}/doc.go"
         role: plumbing
         skipIfExists: true
+        onlyVariants: [observer, owned-resource, external-lifecycle, aggregate]
       - template: templates/controller.go.tmpl
         to: "${controllerRoot}/${group_lower}/${kind_lower}/controller.go"
         role: slot
+        onlyVariants: [observer, owned-resource, external-lifecycle, aggregate]
       - template: templates/status.go.tmpl
         to: "${controllerRoot}/${group_lower}/${kind_lower}/status.go"
         role: slot
+        onlyVariants: [observer, owned-resource, external-lifecycle, aggregate]
       - template: templates/provider.go.tmpl
         to: "${controllerRoot}/${group_lower}/${kind_lower}/provider.go"
         role: slot
@@ -96,36 +119,59 @@ spec:
       - template: templates/controller_test.go.tmpl
         to: "${controllerRoot}/${group_lower}/${kind_lower}/controller_test.go"
         role: slot
+        onlyVariants: [observer, owned-resource, external-lifecycle, aggregate]
     wiringPatches:
+      - id: plane-api-groups
+        file: "${entry}/run.go"
+        anchor: api-groups
+        required: true
+        onlyVariants: [controlplane-observer]
+        content: "\t\tGroup(),"
+      - id: plane-controllers
+        file: "${entry}/run.go"
+        anchor: controllers
+        required: true
+        onlyVariants: [controlplane-observer]
+        content: "\t\t\t{{ .kind_pascal }}Controller(),"
       - id: ctrl-scheme-import
         file: "cmd/${binaryName}/app/scheme.go"
         anchor: "scheme-imports"
         dedupKey: "\"${modulePath}/${apisRoot}/${group_lower}/${version}\""
         content: "\t{{ .group_lower }}{{ .version }} \"{{ .modulePath }}/{{ .apisRoot }}/{{ .group_lower }}/{{ .version }}\""
         fallbackStep: "Import \"${modulePath}/${apisRoot}/${group_lower}/${version}\" in cmd/${binaryName}/app/scheme.go"
+        onlyVariants: [observer, owned-resource, external-lifecycle, aggregate]
       - id: ctrl-scheme-register
         file: "cmd/${binaryName}/app/scheme.go"
         anchor: "scheme-register"
         dedupKey: "${group_lower}${version}.AddToScheme"
         template: templates/wiring_scheme.tmpl
         fallbackStep: "Register ${group_lower}${version}.AddToScheme(scheme) in cmd/${binaryName}/app/scheme.go"
+        onlyVariants: [observer, owned-resource, external-lifecycle, aggregate]
       - id: ctrl-pkg-import
         file: "cmd/${binaryName}/app/controllers.go"
         anchor: "controller-imports"
         dedupKey: "\"${modulePath}/${controllerRoot}/${group_lower}/${kind_lower}\""
         content: "\t{{ .kind_lower }}ctrl \"{{ .modulePath }}/{{ .controllerRoot }}/{{ .group_lower }}/{{ .kind_lower }}\""
         fallbackStep: "Import \"${modulePath}/${controllerRoot}/${group_lower}/${kind_lower}\" in cmd/${binaryName}/app/controllers.go"
+        onlyVariants: [observer, owned-resource, external-lifecycle, aggregate]
       - id: ctrl-descriptor-register
         file: "cmd/${binaryName}/app/controllers.go"
         anchor: "controller-descriptors"
         dedupKey: "${kind_lower}ctrl.ControllerName"
         template: templates/wiring_descriptor.tmpl
         fallbackStep: "Register ${kind_lower}ctrl.ControllerDescriptor / SetupWithManager in cmd/${binaryName}/app/controllers.go"
+        onlyVariants: [observer, owned-resource, external-lifecycle, aggregate]
     editableSlots:
+      - id: SLOT-OBSERVE
+        path: "${entry}/${kind_snake}_controller.go"
+        onlyVariants: [controlplane-observer]
+        symbols: ["${kind_pascal}Reconciler.Reconcile"]
+        instruction: "Compute owned status, skip unchanged state and ignore deletion."
       - id: SLOT-RECONCILE-STATE-MACHINE
         path: "${controllerRoot}/${group_lower}/${kind_lower}/controller.go"
         symbols: ["Controller.Reconcile", "Controller.reconcile"]
         instruction: "Implement level-triggered convergence for the selected variant (never mutate primary Spec, never call time.Sleep, persist status exclusively via Status().Patch)"
+        onlyVariants: [observer, owned-resource, external-lifecycle, aggregate]
       - id: SLOT-PROVIDER-BACKENDS
         path: "${controllerRoot}/${group_lower}/${kind_lower}/provider.go"
         symbols: ["Provider", "NewDefaultProviders"]
@@ -135,6 +181,7 @@ spec:
         path: "${controllerRoot}/${group_lower}/${kind_lower}/status.go"
         symbols: ["deriveStatus"]
         instruction: "Derive owned Conditions and Phase deterministically; advance ObservedGeneration per API observation contract independently of Ready"
+        onlyVariants: [observer, owned-resource, external-lifecycle, aggregate]
     protectedPlumbing:
       paths:
         - "${controllerRoot}/${group_lower}/${kind_lower}/doc.go"

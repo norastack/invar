@@ -1,4 +1,4 @@
-# PatternPack: `k8s/controller` (`v2.0.0`)
+# PatternPack: `k8s/controller` (`v2.1.0`)
 
 Replaces `k8s-controller` and encodes the source-verified invariants from 11 upstream Kubernetes controllers (`ReplicaSet`, `Deployment`, `StatefulSet`, `Job`, `CronJob`, `sample-controller`, `cert-manager`, `Crossplane`, `Cluster API Machine`, `ExternalDNS`, `Karmada`).
 
@@ -17,3 +17,7 @@ Replaces `k8s-controller` and encodes the source-verified invariants from 11 ups
 6. **Indexed Watch Mappers**: `EnqueueRequestsFromMapFunc` callbacks calling `client.List` must pass `client.MatchingFields` or `client.MatchingLabels`.
 
 Expand `invar pack explain k8s/controller --section controller-patterns` or `--section reconcile-and-testing` for full design playbooks.
+
+## Local framework variant
+
+Use `--variant controlplane-observer` with a single entry directory (`-p entry=plane` by default). Register a status observer with manager.Run. See docs/foundations for the four commands and supported test setup. This path needs a pinned framework workspace and live tests. Keep the default for independent projects.

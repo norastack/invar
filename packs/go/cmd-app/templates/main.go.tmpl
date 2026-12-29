@@ -1,13 +1,21 @@
 package main
 
 import (
+{{- if (index . "goutils") }}
+	_ "go.uber.org/automaxprocs"
+{{- else }}
 	"os"
+{{- end }}
 
 	"{{ .modulePath }}/{{ .cmdRoot }}/{{ .binary }}/app"
 )
 
 func main() {
+{{- if (index . "goutils") }}
+	app.NewApp().Run()
+{{- else }}
 	if err := app.NewApp().Run(); err != nil {
 		os.Exit(1)
 	}
+{{- end }}
 }

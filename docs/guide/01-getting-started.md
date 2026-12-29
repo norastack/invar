@@ -58,17 +58,21 @@ invar --help
 
 ## 四段式工作流（T0 → T1 → T2 → T3）
 
-Invar 不把检查全堆到提交前的 CI，而是沿着编码全周期拆分为四个低延迟阶段：
+T0 可先只读了解现状。由 noraflow 将日常语言转成可观察的验收条件，逐个澄清影响结果的问题。非机械变更先取得当前版本的明确确认，再调研或设计。项目缺少可复用的生产实现时，在 T0 之后插入一次 T0.5 调研。
 
 ```mermaid
 flowchart LR
-    T0["T0 编码前读图\ninvar arch map / convention\ninvar pack explain -> invar new"]
+    T0["T0 读图、查本仓实现与范式\ninvar arch map / convention / pack explain"]
+    Ref["T0.5 生产实现调研\nGitHub 源码、测试、故障修复"]
+    Design["确定方案与失败用例"]
     T1["T1 写前边界门禁 (<10ms)\ninvar guard --pre-write <path>\n(PreToolUse Hook)"]
     T2["T2 写后单文件校验\ninvar check --profile edit --file <path>\n(PostToolUse Hook)"]
     T3["T3 完成态闭环验证\ninvar check --profile fast\ninvar verify --profile task"]
     Fix["定位规则根因并修复\ninvar rules explain <ID>"]
 
-    T0 --> T1
+    T0 -->|"本仓已覆盖"| Design
+    T0 -->|"存在缺口"| Ref --> Design
+    Design --> T1
     T1 -->|"exit 0 允许写入"| T2
     T1 -->|"exit 1/2 拦截影子包或锁策略"| Fix
     T2 -->|"exit 0 局部不变量通过"| T3
@@ -80,10 +84,22 @@ flowchart LR
 
 各阶段的分工非常清晰：
 
-1. **T0（编码前读图与选型）**：调用 `invar arch map <dir>`（或 MCP `invar_arch_map`）查看目标目录所属组件、允许的环依赖与外部 SDK 围栏，以及自动触发的 `ConventionCards`。新增结构化模块时，先 `invar pack explain <pack>` 确认变体/动作，再用 `invar new` 落盘管道与槽位。
+1. **T0（编码前读图与选型）**。调用 `invar arch map <dir> -o json`（或 MCP `invar_arch_map`），查看目标目录的组件、依赖限制和触发的规范卡。检查本地代码、测试、已有依赖与 `invar pack explain <pack>`。存在未覆盖的生产行为时，先完成下方 T0.5，再确定设计及生成方案。
 2. **T1（写前边界拦截）**：运行 `invar guard --pre-write <path>`，执行 `pre-write` Profile（默认超时 500ms），在文件落盘前拦截未认领影子包（`INV-ARCH-UNCLAIMED`）、PatternPack 禁用文件（`INV-PACK-FORBIDDEN-FILE`）以及开启 `--lock-policy` 时对 `.invar/` 的私自篡改（`INV-POLICY-LOCKED`）。
 3. **T2（编辑后单文件增量检查）**：运行 `invar check --profile edit --file <path>`，即时反馈六边形环方向（`INV-ARCH-HEX`）、核心纯度（`INV-ARCH-PURE`）、跨包循环（`INV-ARCH-CYCLE`）、外部依赖登记（`INV-ARCH-UNDECLARED-DEP`）、禁止行内抑制（`INV-NO-ESCAPE-HATCH`）以及 `GO-ERR-001`/`GO-PANIC-001` 等 Go 语义规则。
 4. **T3（任务完成闭环验证）**：先用 `invar check --profile fast` 做全图分析（重点检查组合根可达性 `INV-ARCH-ORPHAN` 与伴生文件），再执行 `invar verify --profile task` 串联受影响目标的 `codegen.verify`、`go build`、`go test` 与 FeatureMap 验证器，并输出带 SHA-256 `evidenceDigest` 的结构化报告。
+
+### T0.5 生产实现调研
+
+使用 `invar convention common/git-and-refactoring -p production-references` 或 MCP `invar_convention(topic="common/git-and-refactoring", playbook="production-references")` 展开[调研指南](../../conventions/common/playbooks/production-references.md)。Invar 提供触发条件与记录要求，联网检索由 Agent 完成。普通检查和 CI 不需要为此连接 GitHub。此流程没有自动验证调研是否充分。
+
+按验收编号记录本地缺口、版本、修复历史、测试、取舍及未验证风险。改变承诺时回到用户确认。
+
+**同一个任务执行期间又收到多次更新。** 假设业务只需要最终状态收敛。查阅 client-go 的 [Add 和 Done](https://github.com/kubernetes/client-go/blob/v0.32.0/util/workqueue/queue.go) 及 [TestCollapseWhileProcessing](https://github.com/kubernetes/client-go/blob/v0.32.0/util/workqueue/queue_test.go)，可看到它分别记录待处理和正在处理的键。处理期间的重复更新可合并为一次后续处理。采用该思路前要核对项目实际依赖版本。
+
+- **设计决策**。若已有同类工作队列，复用它并在消费者中重读最新状态。对每笔都必须处理的扣款事件，按账户合并会丢失业务动作。单进程队列也无法独自保证跨副本互斥和重启恢复。
+- **SDD**。同一队列中，键 A 正在执行时连续收到十次更新，第二个 Worker 不能同时执行 A。第一次完成后，若无新事件和重试，只再处理一次，并读取最新状态。
+- **TDD**。先用同步信号阻塞第一次处理，再注入更新并检查并发数、后续执行次数和最终状态。分别用“忽略全部更新”和“每条都排队”的错误实现确认测试会失败。另测不同键能否并行推进。
 
 ## 初始化受治仓库与 IDE 集成
 
@@ -363,3 +379,5 @@ invar verify --profile task --scope full
 - **无损 IDE 接入**：`invar ide init --ide all --hooks --git-hooks` 一次打通 `.mcp.json`、锚点指令、Skills 与实时 Hooks，10 个 MCP 工具直接服务 Coding Agent。
 
 [下一章：02丨开发 Web 与 RPC 服务（HTTP / Gin / Echo / gRPC / Kratos）](02-web-service.md)
+
+提交、PR 和主分支分别验证什么，见[分层验证](layered-verification.md)。

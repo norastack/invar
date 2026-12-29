@@ -1,0 +1,35 @@
+package plane
+
+import (
+	"github.com/norastack/controlplane/apiserver"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/validation/field"
+)
+
+func {{ .kind_pascal }}Resource() apiserver.Resource {
+	return apiserver.Resource{
+		Kind: "{{ .kind_pascal }}", Plural: "{{ .kind_plural }}", Singular: "{{ .kind_lower }}",
+		Prepare: prepare{{ .kind_pascal }}, PrepareStatus: prepare{{ .kind_pascal }}Status,
+		Validate: validate{{ .kind_pascal }},
+	}
+}
+
+func prepare{{ .kind_pascal }}(obj, old runtime.Object) {
+	next := obj.(*{{ .kind_pascal }})
+	next.Status = {{ .kind_pascal }}Status{}
+	if old != nil {
+		next.Status = old.(*{{ .kind_pascal }}).Status
+	}
+}
+
+func prepare{{ .kind_pascal }}Status(obj, old runtime.Object) {
+	next := obj.(*{{ .kind_pascal }})
+	status, version := next.Status, next.ResourceVersion
+	*next = *old.DeepCopyObject().(*{{ .kind_pascal }})
+	next.Status, next.ResourceVersion = status, version
+}
+
+func validate{{ .kind_pascal }}(obj runtime.Object) field.ErrorList {
+	// SLOT: enforce domain constraints using field paths.
+	return nil
+}

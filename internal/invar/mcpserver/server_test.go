@@ -97,6 +97,7 @@ spec:
 		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"invar_arch_map","arguments":{"path":"internal/core"}}}`,
 		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"invar_verify","arguments":{"profile":"task","scope":"full"}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"invar_convention","arguments":{"topic":"common/git-and-refactoring","playbook":"production-references"}}}`,
 	}, "\n") + "\n"
 
 	var out bytes.Buffer
@@ -105,8 +106,11 @@ spec:
 	}
 
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 3 {
-		t.Fatalf("expected 3 JSON-RPC responses (notification skipped), got %d:\n%s", len(lines), out.String())
+	if len(lines) != 4 {
+		t.Fatalf("expected 4 JSON-RPC responses (notification skipped), got %d:\n%s", len(lines), out.String())
+	}
+	if !strings.Contains(lines[1], "production-references") || !strings.Contains(lines[3], "验收编号") {
+		t.Fatalf("missing research index or expanded content: %s", out.String())
 	}
 	if !strings.Contains(lines[1], "go/error-and-context") {
 		t.Fatalf("expected invar_arch_map to return auto-triggered ConventionCard 'go/error-and-context', got:\n%s", lines[1])

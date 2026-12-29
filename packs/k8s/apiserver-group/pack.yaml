@@ -2,7 +2,7 @@ apiVersion: invar.dev/v1alpha1
 kind: PatternPack
 metadata:
   name: k8s/apiserver-group
-  version: 2.0.0
+  version: 2.1.0
   summary: "Kubernetes Aggregated APIServer resource group (Hub-and-Spoke API, defaults/validation, /status Strategy + ResetObjectMetaForStatus, storage subpackage, and RESTStorageProvider)"
   languages: [go, manifest]
   cardFile: card.md
@@ -18,6 +18,10 @@ spec:
   decisionContract:
     summary: "Check workspace facts before scaffolding. Ask ONE question at a time only when a safety or wire-compatibility fact is missing."
     requiredFacts:
+      - id: controlplane
+        askWhenMissing: "Is this a single-version consumer of the local controlplane framework?"
+        purpose: "Register a cluster-scoped single-version group and storage resources"
+        default: "Keep the standalone scaffold unless explicitly selected"
       - id: action
         askWhenMissing: "Is this a brand-new API group (bootstrap-group) or a new Kind inside an existing group (add-kind)?"
         purpose: "Prevents overwriting existing group-level register.go, install/, fuzzer/, and rest/storage_<group>.go"
@@ -56,6 +60,17 @@ spec:
         summary: "Create a new API group with its first Kind, validation, roundtrip test, storage subpackage, and RESTStorageProvider"
       - name: add-kind
         summary: "Add a new Kind to an existing API group without recreating group-level register/install/fuzzer/rest files"
+    defaultVariant: default
+    variants:
+      - name: controlplane
+        summary: "Register a cluster-scoped single-version group and storage resources"
+        requiresExternalModules: true
+        protectedPaths: ["${entry}/group.go"]
+        wiringSteps:
+          - "Use one group/version per entry. Bootstrap once, then add-kind in the same directory."
+          - "Add component-config and controlplane-observer before running the live contract."
+      - name: default
+        summary: "Use the existing standalone scaffold"
     params:
       group:        { type: string, required: true }
       version:      { type: string, default: "v1alpha1" }
@@ -64,104 +79,166 @@ spec:
       apisRoot:     { type: path, default: "pkg/apis" }
       registryRoot: { type: path, default: "internal/apiserver/registry" }
       modulePath:   { type: string, default: "example.com/app" }
+      entry: { type: path, default: "plane" }
     outputs:
+      - template: templates/plane_group.go.tmpl
+        to: "${entry}/group.go"
+        role: wiring
+        onlyVariants: [controlplane]
+        onlyActions: [bootstrap-group]
+        skipIfExists: true
+      - template: templates/plane_types.go.tmpl
+        to: "${entry}/${kind_snake}_types.go"
+        role: slot
+        onlyVariants: [controlplane]
+      - template: templates/plane_resource.go.tmpl
+        to: "${entry}/${kind_snake}_resource.go"
+        role: slot
+        onlyVariants: [controlplane]
       - template: templates/internal_doc.go.tmpl
         to: "${apisRoot}/${group_lower}/doc.go"
         role: plumbing
         skipIfExists: true
         onlyActions: [bootstrap-group]
+        onlyVariants: [default]
       - template: templates/internal_register.go.tmpl
         to: "${apisRoot}/${group_lower}/register.go"
         role: wiring
         skipIfExists: true
         onlyActions: [bootstrap-group]
+        onlyVariants: [default]
       - template: templates/internal_types.go.tmpl
         to: "${apisRoot}/${group_lower}/${kind_snake}_types.go"
         role: slot
+        onlyVariants: [default]
       - template: templates/validation.go.tmpl
         to: "${apisRoot}/${group_lower}/validation/validation_${kind_snake}.go"
         role: slot
+        onlyVariants: [default]
       - template: templates/validation_test.go.tmpl
         to: "${apisRoot}/${group_lower}/validation/validation_${kind_snake}_test.go"
         role: slot
+        onlyVariants: [default]
       - template: templates/version_doc.go.tmpl
         to: "${apisRoot}/${group_lower}/${version}/doc.go"
         role: plumbing
         skipIfExists: true
         onlyActions: [bootstrap-group]
+        onlyVariants: [default]
       - template: templates/version_register.go.tmpl
         to: "${apisRoot}/${group_lower}/${version}/register.go"
         role: wiring
         skipIfExists: true
         onlyActions: [bootstrap-group]
+        onlyVariants: [default]
       - template: templates/version_types.go.tmpl
         to: "${apisRoot}/${group_lower}/${version}/${kind_snake}_types.go"
         role: slot
+        onlyVariants: [default]
       - template: templates/defaults.go.tmpl
         to: "${apisRoot}/${group_lower}/${version}/defaults.go"
         role: slot
         skipIfExists: true
+        onlyVariants: [default]
       - template: templates/conversion.go.tmpl
         to: "${apisRoot}/${group_lower}/${version}/${kind_snake}_conversion.go"
         role: slot
+        onlyVariants: [default]
       - template: templates/fuzzer.go.tmpl
         to: "${apisRoot}/${group_lower}/fuzzer/fuzzer.go"
         role: slot
         skipIfExists: true
         onlyActions: [bootstrap-group]
+        onlyVariants: [default]
       - template: templates/install.go.tmpl
         to: "${apisRoot}/${group_lower}/install/install.go"
         role: wiring
         skipIfExists: true
         onlyActions: [bootstrap-group]
+        onlyVariants: [default]
       - template: templates/roundtrip_test.go.tmpl
         to: "${apisRoot}/${group_lower}/install/roundtrip_test.go"
         role: slot
         skipIfExists: true
         onlyActions: [bootstrap-group]
+        onlyVariants: [default]
       - template: templates/kind_doc.go.tmpl
         to: "${registryRoot}/${group_lower}/${kind_lower}/doc.go"
         role: plumbing
         skipIfExists: true
+        onlyVariants: [default]
       - template: templates/strategy.go.tmpl
         to: "${registryRoot}/${group_lower}/${kind_lower}/strategy.go"
         role: slot
+        onlyVariants: [default]
       - template: templates/strategy_test.go.tmpl
         to: "${registryRoot}/${group_lower}/${kind_lower}/strategy_test.go"
         role: slot
+        onlyVariants: [default]
       - template: templates/storage.go.tmpl
         to: "${registryRoot}/${group_lower}/${kind_lower}/storage/storage.go"
         role: slot
+        onlyVariants: [default]
       - template: templates/group_rest.go.tmpl
         to: "${registryRoot}/${group_lower}/rest/storage_${group_lower}.go"
         role: wiring
         skipIfExists: true
         onlyActions: [bootstrap-group]
+        onlyVariants: [default]
+    wiringPatches:
+      - id: plane-known-types
+        file: "${entry}/group.go"
+        anchor: known-types
+        required: true
+        onlyVariants: [controlplane]
+        content: "\t\t&{{ .kind_pascal }}{}, &{{ .kind_pascal }}List{},"
+      - id: plane-resources
+        file: "${entry}/group.go"
+        anchor: resources
+        required: true
+        onlyVariants: [controlplane]
+        content: "\t\t\t{{ .kind_pascal }}Resource(),"
     editableSlots:
+      - id: SLOT-RESOURCE-FIELDS
+        path: "${entry}/${kind_snake}_types.go"
+        onlyVariants: [controlplane]
+        symbols: ["${kind_pascal}Spec"]
+        instruction: "Define desired and observed fields and their deep copies."
+      - id: SLOT-RESOURCE-POLICY
+        path: "${entry}/${kind_snake}_resource.go"
+        onlyVariants: [controlplane]
+        symbols: ["validate${kind_pascal}"]
+        instruction: "Validate required fields and preserve main/status isolation."
       - id: SLOT-INTERNAL-HUB-TYPES
         path: "${apisRoot}/${group_lower}/${kind_snake}_types.go"
         symbols: ["${kind_pascal}", "${kind_pascal}Spec", "${kind_pascal}Status"]
         instruction: "Define unversioned internal Hub struct fields WITHOUT json/protobuf tags and document every exported symbol/field"
+        onlyVariants: [default]
       - id: SLOT-VERSIONED-SPOKE-TYPES
         path: "${apisRoot}/${group_lower}/${version}/${kind_snake}_types.go"
         symbols: ["${kind_pascal}", "${kind_pascal}Spec", "${kind_pascal}Status"]
         instruction: "Define external ${version} Spoke struct fields WITH explicit json: tags and pointerize optional scalars that have defaults"
+        onlyVariants: [default]
       - id: SLOT-DEFAULTS-AND-VALIDATION
         path: "${apisRoot}/${group_lower}/validation/validation_${kind_snake}.go"
         symbols: ["Validate${kind_pascal}", "Validate${kind_pascal}Update", "Validate${kind_pascal}StatusUpdate"]
         instruction: "Enforce runtime spec/status/immutability rules on internal Hub types and pair wire defaults in ${version}/defaults.go"
+        onlyVariants: [default]
       - id: SLOT-HUB-CONVERSION
         path: "${apisRoot}/${group_lower}/${version}/${kind_snake}_conversion.go"
         symbols: ["Convert_${version}_${kind_pascal}_To_${group_lower}_${kind_pascal}", "Convert_${group_lower}_${kind_pascal}_To_${version}_${kind_pascal}"]
         instruction: "Implement lossless conversion between ${version} Spoke and internal Hub"
+        onlyVariants: [default]
       - id: SLOT-REST-STRATEGY
         path: "${registryRoot}/${group_lower}/${kind_lower}/strategy.go"
         symbols: ["Strategy.Validate", "Strategy.ValidateUpdate", "StatusStrategy.PrepareForUpdate"]
         instruction: "Preserve Status/Spec isolation and ResetObjectMetaForStatus(&newObj.ObjectMeta, &oldObj.ObjectMeta) on /status updates"
+        onlyVariants: [default]
       - id: SLOT-REST-STORAGE
         path: "${registryRoot}/${group_lower}/${kind_lower}/storage/storage.go"
         symbols: ["NewStorage", "NewREST"]
         instruction: "Bind main REST and StatusREST (sharing underlying store with no-op StatusREST.Destroy) and wire into rest/storage_${group_lower}.go"
+        onlyVariants: [default]
     protectedPlumbing:
       paths:
         - "${apisRoot}/${group_lower}/doc.go"

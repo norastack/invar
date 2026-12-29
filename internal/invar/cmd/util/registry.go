@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/norastack/invar/pkg/engine"
+	"github.com/norastack/invar/pkg/report"
 )
 
 // IOStreams decouples stdout (machine JSON/SARIF) and stderr (human logs/errors).
@@ -105,4 +107,12 @@ func BuildRegistered(root *cobra.Command, f Factory, ioStreams IOStreams) {
 		sub.SilenceErrors = true
 		root.AddCommand(sub)
 	}
+}
+
+// ValidateTrustedFlag distinguishes an omitted flag from an empty CI variable.
+func ValidateTrustedFlag(cmd *cobra.Command) error {
+	if flag := cmd.Flag("trusted-policy-ref"); flag != nil && flag.Changed && strings.TrimSpace(flag.Value.String()) == "" {
+		return &ExitError{Code: report.ExitIncomplete, Msg: "--trusted-policy-ref requires a nonempty Git revision"}
+	}
+	return nil
 }

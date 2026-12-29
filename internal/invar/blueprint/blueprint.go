@@ -10,6 +10,7 @@ import (
 	"github.com/norastack/invar/internal/invar/fsx"
 	"github.com/norastack/invar/internal/invar/pack"
 	"github.com/norastack/invar/internal/invar/tpl"
+	"github.com/norastack/invar/pkg/report"
 )
 
 const DefaultBlueprintRelPath = ".invar/blueprint.yaml"
@@ -67,10 +68,11 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 	if strings.TrimSpace(blueprintRelPath) == "" {
 		blueprintRelPath = DefaultBlueprintRelPath
 	}
-	wsFS, err := fsx.NewOsFS(workDir)
+	plan, err := pack.NewPlan(workDir, force, dryRun)
 	if err != nil {
 		return nil, err
 	}
+	wsFS := plan.FS
 	rawBP, err := wsFS.ReadFile(blueprintRelPath)
 	if err != nil {
 		return nil, fmt.Errorf("read blueprint %s: %w", blueprintRelPath, err)
@@ -83,7 +85,6 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 		return nil, err
 	}
 
-	fm := fsx.NewFileManager(wsFS, force, dryRun)
 	var created, skipped, appliedSvcs []string
 	recordOp := func(rel string, op fsx.OpKind) {
 		switch op {
@@ -94,15 +95,38 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 		}
 	}
 
+	var steps []*report.ScaffoldResult
+	stage := func(step Step) error {
+		res, err := plan.Stage(step.Pack, pack.ScaffoldOptions{Variant: step.Variant, Action: step.Action, Params: step.Params})
+		if err != nil {
+			return err
+		}
+		steps = append(steps, res)
+		created = append(created, res.CreatedFiles...)
+		created = append(created, res.PatchedFiles...)
+		skipped = append(skipped, res.SkippedFiles...)
+		return nil
+	}
+	if len(bp.Spec.Services) == 0 {
+		for _, step := range bp.Spec.Steps {
+			if err := stage(step); err != nil {
+				return nil, err
+			}
+		}
+		if err := plan.Flush(); err != nil {
+			return nil, err
+		}
+		return &ApplyResult{BlueprintPath: blueprintRelPath, DryRun: dryRun, Steps: steps, CreatedOrUpdated: created, SkippedExisting: skipped}, nil
+	}
 	// 1. Ensure go.mod (and companion go.sum when built-in CLI deps are included) exists
 	goModContent := renderGoMod(&bp)
-	if op, err := fm.WriteManaged("go.mod", []byte(goModContent), true); err != nil {
+	if op, err := plan.WriteBlueprint("go.mod", []byte(goModContent), true); err != nil {
 		return nil, err
 	} else {
 		recordOp("go.mod", op)
 	}
 	if goSumContent := renderGoSum(&bp); goSumContent != "" {
-		if op, err := fm.WriteManaged("go.sum", []byte(goSumContent), true); err != nil {
+		if op, err := plan.WriteBlueprint("go.sum", []byte(goSumContent), true); err != nil {
 			return nil, err
 		} else {
 			recordOp("go.sum", op)
@@ -110,11 +134,6 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 	}
 
 	// 2. Scaffold per-service starter slices via PatternPacks + binary entrypoints
-	_, packCatalog, err := pack.ResolveCatalog(workDir)
-	if err != nil {
-		return nil, err
-	}
-
 	for _, svc := range bp.Spec.Services {
 		appliedSvcs = append(appliedSvcs, fmt.Sprintf("%s (%s)", svc.BinaryName, svc.Archetype))
 		packName, packAction, packParams, extraFiles, mainSrc, cfgSrc, err := buildServicePlan(bp.Metadata.ModulePath, svc)
@@ -130,7 +149,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 			}
 			sort.Strings(extraKeys)
 			for _, rel := range extraKeys {
-				op, err := fm.WriteManaged(rel, []byte(extraFiles[rel]), true)
+				op, err := plan.WriteBlueprint(rel, []byte(extraFiles[rel]), true)
 				if err != nil {
 					return nil, err
 				}
@@ -138,87 +157,14 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 			}
 		}
 
-		// Render PatternPack starter slice + wiringPatches via fm so dryRun & skipIfExists stay atomic
 		if packName != "" {
-			entry, ok := packCatalog[packName]
-			if !ok {
-				return nil, fmt.Errorf("required built-in PatternPack %q not found", packName)
-			}
-			variant, err := entry.Pack.Spec.Scaffold.ResolveVariant("")
-			if err != nil {
-				return nil, fmt.Errorf("service %s (%s): %w", svc.Name, packName, err)
-			}
-			action, err := entry.Pack.Spec.Scaffold.ResolveAction(packAction)
-			if err != nil {
-				return nil, fmt.Errorf("service %s (%s): %w", svc.Name, packName, err)
-			}
-			resolved, err := compiler.ResolvePackParams(entry.Pack.Spec.Scaffold.Params, packParams)
-			if err != nil {
-				return nil, fmt.Errorf("service %s (%s): %w", svc.Name, packName, err)
-			}
-			if variant != "" {
-				resolved["variant"] = variant
-			}
-			if action != "" {
-				resolved["action"] = action
-			}
-			for _, out := range entry.Pack.Spec.Scaffold.ActiveOutputs(variant, action) {
-				tplPath := out.Template
-				if entry.Pack.SourceDir != "" {
-					tplPath = path.Join(entry.Pack.SourceDir, out.Template)
-				}
-				tplBytes, err := entry.PackFS.ReadFile(tplPath)
-				if err != nil {
-					return nil, err
-				}
-				rendered, err := tpl.Render(tplPath, string(tplBytes), resolved)
-				if err != nil {
-					return nil, err
-				}
-				dest := tpl.ExpandPlaceholders(out.To, resolved)
-				op, err := fm.WriteManaged(dest, rendered, true)
-				if err != nil {
-					return nil, err
-				}
-				recordOp(dest, op)
-			}
-			for _, wp := range entry.Pack.Spec.Scaffold.ActiveWiringPatches(variant, action) {
-				destRel := tpl.ExpandPlaceholders(wp.File, resolved)
-				anchor := tpl.ExpandPlaceholders(wp.Anchor, resolved)
-				dedupKey := tpl.ExpandPlaceholders(wp.DedupKey, resolved)
-				var snippetBytes []byte
-				if wp.Template != "" {
-					tplPath := wp.Template
-					if entry.Pack.SourceDir != "" {
-						tplPath = path.Join(entry.Pack.SourceDir, wp.Template)
-					}
-					rawTpl, err := entry.PackFS.ReadFile(tplPath)
-					if err != nil {
-						return nil, err
-					}
-					snippetBytes, err = tpl.Render(tplPath, string(rawTpl), resolved)
-					if err != nil {
-						return nil, err
-					}
-				} else {
-					snippetBytes, err = tpl.Render("wiring:"+wp.ID, wp.Content, resolved)
-					if err != nil {
-						return nil, err
-					}
-				}
-				outcome, err := fm.PatchAnchor(destRel, anchor, dedupKey, string(snippetBytes))
-				if err != nil {
-					return nil, fmt.Errorf("service %s wiring patch %q: %w", svc.Name, wp.ID, err)
-				}
-				if outcome == fsx.PatchApplied {
-					recordOp(destRel, fsx.OpUpdated)
-				}
+			if err := stage(Step{Pack: packName, Action: packAction, Params: packParams}); err != nil {
+				return nil, fmt.Errorf("service %s: %w", svc.Name, err)
 			}
 		}
-
 		if mainSrc != "" {
 			mainPath := path.Join("cmd", svc.BinaryName, "main.go")
-			if op, err := fm.WriteManaged(mainPath, []byte(mainSrc), true); err != nil {
+			if op, err := plan.WriteBlueprint(mainPath, []byte(mainSrc), true); err != nil {
 				return nil, err
 			} else {
 				recordOp(mainPath, op)
@@ -227,7 +173,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 
 		if cfgSrc != "" {
 			cfgPath := path.Join("configs", svc.BinaryName+".yaml")
-			if op, err := fm.WriteManaged(cfgPath, []byte(cfgSrc), true); err != nil {
+			if op, err := plan.WriteBlueprint(cfgPath, []byte(cfgSrc), true); err != nil {
 				return nil, err
 			} else {
 				recordOp(cfgPath, op)
@@ -243,7 +189,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 	}
 	sort.Strings(infraKeys)
 	for _, rel := range infraKeys {
-		op, err := fm.WriteManaged(rel, []byte(infraFiles[rel]), true)
+		op, err := plan.WriteBlueprint(rel, []byte(infraFiles[rel]), true)
 		if err != nil {
 			return nil, err
 		}
@@ -252,7 +198,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 
 	// 4. Born-Governed .invar/config.yaml + .invar/architecture.yaml synchronization
 	cfgYAML := renderDefaultConfigYAML(&bp)
-	if op, err := fm.WriteManaged(".invar/config.yaml", []byte(cfgYAML), true); err != nil {
+	if op, err := plan.WriteBlueprint(".invar/config.yaml", []byte(cfgYAML), true); err != nil {
 		return nil, err
 	} else {
 		recordOp(".invar/config.yaml", op)
@@ -263,14 +209,22 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 		return nil, err
 	}
 	// Always update .invar/architecture.yaml so newly added services in blueprint.yaml are registered
-	archFM := fsx.NewFileManager(wsFS, true, dryRun)
-	if op, err := archFM.WriteManaged(".invar/architecture.yaml", archBytes, false); err != nil {
+	if op, err := plan.WriteBlueprint(".invar/architecture.yaml", archBytes, false); err != nil {
 		return nil, err
 	} else {
 		recordOp(".invar/architecture.yaml", op)
 	}
 
+	for _, step := range bp.Spec.Steps {
+		if err := stage(step); err != nil {
+			return nil, err
+		}
+	}
+	if err := plan.Flush(); err != nil {
+		return nil, err
+	}
 	return &ApplyResult{
+		Steps:            steps,
 		BlueprintPath:    blueprintRelPath,
 		DryRun:           dryRun,
 		ServicesApplied:  appliedSvcs,
@@ -299,8 +253,8 @@ func validateBlueprint(bp *Blueprint, file string) error {
 		parts := strings.Split(bp.Metadata.ModulePath, "/")
 		bp.Metadata.Name = parts[len(parts)-1]
 	}
-	if len(bp.Spec.Services) == 0 {
-		return fmt.Errorf("%s: spec.services must declare at least one service", file)
+	if len(bp.Spec.Services) == 0 && len(bp.Spec.Steps) == 0 {
+		return fmt.Errorf("%s: spec.services or spec.steps must declare at least one service or step", file)
 	}
 	seenBin := make(map[string]bool)
 	seenName := make(map[string]bool)
@@ -309,6 +263,9 @@ func validateBlueprint(bp *Blueprint, file string) error {
 		s.Name = tpl.ToFlatLower(nonEmpty(s.Name, s.BinaryName))
 		if s.BinaryName == "" {
 			s.BinaryName = bp.Metadata.Name + "-" + s.Name
+		}
+		if s.Name == "" || s.BinaryName == "." || s.BinaryName == ".." || strings.ContainsAny(s.BinaryName, "/\\:\x00\r\n") {
+			return fmt.Errorf("%s: invalid service name or binaryName %q", file, s.BinaryName)
 		}
 		if seenBin[s.BinaryName] {
 			return fmt.Errorf("%s: duplicate service binaryName %q", file, s.BinaryName)

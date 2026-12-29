@@ -86,12 +86,12 @@ func applyAnchorPatch(relPath, src, anchor, dedupKey, snippet string) (string, P
 		trimmed := strings.TrimSpace(line)
 		if trimmed == beginMarker {
 			if beginIdx >= 0 {
-				return "", "", fmt.Errorf("%s: duplicate wiring anchor begin marker %q", relPath, anchor)
+				return "", "", fmt.Errorf("%s:%d: duplicate wiring anchor begin marker %q (first line %d): keep one begin/end pair", relPath, i+1, anchor, beginIdx+1)
 			}
 			beginIdx = i
 		} else if trimmed == endMarker {
 			if endIdx >= 0 {
-				return "", "", fmt.Errorf("%s: duplicate wiring anchor end marker %q", relPath, anchor)
+				return "", "", fmt.Errorf("%s:%d: duplicate wiring anchor end marker %q (first line %d): keep one begin/end pair", relPath, i+1, anchor, endIdx+1)
 			}
 			endIdx = i
 		}
@@ -101,7 +101,7 @@ func applyAnchorPatch(relPath, src, anchor, dedupKey, snippet string) (string, P
 		return src, PatchMissingAnchor, nil
 	}
 	if beginIdx < 0 || endIdx < 0 || endIdx <= beginIdx {
-		return "", "", fmt.Errorf("%s: malformed wiring anchor %q (begin line=%d, end line=%d)", relPath, anchor, beginIdx+1, endIdx+1)
+		return "", "", fmt.Errorf("%s: malformed wiring anchor %q (begin line=%d, end line=%d): restore one ordered begin/end pair", relPath, anchor, beginIdx+1, endIdx+1)
 	}
 
 	cleanSnippet := strings.ReplaceAll(snippet, "\r\n", "\n")
@@ -110,19 +110,27 @@ func applyAnchorPatch(relPath, src, anchor, dedupKey, snippet string) (string, P
 		return src, PatchUnchanged, nil
 	}
 
-	key := strings.TrimSpace(dedupKey)
-	if key == "" {
-		for _, sl := range strings.Split(cleanSnippet, "\n") {
-			if t := strings.TrimSpace(sl); t != "" {
-				key = t
-				break
+	block := lines[beginIdx+1 : endIdx]
+	if key := strings.TrimSpace(dedupKey); key != "" {
+		if strings.Contains(strings.Join(block, "\n"), key) {
+			return src, PatchUnchanged, nil
+		}
+	} else {
+		// An implicit key names a whole registration. SampleController() must
+		// not match MySampleController() or a commented-out call.
+		first := strings.TrimSpace(strings.SplitN(strings.TrimSpace(cleanSnippet), "\n", 2)[0])
+		matches := 0
+		for _, line := range block {
+			if strings.TrimSpace(line) == first {
+				matches++
 			}
 		}
-	}
-
-	blockContent := strings.Join(lines[beginIdx+1:endIdx], "\n")
-	if key != "" && strings.Contains(blockContent, key) {
-		return src, PatchUnchanged, nil
+		if matches > 1 {
+			return "", "", fmt.Errorf("%s: duplicate registration %q in wiring anchor %q", relPath, first, anchor)
+		}
+		if matches == 1 {
+			return src, PatchUnchanged, nil
+		}
 	}
 
 	snippetLines := strings.Split(cleanSnippet, "\n")

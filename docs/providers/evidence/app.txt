@@ -1,0 +1,66 @@
+A1 default LISTEN 127.0.0.1:42360 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A1 file LISTEN 127.0.0.1:41316 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 ref-echo-service --config input.yaml exit=1 reason='listen'
+A2 env>file LISTEN 127.0.0.1:40820 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A1 restored LISTEN 127.0.0.1:41656 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 ref-echo-service -c input.yaml exit=1 reason='listen'
+A2 flag>env LISTEN 127.0.0.1:41826 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 ref-echo-service --listen bad exit=1 reason='listen'
+A2 ref-echo-service --listen 127.0.0.1:42268 exit=1 reason='listen'
+A2 ref-echo-once  exit=0 reason=''
+A2 stdout=once count=1
+A2 ref-echo-once --fail exit=1 reason='task failed'
+A-ref PASS
+Replay preserved ['cmd/echo-once/app/options/options.go', 'cmd/echo-service/app/options/options.go', 'internal/echo/server.go', 'internal/once/server.go']
+A1 default LISTEN 127.0.0.1:41868 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A1 file LISTEN 127.0.0.1:42328 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 offline-echo-service --config input.yaml exit=1 reason='listen'
+A2 env>file LISTEN 127.0.0.1:42178 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A1 restored LISTEN 127.0.0.1:40582 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 offline-echo-service -c input.yaml exit=1 reason='listen'
+A2 flag>env LISTEN 127.0.0.1:42280 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 offline-echo-service --listen bad exit=1 reason='listen'
+A2 offline-echo-service --listen 127.0.0.1:41376 exit=1 reason='listen'
+A2 offline-echo-once  exit=0 reason=''
+A2 stdout=once count=1
+A2 offline-echo-once --fail exit=1 reason='task failed'
+changed assets [packs/cmd-app/pack.yaml packs/cmd-app/templates/internal_server_test.go.tmpl]
+A1 default LISTEN 127.0.0.1:41986 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A1 file LISTEN 127.0.0.1:42094 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 upgraded-echo-service --config input.yaml exit=1 reason='listen'
+A2 env>file LISTEN 127.0.0.1:41078 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A1 restored LISTEN 127.0.0.1:40940 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 upgraded-echo-service -c input.yaml exit=1 reason='listen'
+A2 flag>env LISTEN 127.0.0.1:41164 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 upgraded-echo-service --listen bad exit=1 reason='listen'
+A2 upgraded-echo-service --listen 127.0.0.1:41542 exit=1 reason='listen'
+A2 upgraded-echo-once  exit=0 reason=''
+A2 stdout=once count=1
+A2 upgraded-echo-once --fail exit=1 reason='task failed'
+A1 default LISTEN 127.0.0.1:40654 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A1 file LISTEN 127.0.0.1:42540 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 rollback-echo-service --config input.yaml exit=1 reason='listen'
+A2 env>file LISTEN 127.0.0.1:42082 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A1 restored LISTEN 127.0.0.1:42114 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 rollback-echo-service -c input.yaml exit=1 reason='listen'
+A2 flag>env LISTEN 127.0.0.1:40544 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 rollback-echo-service --listen bad exit=1 reason='listen'
+A2 rollback-echo-service --listen 127.0.0.1:42006 exit=1 reason='listen'
+A2 rollback-echo-once  exit=0 reason=''
+A2 stdout=once count=1
+A2 rollback-echo-once --fail exit=1 reason='task failed'
+app PASS
+Replay preserved ['cmd/echo-once/app/options/options.go', 'cmd/echo-service/app/options/options.go', 'internal/echo/server.go', 'internal/once/server.go']
+A1 default LISTEN 127.0.0.1:40994 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A1 file LISTEN 127.0.0.1:41106 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 local-echo-service --config input.yaml exit=1 reason='listen'
+A2 env>file LISTEN 127.0.0.1:42282 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A1 restored LISTEN 127.0.0.1:41940 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 local-echo-service -c input.yaml exit=1 reason='listen'
+A2 flag>env LISTEN 127.0.0.1:41688 GET /healthz=200 ok SIGTERM=0 rebind=ok
+A2 local-echo-service --listen bad exit=1 reason='listen'
+A2 local-echo-service --listen 127.0.0.1:41478 exit=1 reason='listen'
+A2 local-echo-once  exit=0 reason=''
+A2 stdout=once count=1
+A2 local-echo-once --fail exit=1 reason='task failed'
+local-app PASS

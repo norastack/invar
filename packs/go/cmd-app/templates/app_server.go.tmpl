@@ -2,11 +2,20 @@
 package app
 
 import (
+{{- if or (not (index . "goutils")) (eq .variant "daemon-two-phase") }}
 	"context"
+{{- end }}
 	"fmt"
+{{- if or (not (index . "goutils")) (eq .variant "oneshot-command") }}
 	"os"
+{{- end }}
+{{- if (index . "goutils") }}
+
+	app "{{ (index . "goutils") }}/pkg/app"
+{{- else }}
 	"os/signal"
 	"syscall"
+{{- end }}
 
 	"{{ .modulePath }}/{{ .cmdRoot }}/{{ .binary }}/app/options"
 	"{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
@@ -14,7 +23,25 @@ import (
 
 const commandDesc = "Run the {{ .binary }} application."
 
-// App wraps command options and context execution (replace with goutils/pkg/app.NewApp when using goutils).
+{{ if (index . "goutils") -}}
+// NewApp delegates validation, logging and process exit to the application framework.
+func NewApp() *app.App {
+	opts := options.NewServerOptions()
+	return app.NewApp({{ .service_lower }}.Name, commandDesc,
+		app.WithOptions(opts), app.WithDefaultValidArgs(), app.WithSilence(),
+{{- if eq .variant "oneshot-command" }}
+		app.WithRunFunc(func() error {
+			if err := opts.Config().Execute(os.Stdout); err != nil {
+				return fmt.Errorf("execute {{ .service_lower }}: %w", err)
+			}
+			return nil
+		}))
+{{- else }}
+		app.WithRunFuncWithContext(run(opts)))
+{{- end }}
+}
+{{ else -}}
+// App wraps command options and context execution.
 type App struct {
 	Name        string
 	Description string
@@ -46,7 +73,8 @@ func (a *App) Run() error {
 	defer stop()
 	return a.runFunc(ctx)
 }
-
+{{ end -}}
+{{ if or (not (index . "goutils")) (eq .variant "daemon-two-phase") }}
 func run(opts *options.ServerOptions) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		cfg := opts.Config()
@@ -60,3 +88,4 @@ func run(opts *options.ServerOptions) func(ctx context.Context) error {
 		return nil
 	}
 }
+{{ end -}}

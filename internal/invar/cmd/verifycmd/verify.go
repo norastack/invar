@@ -5,6 +5,9 @@ package verifycmd
 
 import (
 	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -30,7 +33,14 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 		Use:   "verify",
 		Short: "Execute T3 completion invariants + behavioral verifiers (build, test, codegen, FeatureMap)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			rep := f.Engine().Check(cmd.Context(), engine.CheckRequest{
+			if err := cmdutil.ValidateTrustedFlag(cmd); err != nil {
+				return err
+			}
+			// Verifiers use their own process groups. Forward runner shutdown
+			// through the context so they cannot outlive a cancelled CLI.
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			rep := f.Engine().Check(ctx, engine.CheckRequest{
 				WorkspaceDir:     f.WorkDir(),
 				Profile:          profile,
 				Scope:            scope,
@@ -49,6 +59,7 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 		},
 	}
 
+	cmd.AddCommand(impactCommand(f, ioStreams))
 	cmd.Flags().StringVar(&profile, "profile", "task", "Verification profile (task | ci | release)")
 	cmd.Flags().StringVar(&scope, "scope", "diff", "Evaluation scope (diff | full)")
 	cmd.Flags().StringVar(&baseRef, "base", "", "Base Git ref for diff scoping and arch diff")
