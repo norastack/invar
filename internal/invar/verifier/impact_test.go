@@ -198,3 +198,21 @@ func TestIndependentInputsAndTestAssets(t *testing.T) {
 		t.Error("non-Go input with no PR verifier silently passed")
 	}
 }
+
+func TestRaceLimitRespectsCIBudget(t *testing.T) {
+	budget := newExecBudget("10m")
+	budget.deduct(2 * time.Minute)
+	if limit := budget.raceLimit("ci"); limit != 8*time.Minute {
+		t.Fatalf("full race suite got %s, expected the remaining 8m", limit)
+	}
+	if limit := budget.raceLimit("task"); limit != 5*time.Minute {
+		t.Fatalf("other profiles lost their existing fallback: %s", limit)
+	}
+	if limit := newExecBudget("").raceLimit("ci"); limit != 5*time.Minute {
+		t.Fatalf("unbounded profile needs a finite fallback, got %s", limit)
+	}
+	budget.deduct(8 * time.Minute)
+	if _, allowed := budget.stepTimeout(budget.raceLimit("ci")); allowed {
+		t.Fatal("exhausted budget allowed another command")
+	}
+}

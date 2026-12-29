@@ -21,3 +21,6 @@ The binary scanner flagged the local Go 1.27.1 standard library. Use the [Go 1.2
 - Keep normal and race test batches independent. Use Go's actual package list when folding a feature wildcard, since the architecture graph can omit test-only directories.
 - Pre-commit parses whole staged Go files, including the package clause. The trusted PR policy checks the base run receipt, project minimum and current merge parents again after network operations. The release checker requires the same minimum plus matching bytes. A successful workflow conclusion alone cannot attest a complete run.
 - Preserve the read-only pull_request workflow and explicit merge SHA. Follow the [GitHub guidance for untrusted checkouts](https://docs.github.com/en/actions/reference/security/secure-use#mitigating-the-risks-of-untrusted-code-checkout). Repository rules for the workflow itself still require separate authorization.
+
+## Hosted bootstrap
+The first hosted run exposed export data v5 in Go 1.27.5. The existing x/tools dependency was upgraded to v0.54.0 to read this format. On a cold hosted runner, the full race step then took 551 seconds. Use the remaining CI profile budget for this step and allow 20 minutes total on this repository's main profile. The incremental PR budget stays at 300 seconds. A regression test covers the fallback, non-CI limit and exhaustion.

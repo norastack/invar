@@ -54,6 +54,15 @@ func (b *execBudget) stepTimeout(requested time.Duration) (time.Duration, bool) 
 	return requested, true
 }
 
+// Cold full-suite builds can exceed the PR deadline. Keep the configured
+// CI deadline shared with other verifiers and preserve the bounded fallback.
+func (b *execBudget) raceLimit(profile string) time.Duration {
+	if profile == "ci" && b != nil && b.limited {
+		return b.remaining
+	}
+	return 5 * time.Minute
+}
+
 func (b *execBudget) deduct(d time.Duration) {
 	if b == nil || !b.limited || d <= 0 {
 		return
@@ -161,7 +170,7 @@ func RunWithEvidence(ctx context.Context, rootDir string, bundle *compiler.Compi
 		case compiler.VerifierGoTestRace:
 			if hasGoMod(rootDir) {
 				args := append([]string{goBin, "test", "-race", "-count=1"}, allGoPkgs...)
-				results = append(results, runCmd(ctx, budget, rootDir, vid, "", allGoPkgs, args, 5*time.Minute))
+				results = append(results, runCmd(ctx, budget, rootDir, vid, "", allGoPkgs, args, budget.raceLimit(profile)))
 				if len(allGoPkgs) == 1 && allGoPkgs[0] == "./..." && pgErr == nil && results[len(results)-1].Status == report.StatusPass {
 					if len(affected) > 0 {
 						raceDirs = testDirectories(ctx, rootDir, true)
