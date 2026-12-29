@@ -264,8 +264,7 @@ func SelectImpact(ctx context.Context, bundle *compiler.CompiledBundle, before [
 				for _, pat := range pkgs {
 					found := false
 					for dir := range current {
-						base := strings.TrimSuffix(pat, "/...")
-						if dir == base || (pat != base && (base == "." || strings.HasPrefix(dir, base+"/"))) {
+						if matchesTestTarget(pat, dir) {
 							found = true
 							seed(dir, "feature "+af.Feature.ID)
 							if withRace {
@@ -374,25 +373,40 @@ func testDirectories(ctx context.Context, root string, race bool) []string {
 	}
 }
 
-// Fold only proven subsets with the same flags into a successful test batch.
-// Unknown packages, other build modes and explicit artifacts stay independent.
+// matchesTestTarget accepts literal Go package directories and subtree patterns.
+// Keep directory boundaries intact: ./internal/... never covers ./internalOther.
+func matchesTestTarget(target, dir string) bool {
+	if target == "./..." {
+		return true
+	}
+	target = strings.TrimPrefix(target, "./")
+	base, subtree := strings.CutSuffix(target, "/...")
+	return dir == base || (subtree && strings.HasPrefix(dir, base+"/"))
+}
+
+// Only fold targets proven covered by a successful batch with the same flags.
+// An unrecognized argument, custom timeout or output makes the command atomic.
 func withoutCoveredTests(affected []feature.AffectedFeature, dirs []string, tested []string, race bool) []feature.AffectedFeature {
 	if len(dirs) == 0 || len(tested) == 0 {
 		return affected
 	}
-	ran := map[string]bool{}
-	for _, target := range tested {
-		ran[target] = true
+	ran := make(map[string]bool, len(dirs))
+	for _, dir := range dirs {
+		for _, target := range tested {
+			if matchesTestTarget(target, dir) {
+				ran[dir] = true
+				break
+			}
+		}
 	}
-	isCovered := func(pattern string) bool {
-		base := strings.TrimSuffix(pattern, "/...")
+	isCovered := func(target string) bool {
 		found := false
 		for _, dir := range dirs {
-			if dir != base && (pattern == base || (base != "." && !strings.HasPrefix(dir, base+"/"))) {
+			if !matchesTestTarget(target, dir) {
 				continue
 			}
 			found = true
-			if !ran["./..."] && !ran["./"+dir] && !(dir == "." && ran["."]) {
+			if !ran[dir] {
 				return false
 			}
 		}
@@ -402,14 +416,25 @@ func withoutCoveredTests(affected []feature.AffectedFeature, dirs []string, test
 	for i, af := range affected {
 		result[i].Feature.Verifiers = nil
 		for _, v := range af.Feature.Verifiers {
-			paths, withRace, standard := testPatterns(v.Command)
-			covered := standard && race == withRace && v.Timeout == "" && len(v.Artifacts) == 0 && v.Profile == "task"
-			for _, pattern := range paths {
-				covered = covered && isCovered(pattern)
+			_, withRace, standard := testPatterns(v.Command)
+			if standard && race == withRace && v.Timeout == "" && len(v.Artifacts) == 0 && v.Profile == "task" {
+				args := append([]string(nil), v.Command[:2]...)
+				pending := false
+				for _, arg := range v.Command[2:] {
+					if !strings.HasPrefix(arg, "-") {
+						if isCovered(arg) {
+							continue
+						}
+						pending = true
+					}
+					args = append(args, arg)
+				}
+				if !pending {
+					continue
+				}
+				v.Command = args
 			}
-			if !covered {
-				result[i].Feature.Verifiers = append(result[i].Feature.Verifiers, v)
-			}
+			result[i].Feature.Verifiers = append(result[i].Feature.Verifiers, v)
 		}
 	}
 	return result

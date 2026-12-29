@@ -216,3 +216,31 @@ func TestRaceLimitRespectsCIBudget(t *testing.T) {
 		t.Fatal("exhausted budget allowed another command")
 	}
 }
+
+func TestCoverageAcrossMultipleGoRoots(t *testing.T) {
+	dirs := []string{"cmd/server", "internal/runtime", "internal/runtime/testonly", "internalOther/worker", "pkg/api", "test/integration"}
+	tested := []string{"./cmd/...", "./internal/...", "./pkg/..."}
+	mixed := []string{"go", "test", "-race", "-count=1", "./internal/runtime/...", "./test/integration/..."}
+	checks := []compiler.FeatureVerifier{
+		{Profile: "task", Command: []string{"go", "test", "-race", "-count=1", "./cmd/server", "./pkg/..."}},
+		{Profile: "task", Command: mixed},
+		{Profile: "task", Command: []string{"go", "test", "-race", "./internalOther/..."}},
+		{Profile: "task", Command: []string{"go", "test", "-race", "./missing/..."}},
+		{Profile: "task", Command: mixed, Timeout: "1m"},
+		{Profile: "task", Command: mixed, Artifacts: []string{"report"}},
+	}
+	input := []feature.AffectedFeature{{Feature: compiler.FeatureEntry{Verifiers: checks}}}
+	got := withoutCoveredTests(input, dirs, tested, true)[0].Feature.Verifiers
+	if len(got) != 5 {
+		t.Fatalf("expected only unmatched checks, got %v", got)
+	}
+	want := []string{"go test -race -count=1 ./test/integration/...", "go test -race ./internalOther/...", "go test -race ./missing/...", strings.Join(mixed, " "), strings.Join(mixed, " ")}
+	for i, v := range got {
+		if strings.Join(v.Command, " ") != want[i] {
+			t.Errorf("got %v, want %s", v.Command, want[i])
+		}
+	}
+	if strings.Join(input[0].Feature.Verifiers[1].Command, " ") != "go test -race -count=1 ./internal/runtime/... ./test/integration/..." {
+		t.Fatal("mutated trusted input")
+	}
+}
