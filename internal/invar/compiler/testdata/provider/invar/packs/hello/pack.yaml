@@ -1,0 +1,7 @@
+apiVersion: invar.dev/v1alpha1
+kind: PatternPack
+metadata: {name: demo/hello, version: 1.0.0}
+spec:
+  scaffold:
+    params: {name: {type: string, required: true}}
+    outputs: [{template: templates/hello.txt.tmpl, to: hello.txt, role: slot}]

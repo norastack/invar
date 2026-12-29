@@ -1,0 +1,10 @@
+apiVersion: invar.dev/v1alpha1
+kind: Dependencies
+spec:
+  dependencies:
+    - name: demo
+      module: example.org/demo
+      source: example.org/demo
+      version: auto
+      packs: [demo/hello]
+      conventions: [demo/style]
