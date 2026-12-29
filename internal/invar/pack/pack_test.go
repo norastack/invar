@@ -1,7 +1,9 @@
 package pack_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -24,7 +26,24 @@ func TestBuiltinPacksGeneratorGateIsomorphism(t *testing.T) {
 			continue
 		}
 		t.Run(entry.Name, func(t *testing.T) {
+			before, err := json.Marshal(entry.Pack.Spec.Invariants)
+			if err != nil {
+				t.Fatal(err)
+			}
 			res := pack.TestPack(ctx, entry)
+			after, err := json.Marshal(entry.Pack.Spec.Invariants)
+			if err != nil || !bytes.Equal(before, after) {
+				t.Fatalf("fixture changed the original invariants of %s", entry.Name)
+			}
+			if sc := entry.Pack.Spec.Scaffold; sc != nil {
+				partial := sc.RequiresExternalModules
+				for _, variant := range sc.Variants {
+					partial = partial || variant.RequiresExternalModules
+				}
+				if partial != (len(res.NotRun) > 0) {
+					t.Fatalf("%s: unexpected offline test limits: %v", entry.Name, res.NotRun)
+				}
+			}
 			if res.Status != "PASS" {
 				t.Fatalf("Generator-Gate Isomorphism failed for %s:\n%s", entry.Name, res.Error)
 			}

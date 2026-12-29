@@ -1,0 +1,58 @@
+project: invar
+change_id: add-knowledge-assets
+risk_level: L2
+stage: implementing
+invar_enabled: true
+branch: feat/cross-language-knowledge
+acceptance:
+  project: invar
+  change_id: add-knowledge-assets
+  version: v1.0
+  scope: 跨语言知识、前端示例、证据成熟度和旧资产兼容
+  ids:
+  - IV-01
+  - IV-02
+  - IV-03
+  - IV-04
+  - E2E-01
+  - E2E-02
+  - E2E-03
+  confirmed_by: 用户已确认《noraflow × Invar 研发流程增强计划 v1.0》并要求本地实施、评审与复验
+  authorization: implement
+prd:
+  project: invar
+  change_id: add-knowledge-assets
+  version: v1.0
+  scope: 跨语言知识、前端示例、证据成熟度和旧资产兼容
+  ids:
+  - IV-01
+  - IV-02
+  - IV-03
+  - IV-04
+  - E2E-01
+  - E2E-02
+  - E2E-03
+  ref: 《noraflow × Invar 研发流程增强计划 v1.0》02-invar.md、03-acceptance.md 和 04-agents.md
+research:
+- project: invar
+  change_id: add-knowledge-assets
+  version: v1.0
+  ids:
+  - IV-01
+  - IV-02
+  - IV-03
+  - IV-04
+  - E2E-01
+  - E2E-02
+  - E2E-03
+  kind: local
+  depth: R0
+  revision: fd230c9
+  evidence: compiler/catalog.go Resolution.Catalog, card.RenderPlaybook, engine.Check
+  tests: convention/card, compiler, pkg/engine and pack tests
+  limits: 仅核对本地扩展入口和既有回归依据。新增行为由本变更的正反例独立验证。
+spec_approved: true
+approval_project: invar
+approval_change_id: add-knowledge-assets
+approval_version: v1.0
+design_approval: 按用户已批准的 v1.0 方案及分工本地实施，不含推送、发布、全局或外部写入

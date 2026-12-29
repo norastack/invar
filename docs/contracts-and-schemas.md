@@ -411,6 +411,33 @@ spec:
 
 ---
 
+### 4.6 可选知识资产
+
+见[可加载样例](../conventions/common/release-motion.yaml)。旧版卡片和普通 Playbook 无须补字段。新资产挂在 `spec.playbooks[].asset` 下。以父卡 `metadata.name` 定位概念，`id` 定位资产，`title` 概括用途，`whenToRead` 说明适用条件。索引不含正文，显式展开时才返回内容。读取不会执行示例、验证命令或访问来源地址。
+
+| 字段 | 契约 |
+| --- | --- |
+| `kind`、`domain` | `Reference` 或 `Demo`，另填领域。元数据 `language` 控制卡片机检，跨语言概念可省略 |
+| `language`、`framework`、`runtime` | 资产实现语言、框架及运行环境分开。Demo 必填语言和运行环境 |
+| `origin`、`source`、`version` | `original` 或 `third-party`、来源、固定资产修订。外部来源应写明上游版本、出处和许可限制 |
+| `maintainer`、`limits` | 维护责任与适用边界。项目参数、业务验收和私有实现留在项目内 |
+| `reference` | Demo 必须以 `{id, version}` 指向同卡的 Reference。版本完全相等，禁止活跃资产引用已弃用目标 |
+| `maturity` | 由维护者选择下表状态。点击、推荐、收藏或执行一次测试都不会自动升级 |
+
+| 成熟度 | 必要信息 |
+| --- | --- |
+| Candidate | 来源、发现原因和待验证的 `hypothesis` |
+| Reviewed | `review` 说明实现、版本与适用性复核，`license` 说明许可 |
+| Validated | 已复核并提供 `evidence`。版本和正文摘要匹配，状态 PASS |
+| Reusable | 满足 Validated，再给出可重复运行的 `regression`、复用边界和维护方式 |
+| Deprecated | `deprecatedReason`、`replacement` 和仍适用的历史范围。保留检索入口，勿作默认选项 |
+
+`evidence` 含 `version`、`bodySHA256`（`sha256:` 加完整正文原始字节的十六进制摘要）、`environment`、`command`、`expected`、`actual` 和 `status`（PASS 或 FAIL）。失败记录不能声明 Validated 或 Reusable。正文变化后重新验证或降级。结构校验不能鉴别执行者、上游真实性和实际结论，复用前需复核证据和条件。
+
+资产正文只选 `body` 或 `file`，文件相对卡片目录。显式 provider 继续限制为 `playbooks/*.md` 文件或内联正文，试点 HTML 随内置目录提供。加载和 lint 检查关联、版本、重复 ID 及证据，错误指向文件或卡片和资产。常规目录模式中名称完全相同的父卡跨层覆盖整组资产。同层重名或跨层仅大小写不同导致歧义时，加载会报告两个资产来源。使用旧二进制读取含新字段的项目卡会遇到严格解析错误，回退前隔离新增资产并保留原卡。
+
+语义检查以当前阶段的有效策略、已绑定范式和项目检查声明为准。共享内置及个人卡按项目启用语言选择，内置规则还需启用 `enableBuiltinCardChecks`。单文件检查尊重目标路径与排除规则。建议级别的缺失分析器产生未运行警告，不计入已执行规则，启用 `failOnWarn` 时一并阻断。必需规则缺分析器时 `check` 和 `verify` 返回 `INCOMPLETE`（2），列出规则和分析器。仅配置语言或 profile 的筛选模式不会凭空生成一条检查规则。
+
 ## 5. 核心错误码字典与介入阶段调度（Built-in Invariant Codes & Phases）
 
 为保证编码过程既**实时纠偏**又**不误打断正常多步开发节奏**，内置规则严格划分为三个执行阶段：`pre-write (T1)`、`per-edit (T2)` 与 `completion (T3)`：

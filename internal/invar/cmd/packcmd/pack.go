@@ -227,6 +227,9 @@ func newTestCmd(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 					if r.Status == "STATIC" {
 						fmt.Fprintln(ioStreams.Out, "  External templates checked. Run reviewed consumer tests separately.")
 					}
+					for _, limit := range r.NotRun {
+						fmt.Fprintf(ioStreams.Out, "  [NOT RUN] %s\n", limit)
+					}
 					if r.Error != "" {
 						fmt.Fprintf(ioStreams.Out, "  %s\n", strings.ReplaceAll(strings.TrimSpace(r.Error), "\n", "\n  "))
 					}

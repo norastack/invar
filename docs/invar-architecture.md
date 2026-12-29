@@ -108,6 +108,22 @@ flowchart LR
 
 ## 3. 总体架构：语言无关 IR 内核 + 八大硬核治理机制
 
+### 工程知识与能力矩阵
+
+扩展按职责分层。通用知识层用规范卡、指南、Reference 与 Demo 保存原则和适用证据。范式层按 PatternPack 的选择条件、模板和接线契约生成、装配。适配层将具体语言、框架或运行时转成可用的图、文件或调用约定。验证层只报告当前范围内实际运行的分析器、测试和证据，每个必需项都需可复查。
+
+| 范围 | 讲解 | 检索 | 生成 | 静态检查 | 运行验证 |
+| --- | --- | --- | --- | --- | --- |
+| 通用知识 | 原则、边界、失效场景 | 卡片、指南、证据索引 | 需另有 Pack | 仅资产契约可 lint | 读取时不运行 |
+| Go | 装配、错误处理等 | Go 卡片与 Pack | 已声明变体 | `golang` 通过包、类型信息及 Go 语义分析器 | 按 profile、工具链和实际日志核对构建与测试 |
+| Kubernetes、Protobuf | 控制器及模式约束 | 相关卡片与 Pack | 已有 Go/Kubernetes、RPC 范式 | `manifest` 处理 YAML/RBAC 和 proto 契约，Go API 语义由 Go 驱动负责 | 代码生成工具、集群及黑盒测试须单独具备 |
+| HTML/CSS/JavaScript 试点 | 拖动与松手 | `common/release-motion` | 无前端 Pack | 无 JS 分析器 | 单独执行 Node 示例测试。浏览器及主观体验另记 |
+| 其他语言、TypeScript、React、Vue | 按实际知识 | 可按技术栈登记 | 未交付专用 Pack | 无内置分析器 | 未提供专用验证器 |
+
+`external` 通过 `invar-driver/v1alpha1` 的 `build_graph` 子进程协议抽取图。需另行安装实现，显式 `command` 优先。图可用于通用依赖检查，当前协议不提供语言语义检查。若项目要求特定语义规则，缺少驱动或实现会得到 `INCOMPLETE`。检查失败仍可通过 `convention` 查询知识。知识条目中的历史结果不得用于推断当前项目通过。
+
+接入新栈先提供真实消费场景、适用版本和离线正反例。需要生成时给出模板、填充点、接线与回退方案。需要构图时证明路径、依赖、增量范围及协议兼容。需要语义分析时接入执行接口、分析器登记和缺失检测，分别验证正常、错误和无工具场景。运行验证应可复跑且记录环境与修订。保留旧 Go 样例，失败时隔离新资产并复验兼容性。
+
 ### 3.1 语言无关内核与可插拔语言驱动
 
 为支撑未来无缝扩展至 TypeScript、Python、Rust 及跨语言 Schema 产物，Invar 在**契约求值内核**与**语言前端**之间定义标准化的 **`ProjectGraph IR`**（`Unit` 模块单元、`DependencyEdge` 依赖边、`Symbol` 类型/函数/标签、`Artifact` 伴生与生成产物）：
@@ -133,8 +149,8 @@ flowchart TD
 
     subgraph Drivers["可插拔语言与产物驱动层"]
         GoDrv["内置 Go Driver<br/>(go/packages + go/types + go.mod)"]
-        SchemaDrv["内置 Manifest/Schema Driver<br/>(K8s YAML / CRD / Proto / OpenAPI)"]
-        ExtDrv["外部语言子进程协议 (invar-lang-*)<br/>TypeScript · Python · Rust"]
+        SchemaDrv["内置 Manifest/Schema Driver<br/>(K8s YAML / CRD / Proto)"]
+        ExtDrv["外部语言子进程协议 (invar-lang-*)<br/>按需接入构图实现"]
     end
 
     Packs --> Scaf
@@ -152,7 +168,7 @@ flowchart TD
 2. **Slot-Based `PatternPack` 同源轻脚手架与“基建锁死—槽位演进”闭环（`invar new <pack>`）**  
    - 吸收自 `harness create` 的核心洞见（完整六大原型实测剖析见 [harness-scaffold-anatomy.md](harness-scaffold-anatomy.md)）：大模型写代码之所以容易腐化，是因为让它每次从头手写跨层基建；如果先把 **90% 固定基建（Plumbing）** 确定性生成并锁死，只把 **10% 业务域逻辑（`Editable Slots`）** 交给大模型填空，就能把 *"Code evolves. Architecture holds."* 落到每一行代码上——**业务代码在 `Editable Slots`（领域类型、校验规则、`biz` / `Reconcile` / `Strategy` 逻辑）自由演进，外围架构在 `Protected Plumbing`（组合根注入、传输与存储接线、注册表、六边形环边界）恒定不动**；
    - 每个 `PatternPack` 同时包含 `card.md`（选型卡）、`pack.yaml`（硬规则 + `editableSlots`/`protectedPlumbing`/`wiringContract` 角色声明）、可选 `templates/`（新文件参数化骨架）与 `testdata/`；
-   - `invar pack test` 会直接渲染 `templates/` 并跑自身 `pack.yaml` 校验，**从机制上保证生成出来的骨架永远 100% 合规**；
+   - `invar pack test` 在合成项目复验内置范式，离线限制与外部 provider 的校验范围见[用户指南](guide/11-governance-and-conventions.md)。
    - `invar new`（及 MCP 工具 `invar_new`）只确定性生成新文件并返回结构化 **`fillSlots` 清单**（精确告知 Agent 只需编辑哪 2～3 个文件/函数，以及需要完成哪几处注册接线），不脆弱地硬改已有源码；已有入口文件的组装注册交给 Agent 完成，并由第 4 条 `INV-ARCH-ORPHAN` 图可达性兜底验收。
 3. **100% 包归属铁律（`INV-ARCH-UNCLAIMED`）**  
    `cmd/*`、`internal/*`、`pkg/*` 下的每一个子系统目录都必须在 `architecture.yaml` 中被显式认领（绑定组件角色或范式包）。任何未被契约认领的“野目录/法外之地”直接触发 `error` 阻断，倒逼**“先定义架构，再写业务代码”**。

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>松手之后 · 动效对照</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef3ef;color:#123732;font:16px/1.6 system-ui,sans-serif}
+  main{margin:5vh auto;padding:clamp(18px,5vw,48px);max-width:740px;background:white;border-radius:24px}
+  h1{font-size:clamp(28px,6vw,44px);letter-spacing:-1px;margin:.3em 0}
+  small{color:#417267;letter-spacing:.1em}
+  section{margin:32px 0;padding:24px;background:#f2f7f5;border-radius:18px}
+  .rail{height:6px;background:#d2dfdc;position:relative;margin:26px 22px 34px;border-radius:6px}
+  .knob{width:44px;height:44px;border-radius:50%;position:absolute;transform:translate(-50%,-43%);background:#a95634;color:white;display:grid;place-items:center;font-weight:700}
+  #handle{background:#066456;touch-action:none;cursor:grab}
+  #handle:active{cursor:grabbing}
+  label, .row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:14px 0}
+  select,button{background:white;color:inherit;font:inherit;border:1px solid #a0b6b0;border-radius:10px;padding:6px 14px;cursor:pointer}
+  input{accent-color:#066456}
+  button:first-child{background:#123732;color:white}
+  output{font-variant-numeric:tabular-nums}
+  #status{display:block;min-height:2em;font-size:14px}
+</style>
+<main>
+  <small>交互实验室 / 01</small>
+  <h1>松手之后</h1>
+  <p>拖动绿点再松手，观察两个圆点如何抵达终点。也可以重播同一段输入。</p>
+  <section>
+    <b id="title">体验 · 松手后减速</b>
+    <div class="rail" id="rail"><div class="knob" id="handle">↔</div></div>
+    <b>基准 · 等距拖动，匀速到达</b>
+    <div class="rail"><div class="knob" id="baseline">B</div></div>
+    <output id="status"></output>
+  </section>
+  <label>对比阶段
+    <select id="mode">
+      <option value="release">只改松手后 · 减速</option>
+      <option value="drag">只改拖动中 · 位移减半</option>
+    </select>
+  </label>
+  <label>释放时长 <input id="duration" type="range" min="120" max="800" step="20" value="360"><output id="ms"></output></label>
+  <div class="row">
+    <button id="replay">重播对比</button>
+    <button id="reset">复位</button>
+    <label><input type="checkbox" id="slow">0.25× 慢放</label>
+  </div>
+  <p>只改释放时，手指移动多少，圆点就跟随多少。松手后可再次按住中断。时长越长，到达越慢。数值仅用于试验。</p>
+</main>
+<script id="model">
+class Motion {
+  constructor(position) { this.position = position; }
+  interrupt() { this.segment = null; }
+  drag(delta, ratio) {
+    this.interrupt();
+    this.position = Math.min(100, Math.max(0, this.position + delta * ratio));
+  }
+  release(target, duration, ease) {
+    this.segment = {start: this.position, target, duration, ease};
+  }
+  frame(elapsed) {
+    if (!this.segment) return;
+    const {start, target, duration, ease} = this.segment;
+    const t = Math.min(1, Math.max(0, elapsed / duration));
+    this.position = start + (target - start) * (ease ? t * (2 - t) : t);
+    if (t === 1) {
+      this.position = target;
+      this.interrupt();
+    }
+  }
+}
+</script>
+<script>
+const id = name => document.getElementById(name);
+const handle = id('handle'), duration = id('duration');
+let a, b, frame, pointer, lastX, origin, release;
+function draw(phase) {
+  handle.style.left = a.position + '%';
+  id('baseline').style.left = b.position + '%';
+  id('status').textContent = phase + ' · 体验 ' + a.position.toFixed(1) + '% / 基准 ' + b.position.toFixed(1) + '%';
+}
+function stop() {
+  cancelAnimationFrame(frame);
+  pointer = null;
+}
+function start(at) {
+  stop();
+  a = new Motion(at);
+  b = new Motion(at);
+  release = id('mode').value === 'release';
+  id('title').textContent = release ? '体验 · 松手后减速' : '体验 · 拖动中位移减半';
+  id('ms').textContent = duration.value + ' ms';
+  draw('准备');
+}
+function drag(delta) {
+  a.drag(delta, release ? 1 : 0.5);
+  b.drag(delta, 1);
+  draw('拖动');
+}
+function coast(target) {
+  const time = Number(duration.value) * (id('slow').checked ? 4 : 1);
+  a.release(target, time, release);
+  b.release(target, time, false);
+  const then = performance.now();
+  function tick(now) {
+    a.frame(now - then);
+    b.frame(now - then);
+    draw(a.segment ? '释放' : '到达');
+    if (a.segment) frame = requestAnimationFrame(tick);
+  }
+  frame = requestAnimationFrame(tick);
+}
+handle.onpointerdown = e => {
+  if (pointer != null || e.button !== 0) return;
+  start(a.position);
+  handle.setPointerCapture(e.pointerId);
+  pointer = e.pointerId;
+  origin = a.position;
+  lastX = e.clientX;
+  draw('按住');
+};
+handle.onpointermove = e => {
+  if (pointer !== e.pointerId) return;
+  drag((e.clientX - lastX) * 100 / id('rail').clientWidth);
+  lastX = e.clientX;
+};
+handle.onpointerup = e => {
+  if (pointer !== e.pointerId) return;
+  pointer = null;
+  if (a.position === origin) return draw('中断');
+  coast(a.position > origin ? 100 : 0);
+};
+handle.onlostpointercapture = e => {
+  if (pointer === e.pointerId) { stop(); draw('中断'); }
+};
+id('replay').onclick = () => {
+  start(15);
+  const then = performance.now();
+  const time = id('slow').checked ? 1600 : 400;
+  function tick(now) {
+    const t = Math.min(1, Math.max(0, (now - then) / time));
+    drag(15 + t * 40 - b.position);
+    if (t < 1) frame = requestAnimationFrame(tick);
+    else coast(100);
+  }
+  frame = requestAnimationFrame(tick);
+};
+id('reset').onclick = () => {
+  id('mode').value = 'release';
+  duration.value = 360;
+  id('slow').checked = false;
+  start(15);
+};
+id('mode').onchange = id('slow').onchange = duration.oninput = () => start(15);
+start(15);
+</script>
+</html>

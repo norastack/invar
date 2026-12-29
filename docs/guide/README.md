@@ -12,7 +12,7 @@
 
 Invar 将**声明式架构契约**（`.invar/`）、**槽位式 PatternPack 脚手架与幂等 Wiring 锚点**（`// +invar:wiring:begin/end`）以及 **T0 → T1 → T2 → T3 四段式确定性门禁**合并为同一套引擎：
 
-- **生成即合规范（Generator-Gate Isomorphism）**：所有内置 PatternPack 模板都会通过 `invar pack test` 验证，生成代码在零修改下即 100% 通过对应的不变量检查。
+- **生成与检查** 　`invar pack test` 复验合成项目中的范式。需要额外模块时，注意 NOT RUN 列出的未执行项，生成后仍需在消费项目复验。
 - **增量演进不破坏手写代码**：`invar new <pack> --action=...` 只在显式标记的 `// +invar:wiring:begin/end` 区块内按 `dedupKey` 幂等追加注册代码；遇到无锚点的手写仓库则优雅降级为 `WiringFallbacks` 清单。
 - **Fail-Closed 门禁与可审计证据**：退出码严格区分 `0`（通过）、`1`（架构/规范违规）、`2`（配置或运行不完整）、`3`（超时），并封存 `evidenceDigest` 用于评审与 CI 准入。
 
@@ -109,14 +109,15 @@ invar --help
 | CLI 与 AI（2） | `cli/kubectl-command`、`mcp/tool-namespace` | `Complete/Validate/Run` 子命令与 JSON-RPC 2.0 MCP 工具命名空间 |
 | Kubernetes（5） | `k8s/apiserver-group`、`k8s/component-config`、`k8s/controller`、`k8s/native-crd-group`、`k8s/e2e-spec` | 聚合 APIServer、版本化配置、4 变体控制器、原生 CRD Operator 与黑盒 E2E |
 
-### 3. 10 张内置 ConventionCard 与按需 Playbook
+### 3. 11 张内置 ConventionCard 与按需 Playbook
 
 | ConventionCard | 规则数（机检数） | 内置按需 Playbook | 触发关注点 |
 | :--- | :---: | :--- | :--- |
-| `common/git-and-refactoring` | 3 (0) | — | 槽位纪律、组合根装配、`arch diff` 契约评审 |
+| `common/release-motion` | 0 (0) | `release-model`、`release-demo` | [拖动、释放与中断](11-governance-and-conventions.md#从概念找到参考和演示) |
+| `common/git-and-refactoring` | 4 (0) | `production-references` | 槽位纪律、组合根装配、`arch diff` 契约评审 |
 | `go/architecture-and-assembly` | 3 (3) | `two-phase-assembly`、`stateful-shutdown`、`adapter-and-package-layout` | `automaxprocs` 根导入、无资源 `Options`、无 `init()` 适配器 |
 | `go/async-and-mq` | 4 (0) | — | `JobServer` vs `MQServer` 分界、Pending 批查、处理后提交 Offset |
-| `go/cli-and-mcp` | 4 (1) | — | `IOStreams` 注入、MCP `stdio` 禁止写 `os.Stdout` |
+| `go/cli-and-mcp` | 7 (1) | `cli-streaming-and-tui` | `IOStreams` 注入、MCP `stdio` 禁止写 `os.Stdout` |
 | `go/concurrency-and-safety` | 3 (1) | — | 非 `main` 禁 `panic`/`os.Exit`、goroutine 生命周期绑定 `ctx` |
 | `go/error-and-context` | 4 (3) | — | `%w` 错误链保留、`ctx` 首参不入结构体、防 typed-nil |
 | `go/interfaces-and-testing` | 2 (0) | — | 消费方 1–3 方法窄接口、确定性无竞态单测 |

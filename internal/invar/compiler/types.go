@@ -370,6 +370,7 @@ type PackVerifier struct {
 
 // ConventionCard models soft+hard unified coding convention cards and progressive playbooks.
 type ConventionCard struct {
+	sourceFile string             // Diagnostic location only. Never part of the wire contract.
 	APIVersion string             `yaml:"apiVersion" json:"apiVersion"`
 	Kind       string             `yaml:"kind" json:"kind"`
 	Metadata   Metadata           `yaml:"metadata" json:"metadata"`
@@ -386,11 +387,12 @@ type ConventionCardSpec struct {
 
 // CardPlaybookSpec defines an on-demand architectural deep-dive section attached to a ConventionCard.
 type CardPlaybookSpec struct {
-	ID         string `yaml:"id" json:"id"`
-	Title      string `yaml:"title" json:"title"`
-	WhenToRead string `yaml:"whenToRead" json:"whenToRead"`
-	File       string `yaml:"file,omitempty" json:"file,omitempty"`
-	Body       string `yaml:"body,omitempty" json:"-"`
+	Asset      *KnowledgeAsset `yaml:"asset,omitempty" json:"asset,omitempty"`
+	ID         string          `yaml:"id" json:"id"`
+	Title      string          `yaml:"title" json:"title"`
+	WhenToRead string          `yaml:"whenToRead" json:"whenToRead"`
+	File       string          `yaml:"file,omitempty" json:"file,omitempty"`
+	Body       string          `yaml:"body,omitempty" json:"-"`
 }
 
 type CardTriggers struct {
