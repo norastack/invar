@@ -106,3 +106,18 @@ func TestPatchAnchorFallbacksAndFailClosedMalformed(t *testing.T) {
 		t.Fatal("expected error for duplicate begin marker, got nil")
 	}
 }
+
+func TestRegistrationNamesAreNotSubstrings(t *testing.T) {
+	mem := fsx.NewMemFS()
+	body := "// +invar:wiring:begin controllers\nMySampleController(),\n// SampleController(),\n// +invar:wiring:end controllers\n"
+	if err := mem.WriteFile("run.go", []byte(body), 0644); err != nil {
+		t.Fatal(err)
+	}
+	fm := fsx.NewFileManager(mem, false, false)
+	for _, want := range []fsx.PatchOutcome{fsx.PatchApplied, fsx.PatchUnchanged} {
+		got, err := fm.PatchAnchor("run.go", "controllers", "", "\tSampleController(),")
+		if got != want || err != nil {
+			t.Fatalf("got %q %v, want %q", got, err, want)
+		}
+	}
+}

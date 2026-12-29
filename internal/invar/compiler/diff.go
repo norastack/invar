@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -20,6 +21,28 @@ func DiffBundles(baseRef string, oldB, newB *CompiledBundle) *report.ArchDiffRep
 		return out
 	}
 
+	previous := map[string]LockedDependency{}
+	for _, entry := range oldB.Dependencies {
+		previous[entry.Name] = entry
+	}
+	for _, entry := range newB.Dependencies {
+		old, found := previous[entry.Name]
+		delete(previous, entry.Name)
+		if reflect.DeepEqual(old, entry) {
+			continue
+		}
+		action := "added"
+		detail := entry.Origin()
+		if found {
+			action = "changed"
+			detail = old.Origin() + " -> " + detail
+		}
+		detail += fmt.Sprintf(" packs=%v conventions=%v assets=%v", entry.Packs, entry.Conventions, entry.Changes(old))
+		out.Changes = append(out.Changes, report.ArchChange{Action: action, Category: "dependency", Subject: entry.Name, Detail: detail})
+	}
+	for name, entry := range previous {
+		out.Changes = append(out.Changes, report.ArchChange{Action: "removed", Category: "dependency", Subject: name, Detail: entry.Origin()})
+	}
 	// 1. Components diff
 	oldComps := make(map[string]ComponentSpec)
 	for _, c := range oldB.Architecture.Spec.Components {

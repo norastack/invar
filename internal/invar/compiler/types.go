@@ -194,6 +194,7 @@ type RuleMatch struct {
 
 // PatternPack models pack.yaml inside built-in packs/, ~/.invar/packs/, or .invar/packs/.
 type PatternPack struct {
+	Origin     string            `yaml:"-" json:"origin,omitempty"`
 	APIVersion string            `yaml:"apiVersion" json:"apiVersion"`
 	Kind       string            `yaml:"kind" json:"kind"`
 	Metadata   Metadata          `yaml:"metadata" json:"metadata"`
@@ -276,6 +277,8 @@ type PackActionSpec struct {
 }
 
 type PackScaffoldSpec struct {
+	RequiredContent         map[string]string      `yaml:"requiredContent,omitempty" json:"requiredContent,omitempty"`
+	RequiredFiles           []string               `yaml:"requiredFiles,omitempty" json:"requiredFiles,omitempty"`
 	DefaultVariant          string                 `yaml:"defaultVariant,omitempty" json:"defaultVariant,omitempty"`
 	DefaultAction           string                 `yaml:"defaultAction,omitempty" json:"defaultAction,omitempty"`
 	RequiresExternalModules bool                   `yaml:"requiresExternalModules,omitempty" json:"requiresExternalModules,omitempty"`
@@ -476,17 +479,19 @@ type BaselineEntry struct {
 
 // CompiledBundle holds all validated, digest-pinned governance contracts for a run.
 type CompiledBundle struct {
-	Config             Config
-	Architecture       ArchitectureMap
-	Policies           []PolicyBundle
-	Features           *FeatureMap
-	Exceptions         []ExceptionEntry
-	ActiveExceptions   []ExceptionEntry
-	ExpiredExceptions  []ExceptionEntry
-	BaselineSet        map[string]struct{}
-	Packs              map[string]*PatternPack
-	Cards              []ConventionCard
-	ArchitectureDigest string
-	PacksDigest        string
-	PolicyDigest       string
+	ExplicitVerification bool
+	Dependencies         []LockedDependency
+	Config               Config
+	Architecture         ArchitectureMap
+	Policies             []PolicyBundle
+	Features             *FeatureMap
+	Exceptions           []ExceptionEntry
+	ActiveExceptions     []ExceptionEntry
+	ExpiredExceptions    []ExceptionEntry
+	BaselineSet          map[string]struct{}
+	Packs                map[string]*PatternPack
+	Cards                []ConventionCard
+	ArchitectureDigest   string
+	PacksDigest          string
+	PolicyDigest         string
 }

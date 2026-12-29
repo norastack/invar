@@ -1,28 +1,28 @@
-{{- $once := and .goutils (eq .variant "oneshot-command") -}}
+{{- $once := and (index . "goutils") (eq .variant "oneshot-command") -}}
 // Package options composes resource-free CLI/config inputs for {{ .binary }}.
 package options
 
 import (
 {{- if not $once }}
 	"errors"
-{{- if .goutils }}
+{{- if (index . "goutils") }}
 	"fmt"
 {{- end }}
 	"time"
 {{- end }}
-{{- if .goutils }}
+{{- if (index . "goutils") }}
 
 	"github.com/spf13/pflag"
-	app "{{ .goutils }}/pkg/app"
+	app "{{ (index . "goutils") }}/pkg/app"
 {{- if not $once }}
-	genericoptions "{{ .goutils }}/pkg/options"
+	genericoptions "{{ (index . "goutils") }}/pkg/options"
 {{- end }}
 {{- end }}
 
 	"{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
 )
 
-{{ if not .goutils -}}
+{{ if not (index . "goutils") -}}
 // FlagOptionsContract defines the Complete/Validate lifecycle satisfied by ServerOptions.
 type FlagOptionsContract interface {
 	Complete() error
@@ -37,13 +37,13 @@ type ServerOptions struct {
 	// Add command-specific fields here.
 {{- else }}
 	// BindAddress is the listen address passed into internal Config.
-	BindAddress string {{ if .goutils }}`json:"listen" mapstructure:"listen"`{{ else }}`json:"bindAddress" mapstructure:"bindAddress"`{{ end }}
+	BindAddress string {{ if (index . "goutils") }}`json:"listen" mapstructure:"listen"`{{ else }}`json:"bindAddress" mapstructure:"bindAddress"`{{ end }}
 	// ShutdownTimeout bounds graceful resource cleanup on exit.
 	ShutdownTimeout time.Duration `json:"shutdownTimeout" mapstructure:"shutdownTimeout"`
 {{- end }}
 }
 
-{{ if .goutils -}}
+{{ if (index . "goutils") -}}
 var _ app.FlagSetOptions = (*ServerOptions)(nil)
 
 // AddFlags registers the keys decoded by the application framework.
@@ -59,7 +59,7 @@ var _ FlagOptionsContract = (*ServerOptions)(nil)
 func NewServerOptions() *ServerOptions {
 	return &ServerOptions{
 {{- if not $once }}
-		BindAddress:     "127.0.0.1:{{ if .goutils }}0{{ else }}8080{{ end }}",
+		BindAddress:     "127.0.0.1:{{ if (index . "goutils") }}0{{ else }}8080{{ end }}",
 		ShutdownTimeout: 15 * time.Second,
 {{- end }}
 	}
@@ -73,7 +73,7 @@ func (o *ServerOptions) Complete() error {
 // Validate checks configuration constraints before startup.
 func (o *ServerOptions) Validate() error {
 {{- if not $once }}
-{{- if .goutils }}
+{{- if (index . "goutils") }}
 	if err := genericoptions.ValidateAddress(o.BindAddress); err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}

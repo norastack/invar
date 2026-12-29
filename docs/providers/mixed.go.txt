@@ -1,0 +1,27 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"example.com/controlplane/contract"
+	"example.org/echo/cmd/combined/app"
+	"example.org/echo/internal/combined"
+	"github.com/LiangNing7/goutils/pkg/log"
+	"k8s.io/client-go/rest"
+)
+
+// The parent contract sends SIGINT to this child and checks both API boots.
+func TestSample(t *testing.T) {
+	contract.Check(t, func(ctx context.Context, endpoint string, ready func(*rest.Config)) error {
+		combined.Ready = ready
+		application := app.NewApp()
+		application.Command().SetArgs([]string{})
+		defer log.Sync()
+		if code := application.RunContext(ctx); code != 0 {
+			return fmt.Errorf("combined application exit %d", code)
+		}
+		return nil
+	})
+}

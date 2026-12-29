@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -37,7 +38,7 @@ func Discover(ctx context.Context, startDir, baseRef string) (*Info, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve workspace path: %w", err)
 	}
-	root := findRoot(absStart)
+	root := Root(absStart)
 	info := &Info{RootDir: root}
 
 	if head, err := runGit(ctx, root, "rev-parse", "HEAD"); err == nil {
@@ -92,6 +93,8 @@ func Discover(ctx context.Context, startDir, baseRef string) (*Info, error) {
 	return info, nil
 }
 
+var ErrNoSubtree = errors.New("no contract files at revision")
+
 // LoadGitSubtreeFS loads all files under subdir (e.g. ".invar") from a trusted Git ref
 // into an immutable in-memory MemFS without touching workspace files on disk.
 func LoadGitSubtreeFS(ctx context.Context, rootDir, gitRef, subdir string) (*fsx.MemFS, error) {
@@ -101,20 +104,24 @@ func LoadGitSubtreeFS(ctx context.Context, rootDir, gitRef, subdir string) (*fsx
 	if strings.HasPrefix(gitRef, "-") {
 		return nil, fmt.Errorf("invalid git ref %q", gitRef)
 	}
-	lsOut, err := runGit(ctx, rootDir, "ls-tree", "-r", "--name-only", gitRef, "--", subdir)
+	lsOut, err := runGit(ctx, rootDir, "ls-tree", "-rz", gitRef, "--", subdir)
 	if err != nil {
 		return nil, fmt.Errorf("git ls-tree %s:%s failed: %w", gitRef, subdir, err)
 	}
 	mem := fsx.NewMemFS()
 	count := 0
-	for _, line := range strings.Split(lsOut, "\n") {
-		rel := strings.TrimSpace(line)
-		if rel == "" {
+	for _, line := range strings.Split(lsOut, "\x00") {
+		if line == "" {
 			continue
 		}
-		blob, err := runGitBytes(ctx, rootDir, "show", gitRef+":"+rel)
+		meta, rel, ok := strings.Cut(line, "\t")
+		fields := strings.Fields(meta)
+		if !ok || len(fields) != 3 || !strings.HasPrefix(fields[0], "100") || fields[1] != "blob" || !strings.HasPrefix(rel, subdir+"/") {
+			return nil, fmt.Errorf("invalid trusted contract file %q at %s", rel, gitRef)
+		}
+		blob, err := runGitBytes(ctx, rootDir, "cat-file", "blob", fields[2])
 		if err != nil {
-			return nil, fmt.Errorf("git show %s:%s failed: %w", gitRef, rel, err)
+			return nil, fmt.Errorf("read %s:%s: %w", gitRef, rel, err)
 		}
 		if err := mem.WriteFile(filepath.ToSlash(rel), blob, 0o644); err != nil {
 			return nil, err
@@ -122,12 +129,13 @@ func LoadGitSubtreeFS(ctx context.Context, rootDir, gitRef, subdir string) (*fsx
 		count++
 	}
 	if count == 0 {
-		return nil, fmt.Errorf("no %s files found in git ref %q", subdir, gitRef)
+		return nil, fmt.Errorf("%w: %s in %q", ErrNoSubtree, subdir, gitRef)
 	}
 	return mem, nil
 }
 
-func findRoot(start string) string {
+// Root returns the nearest module or repository without computing a project snapshot.
+func Root(start string) string {
 	cur := start
 	if fi, err := os.Stat(cur); err == nil && !fi.IsDir() {
 		cur = filepath.Dir(cur)

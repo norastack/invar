@@ -2,16 +2,16 @@
 package app
 
 import (
-{{- if or (not .goutils) (eq .variant "daemon-two-phase") }}
+{{- if or (not (index . "goutils")) (eq .variant "daemon-two-phase") }}
 	"context"
 {{- end }}
 	"fmt"
-{{- if or (not .goutils) (eq .variant "oneshot-command") }}
+{{- if or (not (index . "goutils")) (eq .variant "oneshot-command") }}
 	"os"
 {{- end }}
-{{- if .goutils }}
+{{- if (index . "goutils") }}
 
-	app "{{ .goutils }}/pkg/app"
+	app "{{ (index . "goutils") }}/pkg/app"
 {{- else }}
 	"os/signal"
 	"syscall"
@@ -23,7 +23,7 @@ import (
 
 const commandDesc = "Run the {{ .binary }} application."
 
-{{ if .goutils -}}
+{{ if (index . "goutils") -}}
 // NewApp delegates validation, logging and process exit to the application framework.
 func NewApp() *app.App {
 	opts := options.NewServerOptions()
@@ -74,7 +74,7 @@ func (a *App) Run() error {
 	return a.runFunc(ctx)
 }
 {{ end -}}
-{{ if or (not .goutils) (eq .variant "daemon-two-phase") }}
+{{ if or (not (index . "goutils")) (eq .variant "daemon-two-phase") }}
 func run(opts *options.ServerOptions) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		cfg := opts.Config()

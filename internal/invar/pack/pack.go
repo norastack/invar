@@ -16,9 +16,9 @@ import (
 	"github.com/norastack/invar/internal/invar/compiler"
 	"github.com/norastack/invar/internal/invar/driver/golang"
 	"github.com/norastack/invar/internal/invar/fsx"
+	"github.com/norastack/invar/internal/invar/runtimebundle"
 	"github.com/norastack/invar/internal/invar/tpl"
 	"github.com/norastack/invar/internal/invar/verifier"
-	"github.com/norastack/invar/packs"
 	"github.com/norastack/invar/pkg/engine"
 	"github.com/norastack/invar/pkg/report"
 )
@@ -35,49 +35,13 @@ type Entry struct {
 func ResolveCatalog(workDir string) ([]Entry, map[string]Entry, error) {
 	merged := make(map[string]Entry)
 
-	builtinPacks, builtinFS, err := packs.LoadBuiltin()
+	catalog, err := runtimebundle.NewDefaultEngine().Browse(context.Background(), workDir)
 	if err != nil {
-		return nil, nil, fmt.Errorf("load builtin packs: %w", err)
+		return nil, nil, err
 	}
-	for name, p := range builtinPacks {
-		p.Tier = "builtin"
-		merged[name] = Entry{Name: name, Tier: "builtin", Pack: p, PackFS: builtinFS}
+	for name, p := range catalog.Packs {
+		merged[name] = Entry{Name: name, Tier: p.Tier, Pack: p, PackFS: catalog.Sources[name]}
 	}
-
-	if globalRoot := fsx.GlobalHomeDir(); globalRoot != "" {
-		if st, statErr := os.Stat(globalRoot); statErr == nil && st.IsDir() {
-			gFS, fsErr := fsx.NewOsFS(globalRoot)
-			if fsErr != nil {
-				return nil, nil, fsErr
-			}
-			gPacks, loadErr := compiler.LoadPacksFromFS(gFS, "packs")
-			if loadErr != nil {
-				return nil, nil, fmt.Errorf("load global packs (%s): %w", globalRoot, loadErr)
-			}
-			for name, p := range gPacks {
-				p.Tier = "global"
-				merged[name] = Entry{Name: name, Tier: "global", Pack: p, PackFS: gFS}
-			}
-		}
-	}
-
-	if workDir != "" {
-		if st, statErr := os.Stat(workDir); statErr == nil && st.IsDir() {
-			wsFS, fsErr := fsx.NewOsFS(workDir)
-			if fsErr != nil {
-				return nil, nil, fsErr
-			}
-			rPacks, loadErr := compiler.LoadPacksFromFS(wsFS, ".invar/packs")
-			if loadErr != nil {
-				return nil, nil, fmt.Errorf("load repo packs (%s): %w", workDir, loadErr)
-			}
-			for name, p := range rPacks {
-				p.Tier = "repo"
-				merged[name] = Entry{Name: name, Tier: "repo", Pack: p, PackFS: wsFS}
-			}
-		}
-	}
-
 	names := make([]string, 0, len(merged))
 	for n := range merged {
 		names = append(names, n)
@@ -92,11 +56,12 @@ func ResolveCatalog(workDir string) ([]Entry, map[string]Entry, error) {
 
 // ScaffoldOptions parameterizes variant-aware and action-aware PatternPack scaffolding.
 type ScaffoldOptions struct {
-	Variant string
-	Action  string
-	Params  map[string]any
-	Force   bool
-	DryRun  bool
+	ExpectedPlan string
+	Variant      string
+	Action       string
+	Params       map[string]any
+	Force        bool
+	DryRun       bool
 }
 
 // Scaffold renders a PatternPack's templates into workDir using default variant/action.
@@ -111,11 +76,27 @@ func Scaffold(workDir, packName string, providedParams map[string]any, force, dr
 // ScaffoldWithOptions renders a PatternPack's templates for a specific variant and lifecycle action
 // into workDir (or an in-memory overlay on dryRun) and returns structured Slot/Plumbing/Wiring instructions.
 func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*report.ScaffoldResult, error) {
-	_, catalog, err := ResolveCatalog(workDir)
+	plan, err := NewPlan(workDir, opts.Force, opts.DryRun)
 	if err != nil {
 		return nil, err
 	}
-	entry, ok := catalog[packName]
+	result, err := plan.Stage(packName, opts)
+	if err != nil {
+		return nil, err
+	}
+	if opts.ExpectedPlan != "" && result.PlanDigest != opts.ExpectedPlan {
+		return nil, fmt.Errorf("scaffold inputs or outputs changed, review a fresh --dry-run")
+	}
+	if err := plan.Flush(); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// Stage validates and renders one step without writing to the workspace.
+func (plan *Plan) Stage(packName string, opts ScaffoldOptions) (*report.ScaffoldResult, error) {
+	opts.DryRun = plan.DryRun
+	entry, ok := plan.catalog[packName]
 	if !ok {
 		return nil, fmt.Errorf("unknown PatternPack %q (run `invar pack list` to inspect available packs)", packName)
 	}
@@ -133,11 +114,8 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 		return nil, fmt.Errorf("pack %q: %w", packName, err)
 	}
 
-	wsFS, err := fsx.NewOsFS(workDir)
-	if err != nil {
-		return nil, err
-	}
-
+	wsFS := plan.FS
+	external := entry.Tier == "dependency" || entry.Tier == "workspace"
 	// Auto-populate modulePath from workspace go.mod when accepted by scaffold params and omitted by caller
 	mergedInput := make(map[string]any, len(opts.Params)+4)
 	if _, acceptsMod := p.Spec.Scaffold.Params["modulePath"]; acceptsMod {
@@ -180,9 +158,23 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 		params["action"] = action
 	}
 
-	// Validate the entire plan on the same overlay for both preview and apply.
-	staged := fsx.NewOverlayFS(wsFS)
-	fm := fsx.NewFileManager(staged, opts.Force, false)
+	for key, schema := range p.Spec.Scaffold.Params {
+		if schema.Required && strings.TrimSpace(fmt.Sprint(params[key])) == "" {
+			return nil, fmt.Errorf("%s: empty required parameter %s", packName, key)
+		}
+	}
+	for _, file := range p.Spec.Scaffold.RequiredFiles {
+		dest := tpl.ExpandPlaceholders(file, params)
+		if err := plan.claim(dest, "", "", external); err != nil {
+			return nil, err
+		}
+		if _, err := wsFS.ReadFile(dest); err != nil {
+			return nil, fmt.Errorf("%s: missing prerequisite %s: %w", packName, dest, err)
+		}
+	}
+	fm := fsx.NewFileManager(wsFS, plan.Force && !external, false)
+	outputs := map[string]string{}
+	var registrations []string
 	var created, patched, skipped, fallbacks []string
 	patchedSet := make(map[string]bool)
 
@@ -200,6 +192,13 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 			return nil, err
 		}
 		destRel := tpl.ExpandPlaceholders(out.To, params)
+		if err := plan.claim(destRel, "", packName, external); err != nil {
+			return nil, err
+		}
+		if _, ok := outputs[destRel]; ok {
+			return nil, fmt.Errorf("%s: duplicate output %s", packName, destRel)
+		}
+		outputs[destRel] = report.HashBytes(rendered)
 		op, err := fm.WriteManaged(destRel, rendered, out.SkipIfExists)
 		if err != nil {
 			return nil, err
@@ -212,10 +211,29 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 		}
 	}
 
+	// Check shared entry identity before patching any registration block.
+	for file, expected := range p.Spec.Scaffold.RequiredContent {
+		dest := tpl.ExpandPlaceholders(file, params)
+		if err := plan.claim(dest, "", "", external); err != nil {
+			return nil, err
+		}
+		raw, err := wsFS.ReadFile(dest)
+		if err != nil {
+			return nil, fmt.Errorf("%s: expected entry %s: %w", packName, dest, err)
+		}
+		token := tpl.ExpandPlaceholders(expected, params)
+		if token == "" || !bytes.Contains(raw, []byte(token)) {
+			return nil, fmt.Errorf("%s: %s does not contain %q, select the matching entry", packName, dest, token)
+		}
+	}
 	for _, wp := range p.Spec.Scaffold.ActiveWiringPatches(variant, action) {
 		destRel := tpl.ExpandPlaceholders(wp.File, params)
 		anchor := tpl.ExpandPlaceholders(wp.Anchor, params)
 		dedupKey := tpl.ExpandPlaceholders(wp.DedupKey, params)
+		if err := plan.claim(destRel, anchor, packName, external); err != nil {
+			return nil, err
+		}
+		registrations = append(registrations, destRel+":"+anchor)
 
 		var snippetBytes []byte
 		if wp.Template != "" {
@@ -261,16 +279,20 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 		}
 	}
 
-	if !opts.DryRun {
-		if err := staged.Flush(); err != nil {
-			return nil, fmt.Errorf("write scaffold: %w", err)
+	for _, file := range patched {
+		data, err := wsFS.ReadFile(file)
+		if err != nil {
+			return nil, err
 		}
+		outputs[file] = report.HashBytes(data)
 	}
 	res := &report.ScaffoldResult{
+		Origin:          p.Origin,
+		Outputs:         outputs,
+		Registrations:   registrations,
 		Pack:            packName,
 		Variant:         variant,
 		Action:          action,
-		DryRun:          opts.DryRun,
 		CreatedFiles:    nonNilSlice(created),
 		PatchedFiles:    patched,
 		SkippedFiles:    skipped,
@@ -307,7 +329,9 @@ func ScaffoldWithOptions(workDir, packName string, opts ScaffoldOptions) (*repor
 	for _, fb := range fallbacks {
 		res.WiringChecklist = append(res.WiringChecklist, fb)
 	}
-	return res, nil
+	res.PlanDigest, err = plan.digest(res)
+	res.DryRun = opts.DryRun
+	return res, err
 }
 
 // InitCustomPack creates a starter custom PatternPack under .invar/packs/<name>/.
@@ -655,13 +679,13 @@ func syntheticFixtureForPack(p *compiler.PatternPack, variant, modPath string) (
 			"group":      "agent",
 			"version":    "v1alpha1",
 			"kind":       "AgentSession",
-			"domain":     "nora.io",
+			"domain":     "example.org",
 			"modulePath": modPath,
 		}, map[string]any{
 			"groups":              []string{"agent"},
 			"apisRoot":            "pkg/apis",
 			"registryRoot":        "internal/apiserver/registry",
-			"groupDomainPattern":  `[a-z0-9]+\.nora\.io`,
+			"groupDomainPattern":  `[a-z0-9]+\.example\.org`,
 			"mustBeReachableFrom": []string{"cmd/testroot"},
 		}, []string{
 			modPath + "/pkg/apis/agent/install",
@@ -676,7 +700,7 @@ func syntheticFixtureForPack(p *compiler.PatternPack, variant, modPath string) (
 		}
 		return map[string]any{
 			"group":          "agent",
-			"domain":         "nora.io",
+			"domain":         "example.org",
 			"controllerRoot": "internal/controller",
 			"modulePath":     modPath,
 		}, map[string]any{
@@ -702,14 +726,14 @@ func syntheticFixtureForPack(p *compiler.PatternPack, variant, modPath string) (
 			"group":      "sandbox",
 			"version":    "v1alpha1",
 			"kind":       "WarmPool",
-			"domain":     "k8s.nora.io",
+			"domain":     "k8s.example.org",
 			"modulePath": modPath,
 		}, map[string]any{
 			"groups":              []string{"sandbox"},
 			"apisRoot":            "pkg/apis",
 			"crdManifestDir":      "manifests/crd",
 			"rbacManifestDir":     "manifests/rbac",
-			"groupDomainPattern":  `[a-z0-9]+\.k8s\.nora\.io`,
+			"groupDomainPattern":  `[a-z0-9]+\.k8s\.example\.org`,
 			"mustBeReachableFrom": []string{"cmd/testroot"},
 		}, []string{
 			modPath + "/pkg/apis/sandbox/v1alpha1",
@@ -720,7 +744,7 @@ func syntheticFixtureForPack(p *compiler.PatternPack, variant, modPath string) (
 		return map[string]any{
 			"group":          "agent",
 			"kind":           "Sandbox",
-			"domain":         "nora.io",
+			"domain":         "example.org",
 			"controllerRoot": "internal/controller",
 			"modulePath":     modPath,
 		}, map[string]any{

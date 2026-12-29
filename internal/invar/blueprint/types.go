@@ -9,6 +9,8 @@
 // so every service is governed from its very first commit.
 package blueprint
 
+import "github.com/norastack/invar/pkg/report"
+
 const (
 	ArchetypeWebServer         = "webserver"
 	ArchetypeJobServer         = "jobserver"
@@ -58,7 +60,15 @@ type ImageConfig struct {
 }
 
 // BlueprintSpec lists the services belonging to the workspace topology.
+type Step struct {
+	Pack    string         `yaml:"pack" json:"pack"`
+	Variant string         `yaml:"variant,omitempty" json:"variant,omitempty"`
+	Action  string         `yaml:"action,omitempty" json:"action,omitempty"`
+	Params  map[string]any `yaml:"params,omitempty" json:"params,omitempty"`
+}
+
 type BlueprintSpec struct {
+	Steps    []Step        `yaml:"steps,omitempty" json:"steps,omitempty"`
 	Services []ServiceSpec `yaml:"services" json:"services"`
 }
 
@@ -77,11 +87,12 @@ type ServiceSpec struct {
 
 // ApplyResult summarizes files and governance contracts created/updated by Apply.
 type ApplyResult struct {
-	BlueprintPath    string   `json:"blueprintPath"`
-	DryRun           bool     `json:"dryRun"`
-	ServicesApplied  []string `json:"servicesApplied"`
-	CreatedOrUpdated []string `json:"createdOrUpdated"`
-	SkippedExisting  []string `json:"skippedExisting,omitempty"`
-	SynchronizedArch bool     `json:"synchronizedArch"`
-	NextSteps        []string `json:"nextSteps,omitempty"`
+	Steps            []*report.ScaffoldResult `json:"steps,omitempty"`
+	BlueprintPath    string                   `json:"blueprintPath"`
+	DryRun           bool                     `json:"dryRun"`
+	ServicesApplied  []string                 `json:"servicesApplied"`
+	CreatedOrUpdated []string                 `json:"createdOrUpdated"`
+	SkippedExisting  []string                 `json:"skippedExisting,omitempty"`
+	SynchronizedArch bool                     `json:"synchronizedArch"`
+	NextSteps        []string                 `json:"nextSteps,omitempty"`
 }

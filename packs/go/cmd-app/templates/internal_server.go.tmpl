@@ -1,4 +1,4 @@
-{{- if and .goutils (eq .variant "oneshot-command") -}}
+{{- if and (index . "goutils") (eq .variant "oneshot-command") -}}
 package {{ .service_lower }}
 
 import "io"

@@ -110,19 +110,20 @@ func applyAnchorPatch(relPath, src, anchor, dedupKey, snippet string) (string, P
 		return src, PatchUnchanged, nil
 	}
 
-	key := strings.TrimSpace(dedupKey)
-	if key == "" {
-		for _, sl := range strings.Split(cleanSnippet, "\n") {
-			if t := strings.TrimSpace(sl); t != "" {
-				key = t
-				break
+	block := lines[beginIdx+1 : endIdx]
+	if key := strings.TrimSpace(dedupKey); key != "" {
+		if strings.Contains(strings.Join(block, "\n"), key) {
+			return src, PatchUnchanged, nil
+		}
+	} else {
+		// An implicit key names a whole registration. SampleController() must
+		// not match MySampleController() or a commented-out call.
+		first := strings.TrimSpace(strings.SplitN(strings.TrimSpace(cleanSnippet), "\n", 2)[0])
+		for _, line := range block {
+			if strings.TrimSpace(line) == first {
+				return src, PatchUnchanged, nil
 			}
 		}
-	}
-
-	blockContent := strings.Join(lines[beginIdx+1:endIdx], "\n")
-	if key != "" && strings.Contains(blockContent, key) {
-		return src, PatchUnchanged, nil
 	}
 
 	snippetLines := strings.Split(cleanSnippet, "\n")

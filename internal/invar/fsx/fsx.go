@@ -437,8 +437,13 @@ func (m *MemFS) MaterializeToDisk(dir string) error {
 
 // Flush persists only staged files after all template and anchor checks succeed.
 func (o *OverlayFS) Flush() error {
+	var written []string
 	return o.mem.WalkFiles("", func(rel string, data []byte) error {
-		return o.base.WriteFile(rel, data, 0o644)
+		if err := o.base.WriteFile(rel, data, 0644); err != nil {
+			return fmt.Errorf("write %s after %v: %w (review the written files and restore from version control before retrying)", rel, written, err)
+		}
+		written = append(written, rel)
+		return nil
 	})
 }
 

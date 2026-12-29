@@ -17,11 +17,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/norastack/invar/conventions"
 	"github.com/norastack/invar/internal/invar/blueprint"
 	cmdrules "github.com/norastack/invar/internal/invar/cmd/rules"
 	cmdutil "github.com/norastack/invar/internal/invar/cmd/util"
-	"github.com/norastack/invar/internal/invar/compiler"
+
 	"github.com/norastack/invar/internal/invar/convention/card"
 	"github.com/norastack/invar/internal/invar/convention/check"
 	"github.com/norastack/invar/internal/invar/feature"
@@ -443,20 +442,11 @@ func (s *Server) registerBuiltinTools() {
 			if topic == "" {
 				topic = "overview"
 			}
-			var cards []compiler.ConventionCard
-			if wsInfo, err := workspace.Discover(ctx, workDir, ""); err == nil {
-				if bundle, _, bErr := s.eng.LoadBundle(ctx, wsInfo.RootDir, ""); bErr == nil {
-					cards = bundle.Cards
-				}
+			c, err := s.eng.Browse(ctx, workDir)
+			if err != nil {
+				return nil, err
 			}
-			if len(cards) == 0 {
-				builtin, _ := conventions.LoadBuiltin()
-				var cErr error
-				cards, cErr = card.ResolveCatalog(workDir, builtin)
-				if cErr != nil {
-					return nil, cErr
-				}
-			}
+			cards := c.Cards
 			if topic == "overview" {
 				return card.RenderOverview(cards), nil
 			}
@@ -509,6 +499,7 @@ func (s *Server) registerBuiltinTools() {
 			return map[string]any{
 				"name":     entry.Name,
 				"tier":     entry.Tier,
+				"origin":   entry.Pack.Origin,
 				"metadata": entry.Pack.Metadata,
 				"spec":     entry.Pack.Spec,
 				"card":     entry.Pack.CardBody,
@@ -521,12 +512,13 @@ func (s *Server) registerBuiltinTools() {
 		Name:        "invar_new",
 		Description: "Deterministically scaffold a PatternPack (with optional variant and lifecycle action), apply idempotent marker-anchored wiringPatches, and return patchedFiles, editableSlots, and wiringChecklist.",
 		InputSchema: objectSchema(map[string]any{
-			"pack":    stringProp("PatternPack name (e.g. 'k8s/native-crd-group', 'k8s/controller', 'hexagonal/adapter')"),
-			"variant": stringProp("Optional PatternPack variant selected from decisionContract / spec.scaffold.variants"),
-			"action":  stringProp("Optional lifecycle action selected from spec.scaffold.actions (e.g. 'bootstrap-group', 'add-kind')"),
-			"params":  map[string]any{"type": "object", "description": "Key-value template parameters (e.g. {\"group\":\"sandbox\",\"kind\":\"WarmPool\"})"},
-			"dryRun":  map[string]any{"type": "boolean", "description": "Preview without writing files"},
-			"force":   map[string]any{"type": "boolean", "description": "Overwrite existing slot files"},
+			"expectPlan": stringProp("Require matching preview plan digest"),
+			"pack":       stringProp("PatternPack name (e.g. 'k8s/native-crd-group', 'k8s/controller', 'hexagonal/adapter')"),
+			"variant":    stringProp("Optional PatternPack variant selected from decisionContract / spec.scaffold.variants"),
+			"action":     stringProp("Optional lifecycle action selected from spec.scaffold.actions (e.g. 'bootstrap-group', 'add-kind')"),
+			"params":     map[string]any{"type": "object", "description": "Key-value template parameters (e.g. {\"group\":\"sandbox\",\"kind\":\"WarmPool\"})"},
+			"dryRun":     map[string]any{"type": "boolean", "description": "Preview without writing files"},
+			"force":      map[string]any{"type": "boolean", "description": "Overwrite existing slot files"},
 		}, []string{"pack"}),
 		Handler: func(_ context.Context, args map[string]any) (any, error) {
 			workDir, err := s.resolveWorkDir(args)
@@ -539,12 +531,14 @@ func (s *Server) registerBuiltinTools() {
 			params, _ := args["params"].(map[string]any)
 			dryRun, _ := args["dryRun"].(bool)
 			force, _ := args["force"].(bool)
+			expected, _ := args["expectPlan"].(string)
 			return pack.ScaffoldWithOptions(workDir, packName, pack.ScaffoldOptions{
-				Variant: variant,
-				Action:  action,
-				Params:  params,
-				Force:   force,
-				DryRun:  dryRun,
+				ExpectedPlan: expected,
+				Variant:      variant,
+				Action:       action,
+				Params:       params,
+				Force:        force,
+				DryRun:       dryRun,
 			})
 		},
 	})
@@ -599,7 +593,11 @@ func (s *Server) registerBuiltinTools() {
 			}
 			ruleID, _ := args["ruleId"].(string)
 			fac := cmdutil.NewFactory(s.eng, workDir)
-			for _, r := range cmdrules.CollectAllRules(fac) {
+			rules, err := cmdrules.CollectAllRules(fac)
+			if err != nil {
+				return nil, err
+			}
+			for _, r := range rules {
 				if strings.EqualFold(r.ID, ruleID) {
 					return r, nil
 				}

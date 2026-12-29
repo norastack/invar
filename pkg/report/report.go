@@ -58,14 +58,16 @@ const (
 // Digests holds SHA-256 content digests binding workspace state, active contracts,
 // and the resulting verification evidence (e.g. for Nora TeamTask.VerificationDigest).
 type Digests struct {
-	InvarVersion       string `json:"invarVersion"`
-	WorkspaceSnapshot  string `json:"workspaceSnapshot"`
-	ArchitectureDigest string `json:"architectureDigest"`
-	PacksDigest        string `json:"packsDigest,omitempty"`
-	PolicyDigest       string `json:"policyDigest"`
-	TrustedPolicyRef   string `json:"trustedPolicyRef,omitempty"`
-	ToolchainDigest    string `json:"toolchainDigest,omitempty"`
-	EvidenceDigest     string `json:"evidenceDigest"`
+	Dependencies       string   `json:"dependencies,omitempty"`
+	Providers          []string `json:"providers,omitempty"`
+	InvarVersion       string   `json:"invarVersion"`
+	WorkspaceSnapshot  string   `json:"workspaceSnapshot"`
+	ArchitectureDigest string   `json:"architectureDigest"`
+	PacksDigest        string   `json:"packsDigest,omitempty"`
+	PolicyDigest       string   `json:"policyDigest"`
+	TrustedPolicyRef   string   `json:"trustedPolicyRef,omitempty"`
+	ToolchainDigest    string   `json:"toolchainDigest,omitempty"`
+	EvidenceDigest     string   `json:"evidenceDigest"`
 }
 
 // Summary aggregates execution counts and wall-clock latency.
@@ -171,6 +173,10 @@ type SlotInstruction struct {
 
 // ScaffoldResult is the structured output of invar new <pack>.
 type ScaffoldResult struct {
+	PlanDigest        string            `json:"planDigest,omitempty"`
+	Origin            string            `json:"origin,omitempty"`
+	Outputs           map[string]string `json:"outputs,omitempty"`
+	Registrations     []string          `json:"registrations,omitempty"`
 	Pack              string            `json:"pack"`
 	Variant           string            `json:"variant,omitempty"`
 	Action            string            `json:"action,omitempty"`

@@ -4,6 +4,7 @@ package card
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path"
@@ -36,60 +37,15 @@ type TriggeredSummary struct {
 
 // ResolveCatalog loads and merges ConventionCards across builtin -> global ($INVAR_HOME / ~/.invar) -> repo (.invar/conventions).
 func ResolveCatalog(workDir string, builtin []compiler.ConventionCard) ([]compiler.ConventionCard, error) {
-	cardMap := make(map[string]compiler.ConventionCard)
-	var order []string
-	add := func(c compiler.ConventionCard) {
-		if _, exists := cardMap[c.Metadata.Name]; !exists {
-			order = append(order, c.Metadata.Name)
-		}
-		cardMap[c.Metadata.Name] = c
+	disk, err := fsx.NewOsFS(workDir)
+	if err != nil {
+		return nil, err
 	}
-
-	for _, c := range builtin {
-		c.Builtin = true
-		if c.Tier == "" {
-			c.Tier = "builtin"
-		}
-		add(c)
+	cat, err := (compiler.Resolution{Root: disk.Root(), Contracts: disk}).Catalog(context.Background(), compiler.CompileOptions{BuiltinCards: builtin})
+	if err != nil {
+		return nil, err
 	}
-
-	if globalRoot := fsx.GlobalHomeDir(); globalRoot != "" {
-		if st, err := os.Stat(globalRoot); err == nil && st.IsDir() {
-			gFS, fsErr := fsx.NewOsFS(globalRoot)
-			if fsErr != nil {
-				return nil, fsErr
-			}
-			gCards, loadErr := compiler.LoadCardsFromFS(gFS, "conventions", "global")
-			if loadErr != nil {
-				return nil, fmt.Errorf("load global conventions (%s): %w", globalRoot, loadErr)
-			}
-			for _, c := range gCards {
-				add(c)
-			}
-		}
-	}
-
-	if strings.TrimSpace(workDir) != "" {
-		if st, err := os.Stat(workDir); err == nil && st.IsDir() {
-			wsFS, fsErr := fsx.NewOsFS(workDir)
-			if fsErr != nil {
-				return nil, fsErr
-			}
-			rCards, loadErr := compiler.LoadCardsFromFS(wsFS, ".invar/conventions", "repo")
-			if loadErr != nil {
-				return nil, fmt.Errorf("load repo conventions (%s): %w", workDir, loadErr)
-			}
-			for _, c := range rCards {
-				add(c)
-			}
-		}
-	}
-
-	out := make([]compiler.ConventionCard, 0, len(order))
-	for _, name := range order {
-		out = append(out, cardMap[name])
-	}
-	return out, nil
+	return cat.Cards, nil
 }
 
 // MatchCards evaluates targetPaths and importedPackages against each ConventionCard's triggers.

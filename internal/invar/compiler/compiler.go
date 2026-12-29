@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -20,6 +21,9 @@ import (
 
 // CompileOptions supplies extra PatternPack and ConventionCard sources (built-in + user global).
 type CompileOptions struct {
+	Catalog      *Catalog
+	BuiltinFS    fsx.FS
+	Generic      func(map[string]*PatternPack, []ConventionCard) (map[string]*PatternPack, []ConventionCard)
 	Now          time.Time
 	BuiltinPacks map[string]*PatternPack
 	GlobalPacks  map[string]*PatternPack
@@ -35,13 +39,6 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 	b := &CompiledBundle{
 		BaselineSet: make(map[string]struct{}),
 		Packs:       make(map[string]*PatternPack),
-	}
-
-	for k, v := range opts.BuiltinPacks {
-		b.Packs[k] = v
-	}
-	for k, v := range opts.GlobalPacks {
-		b.Packs[k] = v
 	}
 
 	// 1. Load .invar/config.yaml
@@ -80,15 +77,19 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 		return nil, err
 	}
 
-	// 3. Load repo-local .invar/packs/**/pack.yaml
-	repoPacks, err := LoadPacksFromFS(contractFS, ".invar/packs")
-	if err != nil {
-		return nil, err
+	catalog := opts.Catalog
+	if catalog == nil {
+		catalog, err = (Resolution{Contracts: contractFS}).Catalog(context.Background(), opts)
+		if err != nil {
+			return nil, err
+		}
 	}
-	for k, v := range repoPacks {
-		b.Packs[k] = v
-	}
+	b.ExplicitVerification = catalog.Explicit
+	b.Packs, b.Cards, b.Dependencies = catalog.Packs, catalog.Cards, catalog.Dependencies
 	b.PacksDigest = hashPacks(b.Packs)
+	if digest := b.DependencyDigest(); digest != "" {
+		b.PacksDigest = report.HashBytes([]byte(b.PacksDigest + digest))
+	}
 
 	// Validate archetypeBindings against loaded PatternPacks
 	for i := range b.Architecture.Spec.ArchetypeBindings {
@@ -135,41 +136,15 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 		return nil, err
 	}
 
-	// 5. Load ConventionCards (built-in -> global -> .invar/conventions)
-	cardMap := make(map[string]ConventionCard)
-	var cardOrder []string
-	addCard := func(c ConventionCard) {
-		if _, exists := cardMap[c.Metadata.Name]; !exists {
-			cardOrder = append(cardOrder, c.Metadata.Name)
+	for _, card := range b.Cards {
+		if card.Builtin {
+			continue
 		}
-		cardMap[c.Metadata.Name] = c
+		raw, _ := yaml.Marshal(card)
+		fmt.Fprintf(policyHash, "%s:%s:%x\n", card.Tier, card.Metadata.Name, sha256.Sum256(raw))
 	}
-	for _, c := range opts.BuiltinCards {
-		c.Builtin = true
-		if c.Tier == "" {
-			c.Tier = "builtin"
-		}
-		addCard(c)
-	}
-	for _, c := range opts.GlobalCards {
-		if c.Tier == "" {
-			c.Tier = "global"
-		}
-		addCard(c)
-		rawGlobal, _ := yaml.Marshal(c)
-		fmt.Fprintf(policyHash, "global:%s:%x\n", c.Metadata.Name, sha256.Sum256(rawGlobal))
-	}
-	repoCards, err := LoadCardsFromFS(contractFS, ".invar/conventions", "repo")
-	if err != nil {
-		return nil, err
-	}
-	for _, card := range repoCards {
-		addCard(card)
-		rawRepo, _ := yaml.Marshal(card)
-		fmt.Fprintf(policyHash, "repo:%s:%x\n", card.Metadata.Name, sha256.Sum256(rawRepo))
-	}
-	for _, name := range cardOrder {
-		b.Cards = append(b.Cards, cardMap[name])
+	if digest := b.DependencyDigest(); digest != "" {
+		fmt.Fprintln(policyHash, digest)
 	}
 	b.PolicyDigest = "sha256:" + hex.EncodeToString(policyHash.Sum(nil))
 
@@ -292,6 +267,9 @@ func LoadPacksFromFS(sourceFS fsx.FS, rootRel string) (map[string]*PatternPack, 
 				ref.Body = string(refBytes)
 			}
 			p.References[ref.ID] = ref.Body
+		}
+		if prev := packs[p.Metadata.Name]; prev != nil {
+			return fmt.Errorf("duplicate pack %s in %s and %s", p.Metadata.Name, prev.SourceDir, dir)
 		}
 		packs[p.Metadata.Name] = &p
 		return nil
@@ -727,6 +705,9 @@ func DecodeStrictYAML(filename string, data []byte, out any) error {
 			return fmt.Errorf("%s: empty YAML document", filename)
 		}
 		return fmt.Errorf("%s: schema error: %w", filename, err)
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return fmt.Errorf("%s: expected exactly one YAML document", filename)
 	}
 	return nil
 }

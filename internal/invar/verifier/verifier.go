@@ -231,7 +231,7 @@ func resolveCodegenVerifiers(rootDir string, bundle *compiler.CompiledBundle, pr
 	// 1. Collect all bound PatternPack verifiers for codegen.verify
 	for _, bind := range bundle.Architecture.Spec.ArchetypeBindings {
 		p := bundle.Packs[bind.Uses]
-		if p == nil {
+		if p == nil || p.Tier == "dependency" || p.Tier == "workspace" {
 			continue
 		}
 		for _, pv := range p.Spec.Verifiers {
@@ -247,6 +247,11 @@ func resolveCodegenVerifiers(rootDir string, bundle *compiler.CompiledBundle, pr
 		}
 	}
 
+	// A candidate Makefile must not add a command to a trusted or explicit
+	// configuration. The consumer can approve its own feature verifier.
+	if bundle.ExplicitVerification {
+		return steps
+	}
 	// 2. Discover standard Makefile codegen verification targets when not already scheduled
 	if data, err := os.ReadFile(filepath.Join(rootDir, "Makefile")); err == nil {
 		for _, line := range strings.Split(string(data), "\n") {

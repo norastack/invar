@@ -1,7 +1,7 @@
 package main
 
 import (
-{{- if .goutils }}
+{{- if (index . "goutils") }}
 	_ "go.uber.org/automaxprocs"
 {{- else }}
 	"os"
@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-{{- if .goutils }}
+{{- if (index . "goutils") }}
 	app.NewApp().Run()
 {{- else }}
 	if err := app.NewApp().Run(); err != nil {

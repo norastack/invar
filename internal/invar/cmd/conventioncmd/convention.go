@@ -8,13 +8,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/norastack/invar/conventions"
 	cmdutil "github.com/norastack/invar/internal/invar/cmd/util"
 	"github.com/norastack/invar/internal/invar/compiler"
 	"github.com/norastack/invar/internal/invar/convention/card"
 	"github.com/norastack/invar/internal/invar/driver/golang"
 	"github.com/norastack/invar/internal/invar/driver/manifest"
-	"github.com/norastack/invar/internal/invar/workspace"
+
 	"github.com/norastack/invar/pkg/report"
 )
 
@@ -163,18 +162,11 @@ func newInitCmd(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 }
 
 func loadMergedCards(cmd *cobra.Command, f cmdutil.Factory) ([]compiler.ConventionCard, error) {
-	if wsInfo, err := workspace.Discover(cmd.Context(), f.WorkDir(), ""); err == nil {
-		bundle, _, bErr := f.Engine().LoadBundle(cmd.Context(), wsInfo.RootDir, "")
-		if bErr != nil {
-			return nil, bErr
-		}
-		return bundle.Cards, nil
-	}
-	builtin, err := conventions.LoadBuiltin()
+	c, err := f.Engine().Browse(cmd.Context(), f.WorkDir())
 	if err != nil {
 		return nil, err
 	}
-	return card.ResolveCatalog(f.WorkDir(), builtin)
+	return c.Cards, nil
 }
 
 func ternaryStatus(ok bool) string {
