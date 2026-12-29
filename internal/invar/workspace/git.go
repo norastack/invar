@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -46,30 +47,26 @@ func Discover(ctx context.Context, startDir, baseRef string) (*Info, error) {
 	}
 
 	changedSet := make(map[string]struct{})
-	// Tracked working tree & staged changes + untracked files
-	if statusOut, err := runGit(ctx, root, "status", "--porcelain", "-uall"); err == nil {
-		for _, line := range strings.Split(statusOut, "\n") {
-			if len(line) < 4 {
-				continue
-			}
-			rawPath := strings.TrimSpace(line[3:])
-			if idx := strings.Index(rawPath, " -> "); idx >= 0 {
-				rawPath = rawPath[idx+4:]
-			}
-			rawPath = strings.Trim(rawPath, `"`)
-			if rawPath != "" {
-				changedSet[filepath.ToSlash(rawPath)] = struct{}{}
+	// Git porcelain is repository-relative even when -C selects a nested
+	// Go module. Scope both status and diff to this module, including deletions.
+	if prefix, err := runGit(ctx, root, "rev-parse", "--show-prefix"); err == nil {
+		prefix = strings.TrimSuffix(prefix, "\n")
+		if status, err := runGit(ctx, root, "status", "--porcelain=v1", "-z", "--no-renames", "-uall", "--", "."); err == nil {
+			for _, record := range strings.Split(status, "\x00") {
+				if len(record) > 3 && strings.HasPrefix(record[3:], prefix) {
+					changedSet[strings.TrimPrefix(record[3:], prefix)] = struct{}{}
+				}
 			}
 		}
 	}
-
-	// Diff against baseRef when requested and resolvable
 	if baseRef != "" {
-		if diffOut, err := runGit(ctx, root, "diff", "--name-only", baseRef); err == nil {
-			for _, line := range strings.Split(diffOut, "\n") {
-				p := strings.TrimSpace(line)
-				if p != "" {
-					changedSet[filepath.ToSlash(p)] = struct{}{}
+		if strings.HasPrefix(baseRef, "-") {
+			return nil, fmt.Errorf("invalid base ref %q", baseRef)
+		}
+		if diff, err := runGit(ctx, root, "diff", "--name-only", "--relative", "--no-renames", "-z", baseRef, "--", "."); err == nil {
+			for _, file := range strings.Split(diff, "\x00") {
+				if file != "" {
+					changedSet[file] = struct{}{}
 				}
 			}
 		}
@@ -104,7 +101,9 @@ func LoadGitSubtreeFS(ctx context.Context, rootDir, gitRef, subdir string) (*fsx
 	if strings.HasPrefix(gitRef, "-") {
 		return nil, fmt.Errorf("invalid git ref %q", gitRef)
 	}
-	lsOut, err := runGit(ctx, rootDir, "ls-tree", "-rz", gitRef, "--", subdir)
+	// Include go.mod from the same tree for historical architecture diffs.
+	// Trusted verification still compares its lock to the candidate module.
+	lsOut, err := runGit(ctx, rootDir, "ls-tree", "-rz", gitRef, "--", subdir, "go.mod")
 	if err != nil {
 		return nil, fmt.Errorf("git ls-tree %s:%s failed: %w", gitRef, subdir, err)
 	}
@@ -116,7 +115,7 @@ func LoadGitSubtreeFS(ctx context.Context, rootDir, gitRef, subdir string) (*fsx
 		}
 		meta, rel, ok := strings.Cut(line, "\t")
 		fields := strings.Fields(meta)
-		if !ok || len(fields) != 3 || !strings.HasPrefix(fields[0], "100") || fields[1] != "blob" || !strings.HasPrefix(rel, subdir+"/") {
+		if !ok || len(fields) != 3 || !strings.HasPrefix(fields[0], "100") || fields[1] != "blob" || (rel != "go.mod" && !strings.HasPrefix(rel, subdir+"/")) {
 			return nil, fmt.Errorf("invalid trusted contract file %q at %s", rel, gitRef)
 		}
 		blob, err := runGitBytes(ctx, rootDir, "cat-file", "blob", fields[2])
@@ -126,7 +125,9 @@ func LoadGitSubtreeFS(ctx context.Context, rootDir, gitRef, subdir string) (*fsx
 		if err := mem.WriteFile(filepath.ToSlash(rel), blob, 0o644); err != nil {
 			return nil, err
 		}
-		count++
+		if rel != "go.mod" {
+			count++
+		}
 	}
 	if count == 0 {
 		return nil, fmt.Errorf("%w: %s in %q", ErrNoSubtree, subdir, gitRef)
@@ -172,12 +173,29 @@ func computeSnapshotDigest(rootDir string) (string, error) {
 			return err
 		}
 		relSlash := filepath.ToSlash(rel)
-		b, err := os.ReadFile(p)
-		if err != nil {
+		// Hash link text, never read a link target or block on a FIFO.
+		if d.Type()&fs.ModeSymlink != 0 {
+			link, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(h, "%s:link:%x\n", relSlash, sha256.Sum256([]byte(link)))
 			return nil
 		}
-		sum := sha256.Sum256(b)
-		fmt.Fprintf(h, "%s:%x\n", relSlash, sum)
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		file, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		sum := sha256.New()
+		_, err = io.Copy(sum, file)
+		file.Close()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%s:%x\n", relSlash, sum.Sum(nil))
 		return nil
 	})
 	if err != nil {

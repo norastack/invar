@@ -30,6 +30,9 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 		Use:   "verify",
 		Short: "Execute T3 completion invariants + behavioral verifiers (build, test, codegen, FeatureMap)",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := cmdutil.ValidateTrustedFlag(cmd); err != nil {
+				return err
+			}
 			rep := f.Engine().Check(cmd.Context(), engine.CheckRequest{
 				WorkspaceDir:     f.WorkDir(),
 				Profile:          profile,

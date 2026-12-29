@@ -20,6 +20,7 @@ type Plan struct {
 	FS            *fsx.OverlayFS
 	Force, DryRun bool
 	owners        map[string]string
+	proposals     map[string]string
 	inputs        map[string]string
 }
 
@@ -28,24 +29,40 @@ func NewPlan(dir string, force, dry bool) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	root := workspace.Root(abs)
-	disk, err := fsx.NewOsFS(root)
+	info, err := os.Stat(abs)
 	if err != nil {
 		return nil, err
 	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("expected a workspace directory: %s", dir)
+	}
+	root := workspace.Root(abs)
 	_, catalog, err := ResolveCatalog(root)
 	if err != nil {
 		return nil, err
 	}
+	return newPlan(root, catalog, force, dry)
+}
+
+func newPlan(root string, catalog map[string]Entry, force, dry bool) (*Plan, error) {
+	disk, err := fsx.NewOsFS(root)
+	if err != nil {
+		return nil, err
+	}
 	return &Plan{
-		catalog: catalog, disk: disk, FS: fsx.NewOverlayFS(disk),
-		Force: force, DryRun: dry,
-		owners: map[string]string{}, inputs: map[string]string{},
+		catalog:   catalog,
+		disk:      disk,
+		FS:        fsx.NewOverlayFS(disk),
+		Force:     force,
+		DryRun:    dry,
+		owners:    map[string]string{},
+		inputs:    map[string]string{},
+		proposals: map[string]string{},
 	}, nil
 }
 
 func (p *Plan) claim(file, anchor, owner string, external bool) error {
-	if !fs.ValidPath(file) || file == "." || strings.ContainsAny(file, "\\:\x00") || strings.Contains(file, "${") {
+	if !fs.ValidPath(file) || file == "." || strings.ContainsAny(file, "\\:\x00\r\n") || strings.Contains(file, "${") {
 		return fmt.Errorf("%s: invalid target %q", owner, file)
 	}
 	if external {
@@ -73,6 +90,33 @@ func (p *Plan) claim(file, anchor, owner string, external bool) error {
 		p.inputs[file] = digest
 	}
 	return nil
+}
+
+// propose reserves a complete file. Multiple instances may share identical
+// plumbing, but must not silently discard different versions of it.
+func (p *Plan) propose(file, owner string, data []byte, external bool) error {
+	if err := p.claim(file, "", owner, external); err != nil {
+		return err
+	}
+	digest := report.HashBytes(data)
+	if prev, ok := p.proposals[file]; ok && prev != digest {
+		return fmt.Errorf("%s: conflicting outputs for %s, choose separate targets", owner, file)
+	}
+	for other := range p.proposals {
+		if strings.HasPrefix(other, file+"/") || strings.HasPrefix(file, other+"/") {
+			return fmt.Errorf("incompatible file and directory targets %q and %q", file, other)
+		}
+	}
+	p.proposals[file] = digest
+	return nil
+}
+
+// WriteBlueprint stages service plumbing under the same checks as pack outputs.
+func (p *Plan) WriteBlueprint(file string, data []byte, keepExisting bool) (fsx.OpKind, error) {
+	if err := p.propose(file, "Blueprint", data, false); err != nil {
+		return "", err
+	}
+	return fsx.NewFileManager(p.FS, !keepExisting, false).WriteManaged(file, data, keepExisting)
 }
 
 func (p *Plan) snapshot(file string) (string, error) {

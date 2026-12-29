@@ -35,6 +35,8 @@ type VerifierEvidenceHook func(ctx context.Context, rootDir string, bundle *comp
 
 // Options configures built-in/global PatternPacks, ConventionCards, and Verifiers.
 type Options struct {
+	// Isolated excludes personal catalog layers from synthetic fixtures and repository diffs.
+	Isolated                 bool
 	AssetError               error
 	BuiltinFS                fsx.FS
 	Generic                  func(map[string]*compiler.PatternPack, []compiler.ConventionCard) (map[string]*compiler.PatternPack, []compiler.ConventionCard)
@@ -364,11 +366,15 @@ func (e *Engine) ArchDiff(ctx context.Context, startDir, baseRef string) (*repor
 	if baseRef == "" {
 		baseRef = "HEAD"
 	}
-	newB, _, err := e.LoadBundle(ctx, wsInfo.RootDir, "")
+	// Personal rules have no counterpart in a Git snapshot. Do not let
+	// them create a spurious delta or modify the shared engine.
+	current := *e
+	current.opts.Isolated = true
+	newB, _, err := current.LoadBundle(ctx, wsInfo.RootDir, "")
 	if err != nil {
 		return nil, fmt.Errorf("compile workspace .invar/: %w", err)
 	}
-	oldB, _, oldErr := e.LoadBundle(ctx, wsInfo.RootDir, baseRef)
+	oldFiles, oldErr := workspace.LoadGitSubtreeFS(ctx, wsInfo.RootDir, baseRef, ".invar")
 	if oldErr != nil {
 		if !errors.Is(oldErr, workspace.ErrNoSubtree) {
 			return nil, fmt.Errorf("compile baseline %q: %w", baseRef, oldErr)
@@ -376,6 +382,17 @@ func (e *Engine) ArchDiff(ctx context.Context, startDir, baseRef string) (*repor
 		// Newly initialized .invar/ not yet in baseRef
 		emptyOld := &compiler.CompiledBundle{Packs: newB.Packs}
 		return compiler.DiffBundles(baseRef, emptyOld, newB), nil
+	}
+	// Compare each revision to its own module snapshot. This path never
+	// authorizes running verification against a mismatched candidate go.mod.
+	baseline := compiler.Resolution{Contracts: oldFiles, Trusted: true, Isolated: true, Inspect: golang.ModuleInput}
+	oldCatalog, err := baseline.Catalog(ctx, e.assets())
+	if err != nil {
+		return nil, fmt.Errorf("load baseline %q: %w", baseRef, err)
+	}
+	oldB, err := compiler.Compile(oldFiles, compiler.CompileOptions{Catalog: oldCatalog})
+	if err != nil {
+		return nil, fmt.Errorf("compile baseline %q: %w", baseRef, err)
 	}
 	return compiler.DiffBundles(baseRef, oldB, newB), nil
 }
@@ -443,7 +460,7 @@ func (e *Engine) catalog(ctx context.Context, root string, contracts fsx.FS, tru
 	if e.opts.AssetError != nil {
 		return nil, e.opts.AssetError
 	}
-	return (compiler.Resolution{Root: root, Contracts: contracts, Inspect: golang.ModuleInput, Trusted: trusted}).Catalog(ctx, e.assets())
+	return (compiler.Resolution{Root: root, Contracts: contracts, Inspect: golang.ModuleInput, Trusted: trusted, Isolated: e.opts.Isolated}).Catalog(ctx, e.assets())
 }
 
 // Browse works in an ungoverned Go module too. A partial governance

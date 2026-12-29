@@ -161,3 +161,43 @@ func TestLegacyLayersAndExplicitCollisions(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMalformedProviderTemplate(t *testing.T) {
+	d, root := fixture(t)
+	change(t, filepath.Join(root, "invar/packs/hello/templates/hello.txt.tmpl"), "Hello", "{{if}}")
+	if _, err := directoryProvider(d, root, "invar"); err == nil || !strings.Contains(err.Error(), "hello.txt.tmpl") {
+		t.Fatalf("invalid template accepted: %v", err)
+	}
+}
+
+func TestDiffTracksVerifierChangesAndRemovedBindings(t *testing.T) {
+	old, current := &CompiledBundle{}, &CompiledBundle{}
+	old.Architecture.Spec.ArchetypeBindings = []ArchetypeBinding{{ID: "app", Uses: "demo/hello"}}
+	current.Config.Spec.Drivers = []DriverConfig{{Command: []string{"sensitive-command"}}}
+	current.Features = &FeatureMap{}
+	result := DiffBundles("HEAD", old, current)
+	for _, item := range []string{"demo/hello", ".invar/config.yaml", ".invar/features.yaml"} {
+		if !strings.Contains(result.MarkdownSummary, item) {
+			t.Fatalf("missing %s: %v", item, result)
+		}
+	}
+	if strings.Contains(result.MarkdownSummary, "sensitive-command") {
+		t.Fatal("command arguments leaked")
+	}
+}
+
+func TestScaffoldParams(t *testing.T) {
+	schema := map[string]ParamSchema{
+		"kind":  {Type: "string", Required: true, Pattern: "[A-Z][A-Za-z0-9]*", Reserved: []string{"Group"}},
+		"other": {Type: "string", Default: "value"},
+	}
+	for _, bad := range []any{"Group", "bad", 42, "Mixed-case", nil} {
+		if _, err := ResolvePackParams(schema, map[string]any{"kind": bad}); err == nil {
+			t.Errorf("accepted %v", bad)
+		}
+	}
+	got, err := ResolvePackParams(schema, map[string]any{"kind": "HTTPRoute", "other": nil})
+	if err != nil || got["other"] != "value" {
+		t.Fatal(got, err)
+	}
+}

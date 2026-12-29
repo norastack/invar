@@ -8,6 +8,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -84,6 +87,7 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 			return nil, err
 		}
 	}
+	b.ExplicitDependencies = catalog.Explicit
 	b.ExplicitVerification = catalog.Explicit
 	b.Packs, b.Cards, b.Dependencies = catalog.Packs, catalog.Cards, catalog.Dependencies
 	b.PacksDigest = hashPacks(b.Packs)
@@ -107,6 +111,7 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 
 	// 4. Load .invar/policies/*.yaml
 	policyHash := sha256.New()
+	fmt.Fprintf(policyHash, "config:%x\n", sha256.Sum256(cfgBytes))
 	seenRuleIDs := make(map[string]string)
 	err = contractFS.WalkFiles(".invar/policies", func(relPath string, data []byte) error {
 		if !isYAMLFile(relPath) {
@@ -146,7 +151,6 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 	if digest := b.DependencyDigest(); digest != "" {
 		fmt.Fprintln(policyHash, digest)
 	}
-	b.PolicyDigest = "sha256:" + hex.EncodeToString(policyHash.Sum(nil))
 
 	// 6. Load optional .invar/features.yaml
 	if exists, _ := contractFS.Exists(".invar/features.yaml"); exists {
@@ -162,7 +166,10 @@ func Compile(contractFS fsx.FS, opts CompileOptions) (*CompiledBundle, error) {
 			return nil, err
 		}
 		b.Features = &fm
+		fmt.Fprintf(policyHash, "features:%x\n", sha256.Sum256(featBytes))
 	}
+
+	b.PolicyDigest = "sha256:" + hex.EncodeToString(policyHash.Sum(nil))
 
 	// 7. Load optional .invar/exceptions.yaml
 	if exists, _ := contractFS.Exists(".invar/exceptions.yaml"); exists {
@@ -437,25 +444,42 @@ func matchesSelector(allowed []string, actual string) bool {
 
 // ResolvePackParams validates provided parameters against schema and fills default values.
 func ResolvePackParams(schema map[string]ParamSchema, provided map[string]any) (map[string]any, error) {
-	out := make(map[string]any)
-	for k, spec := range schema {
-		if val, ok := provided[k]; ok && val != nil {
-			out[k] = val
-			continue
-		}
-		if spec.Default != nil {
-			out[k] = spec.Default
-			continue
-		}
-		if spec.Required {
-			return nil, fmt.Errorf("missing required parameter %q", k)
+	out := make(map[string]any, len(schema))
+	for _, k := range slices.Sorted(maps.Keys(provided)) {
+		v := provided[k]
+		if _, ok := schema[k]; !ok {
+			if len(schema) > 0 {
+				return nil, fmt.Errorf("unknown parameter %q", k)
+			}
+			out[k] = v
 		}
 	}
-	for k, v := range provided {
-		if _, ok := schema[k]; !ok && len(schema) > 0 {
-			return nil, fmt.Errorf("unknown parameter %q", k)
+	for _, k := range slices.Sorted(maps.Keys(schema)) {
+		spec := schema[k]
+		val := provided[k]
+		if val == nil {
+			val = spec.Default
 		}
-		out[k] = v
+		if val == nil {
+			if spec.Required {
+				return nil, fmt.Errorf("missing required parameter %q", k)
+			}
+			continue
+		}
+		if text, ok := val.(string); ok && slices.Contains(spec.Reserved, text) {
+			return nil, fmt.Errorf("parameter %q value %q is reserved", k, text)
+		}
+		if spec.Pattern != "" {
+			text, ok := val.(string)
+			matches, err := regexp.MatchString("^(?:"+spec.Pattern+")$", text)
+			if err != nil {
+				return nil, fmt.Errorf("parameter %q: %w", k, err)
+			}
+			if !ok || !matches {
+				return nil, fmt.Errorf("parameter %q must match %q", k, spec.Pattern)
+			}
+		}
+		out[k] = val
 	}
 	return out, nil
 }

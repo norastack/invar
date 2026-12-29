@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -132,7 +134,9 @@ func (plan *Plan) Stage(packName string, opts ScaffoldOptions) (*report.Scaffold
 		return nil, fmt.Errorf("pack %q scaffold parameters: %w", packName, err)
 	}
 	var dependencySteps []string
-	for name, schema := range p.Spec.Scaffold.Params {
+	paramNames := slices.Sorted(maps.Keys(p.Spec.Scaffold.Params))
+	for _, name := range paramNames {
+		schema := p.Spec.Scaffold.Params[name]
 		if len(schema.GoModules) == 0 {
 			continue
 		}
@@ -158,8 +162,28 @@ func (plan *Plan) Stage(packName string, opts ScaffoldOptions) (*report.Scaffold
 		params["action"] = action
 	}
 
-	for key, schema := range p.Spec.Scaffold.Params {
-		if schema.Required && strings.TrimSpace(fmt.Sprint(params[key])) == "" {
+	for _, key := range paramNames {
+		schema := p.Spec.Scaffold.Params[key]
+		value, present := params[key]
+		if !present {
+			continue
+		}
+		text, isString := value.(string)
+		switch schema.Type {
+		case "go_package":
+			if err := golang.CheckPackageName(tpl.ToFlatLower(text)); err != nil {
+				return nil, fmt.Errorf("%s parameter %s: %w", packName, key, err)
+			}
+		case "go_import":
+			if err := golang.CheckImportPath(text); err != nil {
+				return nil, fmt.Errorf("%s parameter %s: %w", packName, key, err)
+			}
+		case "string", "path", "pascal_ident":
+			if external && !isString {
+				return nil, fmt.Errorf("%s parameter %s must be a string", packName, key)
+			}
+		}
+		if schema.Required && strings.TrimSpace(fmt.Sprint(value)) == "" {
 			return nil, fmt.Errorf("%s: empty required parameter %s", packName, key)
 		}
 	}
@@ -192,7 +216,7 @@ func (plan *Plan) Stage(packName string, opts ScaffoldOptions) (*report.Scaffold
 			return nil, err
 		}
 		destRel := tpl.ExpandPlaceholders(out.To, params)
-		if err := plan.claim(destRel, "", packName, external); err != nil {
+		if err := plan.propose(destRel, packName, rendered, external); err != nil {
 			return nil, err
 		}
 		if _, ok := outputs[destRel]; ok {
@@ -212,7 +236,8 @@ func (plan *Plan) Stage(packName string, opts ScaffoldOptions) (*report.Scaffold
 	}
 
 	// Check shared entry identity before patching any registration block.
-	for file, expected := range p.Spec.Scaffold.RequiredContent {
+	for _, file := range slices.Sorted(maps.Keys(p.Spec.Scaffold.RequiredContent)) {
+		expected := p.Spec.Scaffold.RequiredContent[file]
 		dest := tpl.ExpandPlaceholders(file, params)
 		if err := plan.claim(dest, "", "", external); err != nil {
 			return nil, err
@@ -257,6 +282,9 @@ func (plan *Plan) Stage(packName string, opts ScaffoldOptions) (*report.Scaffold
 			}
 		}
 
+		if wp.Required && len(bytes.TrimSpace(snippetBytes)) == 0 {
+			return nil, fmt.Errorf("%s: required wiring %q at %s rendered an empty registration", destRel, wp.ID, anchor)
+		}
 		outcome, err := fm.PatchAnchor(destRel, anchor, dedupKey, string(snippetBytes))
 		if err != nil {
 			return nil, fmt.Errorf("apply wiring patch %q on %s: %w", wp.ID, destRel, err)
@@ -412,10 +440,14 @@ type TestResult struct {
 	Error        string   `json:"error,omitempty"`
 }
 
-// TestPack verifies Generator-Gate Isomorphism: scaffolding `entry` (across every declared variant)
-// into a clean temporary Go module and running `Engine.Check` against the pack's own invariants
-// MUST pass with 0 errors.
+// TestPack runs synthetic checks for built-in and authored packs. External
+// providers receive a STATIC result based on catalog validation only.
 func TestPack(ctx context.Context, entry Entry) TestResult {
+	// The provider loader already validated all referenced templates and
+	// wiring syntax. Only the consumer can authorize execution of generated code.
+	if entry.Tier == "workspace" || entry.Tier == "dependency" || entry.Pack.Tier == "workspace" || entry.Pack.Tier == "dependency" {
+		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "STATIC"}
+	}
 	if entry.Pack.Spec.Scaffold != nil && len(entry.Pack.Spec.Scaffold.Variants) > 0 {
 		var allCreated []string
 		seen := make(map[string]bool)
@@ -449,7 +481,19 @@ func testPackVariant(ctx context.Context, entry Entry, variant string) TestResul
 		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: err.Error()}
 	}
 
-	// Copy repo-local/global pack into tmpDir/.invar/packs if not builtin so Scaffold & Engine both see it
+	// Use the already selected entry. Re-reading its YAML here would lose
+	// generic-mode filtering and allow personal overrides in a synthetic module.
+	generate := func(opts ScaffoldOptions) (*report.ScaffoldResult, error) {
+		plan, err := newPlan(tmpDir, map[string]Entry{entry.Name: entry}, opts.Force, false)
+		if err != nil {
+			return nil, err
+		}
+		res, err := plan.Stage(entry.Name, opts)
+		if err != nil {
+			return nil, err
+		}
+		return res, plan.Flush()
+	}
 	builtinMap := map[string]*compiler.PatternPack{entry.Name: entry.Pack}
 	scaffoldParams, bindingWith, rootImports := syntheticFixtureForPack(entry.Pack, variant, modPath)
 
@@ -459,11 +503,7 @@ func testPackVariant(ctx context.Context, entry Entry, variant string) TestResul
 		initialAction = "bootstrap-cli"
 	}
 	if entry.Pack.Spec.Scaffold != nil {
-		// Materialize pack files into tmpDir/.invar/packs/<name> so Scaffold resolves identical templates
-		if err := copyPackIntoTemp(entry, tmpDir); err != nil {
-			return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: err.Error()}
-		}
-		scafRes, scafErr := ScaffoldWithOptions(tmpDir, entry.Name, ScaffoldOptions{
+		scafRes, scafErr := generate(ScaffoldOptions{
 			Variant: variant,
 			Action:  initialAction,
 			Params:  scaffoldParams,
@@ -484,7 +524,7 @@ func testPackVariant(ctx context.Context, entry Entry, variant string) TestResul
 				addParams[k] = v
 			}
 			addParams["name"] = "list-items"
-			addRes, addErr := ScaffoldWithOptions(tmpDir, entry.Name, ScaffoldOptions{
+			addRes, addErr := generate(ScaffoldOptions{
 				Variant: variant,
 				Action:  "add-command",
 				Params:  addParams,
@@ -500,7 +540,7 @@ func testPackVariant(ctx context.Context, entry Entry, variant string) TestResul
 			}
 			created = append(created, addRes.CreatedFiles...)
 
-			addRes2, addErr2 := ScaffoldWithOptions(tmpDir, entry.Name, ScaffoldOptions{
+			addRes2, addErr2 := generate(ScaffoldOptions{
 				Variant: variant,
 				Action:  "add-command",
 				Params:  addParams,
@@ -545,8 +585,11 @@ spec:
 	if err := os.MkdirAll(filepath.Join(tmpDir, ".invar"), 0o755); err != nil {
 		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: err.Error()}
 	}
-	_ = os.WriteFile(filepath.Join(tmpDir, ".invar/config.yaml"), []byte(cfgYAML), 0o644)
-	_ = os.WriteFile(filepath.Join(tmpDir, ".invar/architecture.yaml"), []byte(archYAML), 0o644)
+	for name, body := range map[string]string{"config.yaml": cfgYAML, "architecture.yaml": archYAML} {
+		if err := os.WriteFile(filepath.Join(tmpDir, ".invar", name), []byte(body), 0644); err != nil {
+			return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: err.Error()}
+		}
+	}
 
 	// Packs whose generated code depends on external Go modules (e.g. gRPC, controller-runtime)
 	// cannot compile against an empty bare go.mod offline; verify template rendering, idempotent
@@ -554,7 +597,7 @@ spec:
 	// run in the dedicated integration suite.
 	if entry.Pack.Spec.Scaffold != nil && (entry.Pack.Spec.Scaffold.RequiresExternalModules || entry.Pack.Spec.Scaffold.VariantSpec(variant).RequiresExternalModules) {
 		if len(entry.Pack.Spec.Scaffold.WiringPatches) > 0 {
-			res2, err2 := ScaffoldWithOptions(tmpDir, entry.Name, ScaffoldOptions{
+			res2, err2 := generate(ScaffoldOptions{
 				Variant: variant,
 				Action:  initialAction,
 				Params:  scaffoldParams,
@@ -577,8 +620,10 @@ spec:
   governance:
     forbidInlineSuppressions: true
 `
-		_ = os.WriteFile(filepath.Join(tmpDir, ".invar/config.yaml"), []byte(cfgManifestOnly), 0o644)
-		eng := engine.New(engine.Options{BuiltinPacks: builtinMap})
+		if err := os.WriteFile(filepath.Join(tmpDir, ".invar/config.yaml"), []byte(cfgManifestOnly), 0644); err != nil {
+			return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: err.Error()}
+		}
+		eng := engine.New(engine.Options{Isolated: true, BuiltinPacks: builtinMap})
 		rep := eng.Check(ctx, engine.CheckRequest{
 			WorkspaceDir: tmpDir,
 			Profile:      "edit",
@@ -597,7 +642,7 @@ spec:
 		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "PASS", CreatedFiles: created}
 	}
 
-	eng := engine.New(engine.Options{
+	eng := engine.New(engine.Options{Isolated: true,
 		BuiltinPacks:             builtinMap,
 		RunVerifiers:             verifier.Run,
 		RunVerifiersWithEvidence: verifier.RunWithEvidence,
@@ -618,21 +663,6 @@ spec:
 		}
 	}
 	return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "PASS", CreatedFiles: created}
-}
-
-func copyPackIntoTemp(entry Entry, tmpDir string) error {
-	prefix := entry.Pack.SourceDir
-	return entry.PackFS.WalkFiles(prefix, func(relPath string, data []byte) error {
-		sub := relPath
-		if prefix != "" && strings.HasPrefix(relPath, prefix+"/") {
-			sub = strings.TrimPrefix(relPath, prefix+"/")
-		}
-		target := filepath.Join(tmpDir, ".invar/packs", filepath.FromSlash(entry.Name), filepath.FromSlash(sub))
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		return os.WriteFile(target, data, 0o644)
-	})
 }
 
 func syntheticFixtureForPack(p *compiler.PatternPack, variant, modPath string) (map[string]any, map[string]any, []string) {
@@ -954,13 +984,7 @@ func detectGoModulePath(wsFS fsx.FS) string {
 	if err != nil {
 		return ""
 	}
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "module ") {
-			return strings.TrimSpace(strings.TrimPrefix(line, "module "))
-		}
-	}
-	return ""
+	return golang.ModulePath(data)
 }
 
 func nonNilSlice(s []string) []string {

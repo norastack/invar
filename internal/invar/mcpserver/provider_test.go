@@ -93,3 +93,21 @@ func TestWorkspaceCatalogAndPlanner(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestMCPTrustedRefCannotSilentlyDowngrade(t *testing.T) {
+	s := New(Config{Engine: runtimebundle.NewDefaultEngine(), WorkDir: t.TempDir()})
+	for _, name := range []string{"invar_check", "invar_verify"} {
+		tool := s.toolsByName[name]
+		if _, err := tool.Handler(t.Context(), map[string]any{"trustedPolicyRef": true}); err == nil {
+			t.Errorf("%s: malformed trustedPolicyRef ignored", name)
+		}
+		value, err := tool.Handler(t.Context(), map[string]any{"trustedPolicyRef": "missing-ref"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rep := value.(*report.Report)
+		if rep.Digests.TrustedPolicyRef != "missing-ref" || rep.ExitCode == 0 || !strings.Contains(rep.IncompleteReason, "trusted policy") {
+			t.Fatalf("%s: %+v", name, rep)
+		}
+	}
+}

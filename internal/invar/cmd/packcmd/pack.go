@@ -211,7 +211,7 @@ func newTestCmd(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 			failed := 0
 			for _, t := range targets {
 				res := pack.TestPack(cmd.Context(), t)
-				if res.Status != "PASS" {
+				if res.Status != "PASS" && res.Status != "STATIC" {
 					failed++
 				}
 				results = append(results, res)
@@ -224,6 +224,9 @@ func newTestCmd(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 			} else {
 				for _, r := range results {
 					fmt.Fprintf(ioStreams.Out, "[%s] %-26s (%s, %d files)\n", r.Status, r.Pack, r.Tier, len(r.CreatedFiles))
+					if r.Status == "STATIC" {
+						fmt.Fprintln(ioStreams.Out, "  External templates checked. Run reviewed consumer tests separately.")
+					}
 					if r.Error != "" {
 						fmt.Fprintf(ioStreams.Out, "  %s\n", strings.ReplaceAll(strings.TrimSpace(r.Error), "\n", "\n  "))
 					}

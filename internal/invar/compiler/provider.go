@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/norastack/invar/internal/invar/fsx"
+	"github.com/norastack/invar/internal/invar/tpl"
 	"github.com/norastack/invar/pkg/report"
 )
 
@@ -87,7 +88,7 @@ func loadProvider(d Dependency, read readAsset) (*provider, error) {
 	}
 	for _, capability := range m.Spec.Requires.Capabilities {
 		switch capability {
-		case "module-selection", "protected-paths", "wiring-patches":
+		case "module-selection", "protected-paths", "wiring-patches", "parameter-validation":
 		default:
 			return nil, fmt.Errorf("manifest.yaml: unsupported capability %q, upgrade Invar", capability)
 		}
@@ -135,10 +136,19 @@ func loadProvider(d Dependency, read readAsset) (*provider, error) {
 			if !validRelative(file) || !strings.HasPrefix(file, prefix) || !strings.HasSuffix(file, suffix) {
 				return fmt.Errorf("%s: invalid %s asset %q", name, prefix, file)
 			}
-			_, err := take(e.Path + "/" + file)
+			assetPath := e.Path + "/" + file
+			body, err := take(assetPath)
+			if err == nil && prefix == "templates/" {
+				err = tpl.Validate(assetPath, string(body))
+			}
 			return err
 		}
+		refs := map[string]bool{}
 		for _, r := range v.Spec.References {
+			if refs[r.ID] {
+				return nil, fmt.Errorf("%s: duplicate reference %q", name, r.ID)
+			}
+			refs[r.ID] = true
 			if r.File != "" {
 				if err := asset(r.File, "references/", ".md"); err != nil {
 					return nil, err
@@ -146,13 +156,27 @@ func loadProvider(d Dependency, read readAsset) (*provider, error) {
 			}
 		}
 		if s := v.Spec.Scaffold; s != nil {
+			for key, param := range s.Params {
+				if param.Pattern != "" {
+					if _, err := regexp.Compile("^(?:" + param.Pattern + ")$"); err != nil {
+						return nil, fmt.Errorf("%s: parameter %s pattern: %w", name, key, err)
+					}
+				}
+			}
 			for _, o := range s.Outputs {
 				if err := asset(o.Template, "templates/", ".tmpl"); err != nil {
 					return nil, err
 				}
 			}
 			for _, w := range s.WiringPatches {
-				if w.Template != "" {
+				if strings.TrimSpace(w.File) == "" || strings.TrimSpace(w.Anchor) == "" || (w.Template == "") == (strings.TrimSpace(w.Content) == "") {
+					return nil, fmt.Errorf("%s: wiring %q requires a file, anchor and exactly one template or content", name, w.ID)
+				}
+				if w.Template == "" {
+					if err := tpl.Validate(name+":"+w.ID, w.Content); err != nil {
+						return nil, err
+					}
+				} else {
 					if err := asset(w.Template, "templates/", ".tmpl"); err != nil {
 						return nil, err
 					}
@@ -175,7 +199,12 @@ func loadProvider(d Dependency, read readAsset) (*provider, error) {
 		if c.Metadata.Name != e.ID {
 			return nil, fmt.Errorf("%s: metadata.name %q differs from export %q", e.Path, c.Metadata.Name, e.ID)
 		}
+		books := map[string]bool{}
 		for _, pb := range c.Spec.Playbooks {
+			if books[pb.ID] {
+				return nil, fmt.Errorf("%s: duplicate playbook %q", e.Path, pb.ID)
+			}
+			books[pb.ID] = true
 			if pb.File == "" {
 				continue
 			}

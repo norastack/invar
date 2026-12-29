@@ -1,4 +1,5 @@
 """Exercise generic mode, local exclusions and selective exports without downloading code."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -55,7 +56,9 @@ def check(tool, app, plane):
         call("pack", "explain", "goutils/cmd-app")
         print("Version selection and alternate paths PASS")
 
-        env.update(GOWORK=str(plane / "go.work"), INVAR_WORK=str(plane / "invar.work"))
+        gowork = root / "go.work"
+        gowork.write_text(f'go 1.27.1\nuse (\n .\n {json.dumps(str(plane / "upstream"))}\n)\n')
+        env.update(GOWORK=str(gowork), INVAR_WORK=str(plane / "invar.work"))
         payload = yaml.safe_load((plane / "consumer/.invar/dependencies.yaml").read_text())
         provider = payload["spec"]["dependencies"][0]
         provider["packs"] = ["controlplane/apiserver-group"]
@@ -64,6 +67,15 @@ def check(tool, app, plane):
         call("pack", "explain", "controlplane/apiserver-group")
         call("pack", "explain", "controlplane/controller", expect="unknown PatternPack")
         assert "controlplane/registration" not in call("convention", "overview")
+        group = ["new", "controlplane/apiserver-group", "-p", "entry=api",
+                 "-p", "group=edge-jobs", "-p", "domain=example.org"]
+        for invalid in ("Run", "Main", "bad-kind", "123"):
+            call(*group, "-p", f"kind={invalid}", expect="kind")
+        assert not (root / "api").exists()
+        call(*group, "-p", "kind=HTTPRoute")
+        generated = (root / "api/group.go").read_text()
+        assert "edge-jobs.example.org" in generated and "&HTTPRoute{}" in generated
+        assert "HTTPRouteResource()," in generated
         provider["packs"] = ["controlplane/e2e-spec"]
         declaration.write_text(yaml.safe_dump(payload))
         call("new", "controlplane/e2e-spec", "-p", "kind=Sample", "-p", "group=sample", expect="contractPath")

@@ -123,7 +123,7 @@ func (r Resolution) Catalog(ctx context.Context, opts CompileOptions) (*Catalog,
 			}
 		}
 	} else {
-		if file := os.Getenv("INVAR_WORK"); file != "" && file != "off" {
+		if file := os.Getenv("INVAR_WORK"); !r.Isolated && file != "" && file != "off" {
 			return nil, fmt.Errorf("%s required for INVAR_WORK", DeclarationFile)
 		}
 		if exists, err := r.Contracts.Exists(LockFile); err != nil {
@@ -131,7 +131,7 @@ func (r Resolution) Catalog(ctx context.Context, opts CompileOptions) (*Catalog,
 		} else if exists {
 			return nil, fmt.Errorf("%s exists without %s", LockFile, DeclarationFile)
 		}
-		if !r.Trusted {
+		if !r.Trusted && !r.Isolated {
 			for name, p := range opts.GlobalPacks {
 				if err := c.add(name, p, nil, "global", "global:"+name); err != nil {
 					return nil, err

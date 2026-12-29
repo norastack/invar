@@ -119,10 +119,17 @@ func applyAnchorPatch(relPath, src, anchor, dedupKey, snippet string) (string, P
 		// An implicit key names a whole registration. SampleController() must
 		// not match MySampleController() or a commented-out call.
 		first := strings.TrimSpace(strings.SplitN(strings.TrimSpace(cleanSnippet), "\n", 2)[0])
+		matches := 0
 		for _, line := range block {
 			if strings.TrimSpace(line) == first {
-				return src, PatchUnchanged, nil
+				matches++
 			}
+		}
+		if matches > 1 {
+			return "", "", fmt.Errorf("%s: duplicate registration %q in wiring anchor %q", relPath, first, anchor)
+		}
+		if matches == 1 {
+			return src, PatchUnchanged, nil
 		}
 	}
 

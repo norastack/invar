@@ -2,11 +2,13 @@ package golang
 
 import (
 	"fmt"
+	"go/token"
 	"os"
 	"path/filepath"
 	"slices"
 
 	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/module"
 )
 
 // SelectModule resolves one optional dependency from declared requirements.
@@ -56,11 +58,7 @@ func SelectModule(data []byte, choices map[string][]string, choice string, previ
 
 // ModuleInput inspects declared module paths without invoking Go during editing.
 // A go.work use or a local replace must be explicitly paired with a workspace.
-func ModuleInput(root, module string, conflicts []string, local bool) (string, string, error) {
-	raw, err := os.ReadFile(filepath.Join(root, "go.mod"))
-	if err != nil {
-		return "", "", fmt.Errorf("select module with -C at its go.mod: %w", err)
-	}
+func ModuleInput(root string, raw []byte, module string, conflicts []string, local bool) (string, string, error) {
 	mf, err := modfile.Parse("go.mod", raw, nil)
 	if err != nil {
 		return "", "", err
@@ -84,7 +82,10 @@ func ModuleInput(root, module string, conflicts []string, local bool) (string, s
 		}
 		return "local", dir, nil
 	}
-	work := os.Getenv("GOWORK")
+	work := "off"
+	if root != "" {
+		work = os.Getenv("GOWORK")
+	}
 	if work == "" || work == "auto" {
 		work = ""
 		for dir := root; ; dir = filepath.Dir(dir) {
@@ -112,15 +113,47 @@ func ModuleInput(root, module string, conflicts []string, local bool) (string, s
 		if err != nil {
 			return "", "", err
 		}
+		rootInfo, err := os.Stat(root)
+		if err != nil {
+			return "", "", err
+		}
+		member := false
+		source := ""
 		for _, u := range wf.Use {
 			dir := resolveDir(filepath.Dir(work), u.Path)
+			info, err := os.Stat(dir)
+			if err != nil {
+				return "", "", err
+			}
+			member = member || os.SameFile(rootInfo, info)
 			b, err := os.ReadFile(filepath.Join(dir, "go.mod"))
 			if err != nil {
 				return "", "", err
 			}
-			if modfile.ModulePath(b) == module {
-				return useLocal(dir)
+			path := modfile.ModulePath(b)
+			if slices.Contains(conflicts, path) {
+				return "", "", fmt.Errorf("conflicting module %s in go.work", path)
 			}
+			if path == module {
+				if source != "" {
+					return "", "", fmt.Errorf("duplicate go.work use for %s", module)
+				}
+				source = dir
+			}
+		}
+		if !member {
+			return "", "", fmt.Errorf("%s: target module %s is not in go.work use", work, root)
+		}
+		if source != "" {
+			for _, r := range wf.Replace {
+				if r.Old.Path == module && r.Old.Version == "" {
+					return "", "", fmt.Errorf("go.work both uses and replaces %s", module)
+				}
+			}
+			return useLocal(source)
+		}
+		if version == "" {
+			return "", "", fmt.Errorf("missing %s in go.mod or go.work", module)
 		}
 		for _, r := range wf.Replace {
 			if r.Old.Path == module && (r.Old.Version == "" || r.Old.Version == version) {
@@ -131,6 +164,9 @@ func ModuleInput(root, module string, conflicts []string, local bool) (string, s
 			}
 		}
 	}
+	if version == "" && local {
+		return "", "", fmt.Errorf("missing %s in go.mod or go.work", module)
+	}
 	for _, r := range mf.Replace {
 		if r.Old.Path == module && (r.Old.Version == "" || r.Old.Version == version) {
 			if !local || r.New.Version != "" {
@@ -138,9 +174,6 @@ func ModuleInput(root, module string, conflicts []string, local bool) (string, s
 			}
 			return useLocal(resolveDir(root, r.New.Path))
 		}
-	}
-	if version == "" && local {
-		return "", "", fmt.Errorf("missing %s in go.mod or go.work", module)
 	}
 	return version, "", nil
 }
@@ -151,3 +184,16 @@ func resolveDir(root, dir string) string {
 	}
 	return filepath.Join(root, dir)
 }
+
+// ModulePath parses quoted module paths, tabs and trailing comments.
+func ModulePath(data []byte) string { return modfile.ModulePath(data) }
+
+// CheckPackageName verifies the actual normalized package identifier.
+func CheckPackageName(name string) error {
+	if !token.IsIdentifier(name) || name == "main" || name == "_" {
+		return fmt.Errorf("%q is not an importable Go package name", name)
+	}
+	return nil
+}
+
+func CheckImportPath(name string) error { return module.CheckImportPath(name) }

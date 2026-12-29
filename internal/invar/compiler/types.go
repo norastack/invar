@@ -245,6 +245,8 @@ type PackReferenceSpec struct {
 }
 
 type ParamSchema struct {
+	Reserved  []string            `yaml:"reserved,omitempty" json:"reserved,omitempty"`
+	Pattern   string              `yaml:"pattern,omitempty" json:"pattern,omitempty"`
 	GoModules map[string][]string `yaml:"goModules,omitempty" json:"goModules,omitempty"`
 	Type      string              `yaml:"type" json:"type"`
 	Required  bool                `yaml:"required,omitempty" json:"required,omitempty"`
@@ -480,6 +482,7 @@ type BaselineEntry struct {
 // CompiledBundle holds all validated, digest-pinned governance contracts for a run.
 type CompiledBundle struct {
 	ExplicitVerification bool
+	ExplicitDependencies bool
 	Dependencies         []LockedDependency
 	Config               Config
 	Architecture         ArchitectureMap

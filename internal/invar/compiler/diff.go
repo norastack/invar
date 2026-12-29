@@ -21,6 +21,13 @@ func DiffBundles(baseRef string, oldB, newB *CompiledBundle) *report.ArchDiffRep
 		return out
 	}
 
+	if oldB.ExplicitDependencies != newB.ExplicitDependencies {
+		detail := "legacy catalog -> declared providers"
+		if !newB.ExplicitDependencies {
+			detail = "declared providers -> legacy catalog"
+		}
+		out.Changes = append(out.Changes, report.ArchChange{Action: "changed", Category: "dependency", Subject: DeclarationFile, Detail: detail})
+	}
 	previous := map[string]LockedDependency{}
 	for _, entry := range oldB.Dependencies {
 		previous[entry.Name] = entry
@@ -42,6 +49,13 @@ func DiffBundles(baseRef string, oldB, newB *CompiledBundle) *report.ArchDiffRep
 	}
 	for name, entry := range previous {
 		out.Changes = append(out.Changes, report.ArchChange{Action: "removed", Category: "dependency", Subject: name, Detail: entry.Origin()})
+	}
+	// Report changed approval inputs without printing their command arguments.
+	if !reflect.DeepEqual(oldB.Config.Spec, newB.Config.Spec) {
+		out.Changes = append(out.Changes, report.ArchChange{Action: "modified", Category: "verification", Subject: ".invar/config.yaml", Detail: "review driver, profile and verifier settings"})
+	}
+	if !reflect.DeepEqual(oldB.Features, newB.Features) {
+		out.Changes = append(out.Changes, report.ArchChange{Action: "modified", Category: "verification", Subject: ".invar/features.yaml", Detail: "review feature ownership and verification commands"})
 	}
 	// 1. Components diff
 	oldComps := make(map[string]ComponentSpec)
@@ -182,16 +196,21 @@ func DiffBundles(baseRef string, oldB, newB *CompiledBundle) *report.ArchDiffRep
 				Subject:  ab.Uses,
 				Detail:   fmt.Sprintf("groups=%v", ab.With["groups"]),
 			})
-		} else if fmt.Sprint(prev.With["groups"]) != fmt.Sprint(ab.With["groups"]) {
+		} else if !reflect.DeepEqual(prev.With, ab.With) {
 			out.Changes = append(out.Changes, report.ArchChange{
 				Action:   "modified",
 				Category: "archetype_binding",
 				Subject:  ab.Uses,
-				Detail:   fmt.Sprintf("groups %v -> %v", prev.With["groups"], ab.With["groups"]),
+				Detail:   fmt.Sprintf("binding %s parameters changed", ab.ID),
 			})
 		}
 	}
 
+	for key, ab := range oldBind {
+		if _, ok := newBind[key]; !ok {
+			out.Changes = append(out.Changes, report.ArchChange{Action: "removed", Category: "archetype_binding", Subject: ab.Uses, Detail: "binding " + ab.ID})
+		}
+	}
 	// 4. Exceptions diff
 	oldExc := make(map[string]ExceptionEntry)
 	for _, ex := range oldB.ActiveExceptions {
@@ -214,7 +233,10 @@ func DiffBundles(baseRef string, oldB, newB *CompiledBundle) *report.ArchDiffRep
 		if out.Changes[i].Category != out.Changes[j].Category {
 			return out.Changes[i].Category < out.Changes[j].Category
 		}
-		return out.Changes[i].Subject < out.Changes[j].Subject
+		if out.Changes[i].Subject != out.Changes[j].Subject {
+			return out.Changes[i].Subject < out.Changes[j].Subject
+		}
+		return out.Changes[i].Action+out.Changes[i].Detail < out.Changes[j].Action+out.Changes[j].Detail
 	})
 
 	out.HasChanges = len(out.Changes) > 0 || oldB.ArchitectureDigest != newB.ArchitectureDigest || oldB.PolicyDigest != newB.PolicyDigest

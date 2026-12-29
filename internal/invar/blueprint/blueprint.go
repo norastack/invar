@@ -85,7 +85,6 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 		return nil, err
 	}
 
-	fm := fsx.NewFileManager(wsFS, force, false)
 	var created, skipped, appliedSvcs []string
 	recordOp := func(rel string, op fsx.OpKind) {
 		switch op {
@@ -121,13 +120,13 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 	}
 	// 1. Ensure go.mod (and companion go.sum when built-in CLI deps are included) exists
 	goModContent := renderGoMod(&bp)
-	if op, err := fm.WriteManaged("go.mod", []byte(goModContent), true); err != nil {
+	if op, err := plan.WriteBlueprint("go.mod", []byte(goModContent), true); err != nil {
 		return nil, err
 	} else {
 		recordOp("go.mod", op)
 	}
 	if goSumContent := renderGoSum(&bp); goSumContent != "" {
-		if op, err := fm.WriteManaged("go.sum", []byte(goSumContent), true); err != nil {
+		if op, err := plan.WriteBlueprint("go.sum", []byte(goSumContent), true); err != nil {
 			return nil, err
 		} else {
 			recordOp("go.sum", op)
@@ -150,7 +149,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 			}
 			sort.Strings(extraKeys)
 			for _, rel := range extraKeys {
-				op, err := fm.WriteManaged(rel, []byte(extraFiles[rel]), true)
+				op, err := plan.WriteBlueprint(rel, []byte(extraFiles[rel]), true)
 				if err != nil {
 					return nil, err
 				}
@@ -165,7 +164,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 		}
 		if mainSrc != "" {
 			mainPath := path.Join("cmd", svc.BinaryName, "main.go")
-			if op, err := fm.WriteManaged(mainPath, []byte(mainSrc), true); err != nil {
+			if op, err := plan.WriteBlueprint(mainPath, []byte(mainSrc), true); err != nil {
 				return nil, err
 			} else {
 				recordOp(mainPath, op)
@@ -174,7 +173,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 
 		if cfgSrc != "" {
 			cfgPath := path.Join("configs", svc.BinaryName+".yaml")
-			if op, err := fm.WriteManaged(cfgPath, []byte(cfgSrc), true); err != nil {
+			if op, err := plan.WriteBlueprint(cfgPath, []byte(cfgSrc), true); err != nil {
 				return nil, err
 			} else {
 				recordOp(cfgPath, op)
@@ -190,7 +189,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 	}
 	sort.Strings(infraKeys)
 	for _, rel := range infraKeys {
-		op, err := fm.WriteManaged(rel, []byte(infraFiles[rel]), true)
+		op, err := plan.WriteBlueprint(rel, []byte(infraFiles[rel]), true)
 		if err != nil {
 			return nil, err
 		}
@@ -199,7 +198,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 
 	// 4. Born-Governed .invar/config.yaml + .invar/architecture.yaml synchronization
 	cfgYAML := renderDefaultConfigYAML(&bp)
-	if op, err := fm.WriteManaged(".invar/config.yaml", []byte(cfgYAML), true); err != nil {
+	if op, err := plan.WriteBlueprint(".invar/config.yaml", []byte(cfgYAML), true); err != nil {
 		return nil, err
 	} else {
 		recordOp(".invar/config.yaml", op)
@@ -210,8 +209,7 @@ func Apply(workDir, blueprintRelPath string, force, dryRun bool) (*ApplyResult, 
 		return nil, err
 	}
 	// Always update .invar/architecture.yaml so newly added services in blueprint.yaml are registered
-	archFM := fsx.NewFileManager(wsFS, true, false)
-	if op, err := archFM.WriteManaged(".invar/architecture.yaml", archBytes, false); err != nil {
+	if op, err := plan.WriteBlueprint(".invar/architecture.yaml", archBytes, false); err != nil {
 		return nil, err
 	} else {
 		recordOp(".invar/architecture.yaml", op)
@@ -265,6 +263,9 @@ func validateBlueprint(bp *Blueprint, file string) error {
 		s.Name = tpl.ToFlatLower(nonEmpty(s.Name, s.BinaryName))
 		if s.BinaryName == "" {
 			s.BinaryName = bp.Metadata.Name + "-" + s.Name
+		}
+		if s.Name == "" || s.BinaryName == "." || s.BinaryName == ".." || strings.ContainsAny(s.BinaryName, "/\\:\x00\r\n") {
+			return fmt.Errorf("%s: invalid service name or binaryName %q", file, s.BinaryName)
 		}
 		if seenBin[s.BinaryName] {
 			return fmt.Errorf("%s: duplicate service binaryName %q", file, s.BinaryName)

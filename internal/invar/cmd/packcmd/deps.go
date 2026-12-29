@@ -9,7 +9,6 @@ import (
 
 	cmdutil "github.com/norastack/invar/internal/invar/cmd/util"
 	"github.com/norastack/invar/internal/invar/compiler"
-
 	"github.com/norastack/invar/internal/invar/fsx"
 	"github.com/norastack/invar/internal/invar/workspace"
 	"github.com/norastack/invar/pkg/report"
@@ -22,6 +21,9 @@ func newDeps(f cmdutil.Factory, streams cmdutil.IOStreams) *cobra.Command {
 	var locked bool
 	var trusted string
 	run := func(cmd *cobra.Command, args []string) error {
+		if err := cmdutil.ValidateTrustedFlag(cmd); err != nil {
+			return err
+		}
 		root, err := filepath.Abs(f.WorkDir())
 		if err != nil {
 			return err

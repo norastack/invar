@@ -30,6 +30,9 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 		Use:   "check",
 		Short: "Evaluate architectural and semantic invariants (T2 edit / T3 fast)",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := cmdutil.ValidateTrustedFlag(cmd); err != nil {
+				return err
+			}
 			targetFiles := append([]string(nil), files...)
 			targetFiles = append(targetFiles, args...)
 

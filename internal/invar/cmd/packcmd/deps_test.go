@@ -75,7 +75,8 @@ func TestGitLockReplayAndTrust(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, ".invar"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	write(root, "go.mod", contents(src, "go.mod"))
+	originalMod := contents(src, "go.mod")
+	write(root, "go.mod", originalMod)
 	moduleFixture(t, src, root)
 	checksums := contents(root, "go.sum")
 	write(root, ".invar/config.yaml", "apiVersion: invar.dev/v1alpha1\nkind: Config\nspec: {profiles: {task: {phase: completion, verifiers: [codegen.verify]}}}")
@@ -92,6 +93,9 @@ func TestGitLockReplayAndTrust(t *testing.T) {
 		c.SetArgs(args)
 		c.SilenceUsage, c.SilenceErrors = true, true
 		return c.ExecuteContext(ctx)
+	}
+	if err := call("sync", "--trusted-policy-ref="); err == nil || !strings.Contains(err.Error(), "nonempty") {
+		t.Fatalf("empty trusted ref: %v", err)
 	}
 	if err := call("sync", "--locked"); err == nil {
 		t.Fatal("missing lock accepted")
@@ -121,6 +125,7 @@ func TestGitLockReplayAndTrust(t *testing.T) {
 		t.Fatal("locked sync edited lock")
 	}
 	declare(newRev)
+	write(root, "go.mod", originalMod+"\n// module edit\n")
 	if err := call("sync"); err == nil {
 		t.Fatal("silent upgrade")
 	}
@@ -141,6 +146,10 @@ func TestGitLockReplayAndTrust(t *testing.T) {
 	if err != nil || !strings.Contains(diff.MarkdownSummary, "hello.txt.tmpl") {
 		t.Fatalf("missing asset diff: %v %+v", err, diff)
 	}
+	if _, _, err := eng.LoadBundle(ctx, root, base); err == nil || !strings.Contains(err.Error(), "go.mod changed") {
+		t.Fatalf("trusted verification accepted module drift: %v", err)
+	}
+	write(root, "go.mod", originalMod)
 	write(root, compiler.DeclarationFile, contents(src, compiler.DeclarationFile))
 	if err := call("update", "demo"); err != nil {
 		t.Fatal(err)
@@ -148,10 +157,11 @@ func TestGitLockReplayAndTrust(t *testing.T) {
 	if !strings.Contains(contents(root, compiler.LockFile), "revision: h1:") {
 		t.Fatal("missing Go module sum")
 	}
-	if contents(root, "go.sum") != checksums || contents(root, "go.mod") != contents(src, "go.mod") {
+	if contents(root, "go.sum") != checksums || contents(root, "go.mod") != originalMod {
 		t.Fatal("preparation edited Go inputs")
 	}
 	declare(newRev)
+	write(root, "go.mod", originalMod+"\n// module edit\n")
 	write(root, compiler.LockFile, candidate)
 	if err := os.Rename(src, src+"-offline"); err != nil {
 		t.Fatal(err)
@@ -160,6 +170,7 @@ func TestGitLockReplayAndTrust(t *testing.T) {
 	if err := call("list"); err != nil {
 		t.Fatal(err)
 	}
+	write(root, "go.mod", originalMod)
 	write(root, compiler.LockFile, "untrusted: true")
 	write(root, compiler.DeclarationFile, "untrusted: true")
 	write(root, ".invar/config.yaml", "untrusted: true")
@@ -247,5 +258,48 @@ func moduleFixture(t *testing.T, src, root string) {
 	cmd.Dir = root
 	if data, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("seed fixture: %v %s", err, data)
+	}
+}
+
+func TestArchDiffIgnoresPersonalCatalog(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("INVAR_HOME", t.TempDir())
+	t.Setenv("INVAR_WORK", "off")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"-c", "user.name=Review", "-c", "user.email=test@example.org", "commit", "-qm", "base"}} {
+		if args[0] == "add" {
+			if err := os.Mkdir(filepath.Join(root, ".invar"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			for name, kind := range map[string]string{"config": "Config", "architecture": "ArchitectureMap"} {
+				if err := os.WriteFile(filepath.Join(root, ".invar", name+".yaml"), []byte("apiVersion: invar.dev/v1alpha1\nkind: "+kind+"\nspec: {}"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", root}, args...)...)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, b)
+		}
+	}
+	dir := filepath.Join(os.Getenv("INVAR_HOME"), "conventions")
+	if err := os.Mkdir(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "personal.yaml"), []byte("apiVersion: invar.dev/v1alpha1\nkind: ConventionCard\nmetadata: {name: my/card}\nspec: {}"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	eng := runtimebundle.NewDefaultEngine()
+	diff, err := eng.ArchDiff(t.Context(), root, "HEAD")
+	if err != nil || diff.HasChanges {
+		t.Fatalf("spurious diff: %v %+v", err, diff)
+	}
+	if err := os.WriteFile(filepath.Join(root, compiler.DeclarationFile), []byte("apiVersion: invar.dev/v1alpha1\nkind: Dependencies\nspec: {dependencies: []}"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	diff, err = eng.ArchDiff(t.Context(), root, "HEAD")
+	if err != nil || !strings.Contains(diff.MarkdownSummary, compiler.DeclarationFile) {
+		t.Fatalf("mode change not reported: %v %+v", err, diff)
 	}
 }

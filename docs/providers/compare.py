@@ -56,9 +56,12 @@ def main(binary, app, plane):
         shutil.copytree(app / "consumer", first)
         compare(first, binary, dict(pack="goutils/cmd-app", variant="daemon-two-phase",
                                     params=dict(binary="service", service="api")), env)
-        env.update(GOWORK=str(plane / "go.work"), INVAR_WORK=str(plane / "invar.work"))
         second = work / "sample"
         shutil.copytree(plane / "consumer", second)
+        # This copy must be a member of its own Go workspace.
+        gowork = work / "go.work"
+        gowork.write_text(f'go 1.27.1\nuse (\n ./sample\n {json.dumps(str(plane / "upstream"))}\n)\n')
+        env.update(GOWORK=str(gowork), INVAR_WORK=str(plane / "invar.work"))
         step = dict(pack="controlplane/controller", action="add-controller",
                     params=dict(group="sample", kind="Sample", entry="plane"))
         compare(second, binary, step, env)

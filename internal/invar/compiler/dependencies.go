@@ -3,6 +3,7 @@ package compiler
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -48,13 +49,14 @@ type DependencyLock struct {
 	Dependencies []LockedDependency
 }
 
-type ModuleInput func(root, module string, conflicts []string, local bool) (version, dir string, err error)
+type ModuleInput func(root string, raw []byte, module string, conflicts []string, local bool) (version, dir string, err error)
 
 type Resolution struct {
 	Root      string
 	Contracts fsx.FS
 	Inspect   ModuleInput
 	Trusted   bool
+	Isolated  bool
 	// Prepare permits network access only during deps sync/update.
 	Prepare, Locked bool
 	Update          string
@@ -120,6 +122,9 @@ func readRequests(src fsx.FS) ([]Dependency, error) {
 }
 
 func (r Resolution) replacements(requests []Dependency) (map[string]string, error) {
+	if r.Isolated && r.Trusted {
+		return nil, nil
+	}
 	file := os.Getenv("INVAR_WORK")
 	if file == "" || file == "off" {
 		return nil, nil
@@ -218,7 +223,8 @@ var gitRevision = regexp.MustCompile("^[0-9a-f]{40}$")
 
 func validRevision(l LockedDependency) bool {
 	if l.Source == l.Module {
-		return strings.HasPrefix(l.Revision, "h1:")
+		data, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(l.Revision, "h1:"))
+		return strings.HasPrefix(l.Revision, "h1:") && err == nil && len(data) == 32 && (l.Version == "auto" || l.Version == l.ModuleVersion)
 	}
 	if gitRevision.MatchString(l.Version) && l.Version != l.Revision {
 		return false
@@ -228,7 +234,13 @@ func validRevision(l LockedDependency) bool {
 
 func (r Resolution) load(ctx context.Context, d Dependency, prior LockedDependency, fresh bool, local string) (LockedDependency, *provider, error) {
 	l := LockedDependency{Dependency: d, Revision: prior.Revision, ModuleVersion: prior.ModuleVersion, LocalSource: local}
-	raw, err := os.ReadFile(filepath.Join(r.Root, "go.mod"))
+	var raw []byte
+	var err error
+	if r.Root == "" && r.Trusted && !r.Prepare {
+		raw, err = r.Contracts.ReadFile("go.mod")
+	} else {
+		raw, err = os.ReadFile(filepath.Join(r.Root, "go.mod"))
+	}
 	if err != nil {
 		return l, nil, fmt.Errorf("select target module with -C: %w", err)
 	}
@@ -239,7 +251,7 @@ func (r Resolution) load(ctx context.Context, d Dependency, prior LockedDependen
 	if r.Inspect == nil {
 		return l, nil, fmt.Errorf("module inspection unavailable")
 	}
-	declared, dir, err := r.Inspect(r.Root, d.Module, nil, local != "")
+	declared, dir, err := r.Inspect(r.Root, raw, d.Module, nil, local != "")
 	if err != nil {
 		return l, nil, err
 	}
@@ -307,7 +319,7 @@ func (r Resolution) load(ctx context.Context, d Dependency, prior LockedDependen
 		return l, nil, fmt.Errorf("unverified %s@%s, manifest supports %v", d.Module, l.ModuleVersion, compat.Versions)
 	}
 	if len(compat.Conflicts) > 0 {
-		if _, _, err := r.Inspect(r.Root, d.Module, compat.Conflicts, local != ""); err != nil {
+		if _, _, err := r.Inspect(r.Root, raw, d.Module, compat.Conflicts, local != ""); err != nil {
 			return l, nil, err
 		}
 	}
@@ -445,7 +457,10 @@ func (r Resolution) Dependencies(ctx context.Context, opts CompileOptions) (Depe
 	}
 	lock := DependencyLock{APIVersion: ExpectedAPIVersion, Kind: "DependencyLock", Dependencies: catalog.Dependencies}
 	if r.Prepare && !r.Locked && !r.Trusted {
-		file := filepath.Join(r.Root, LockFile)
+		disk, err := fsx.NewOsFS(r.Root)
+		if err != nil {
+			return DependencyLock{}, err
+		}
 		exists, err := r.Contracts.Exists(LockFile)
 		if err != nil {
 			return DependencyLock{}, err
@@ -455,7 +470,7 @@ func (r Resolution) Dependencies(ctx context.Context, opts CompileOptions) (Depe
 			if err != nil {
 				return DependencyLock{}, err
 			}
-			if err := atomicWrite(file, data, 0644); err != nil {
+			if err := disk.ReplaceFile(LockFile, data, 0644); err != nil {
 				return DependencyLock{}, err
 			}
 		}

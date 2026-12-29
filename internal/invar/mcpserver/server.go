@@ -611,9 +611,10 @@ func (s *Server) registerBuiltinTools() {
 		Name:        "invar_check",
 		Description: "Run deterministic static invariants ('edit' per-file check or 'fast' full-graph check including ownership, hexagonal rings, and reachability).",
 		InputSchema: objectSchema(map[string]any{
-			"profile": stringProp("Check profile: 'edit' or 'fast' (default 'fast')"),
-			"scope":   stringProp("Evaluation scope: 'full' or 'diff' (default 'full')"),
-			"file":    stringProp("Optional single file path when profile='edit'"),
+			"trustedPolicyRef": stringProp("Trusted Git revision for governance, dependencies and verification commands"),
+			"profile":          stringProp("Check profile: 'edit' or 'fast' (default 'fast')"),
+			"scope":            stringProp("Evaluation scope: 'full' or 'diff' (default 'full')"),
+			"file":             stringProp("Optional single file path when profile='edit'"),
 		}, nil),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
 			workDir, err := s.resolveWorkDir(args)
@@ -627,11 +628,17 @@ func (s *Server) registerBuiltinTools() {
 			if file != "" {
 				files = []string{file}
 			}
+			trusted, provided := args["trustedPolicyRef"]
+			ref, _ := trusted.(string)
+			if provided && strings.TrimSpace(ref) == "" {
+				return nil, fmt.Errorf("trustedPolicyRef must be a nonempty Git revision")
+			}
 			return s.eng.Check(ctx, engine.CheckRequest{
-				WorkspaceDir: workDir,
-				Profile:      profile,
-				Scope:        scope,
-				TargetFiles:  files,
+				TrustedPolicyRef: ref,
+				WorkspaceDir:     workDir,
+				Profile:          profile,
+				Scope:            scope,
+				TargetFiles:      files,
 			}), nil
 		},
 	})
@@ -641,9 +648,10 @@ func (s *Server) registerBuiltinTools() {
 		Name:        "invar_verify",
 		Description: "Execute T3 completion verification (static invariants + codegen drift check + affected builds/tests/features) and seal cryptographic evidenceDigest.",
 		InputSchema: objectSchema(map[string]any{
-			"profile": stringProp("Verification profile: 'task' or 'ci' (default 'task')"),
-			"scope":   stringProp("Evaluation scope: 'diff' or 'full' (default 'diff')"),
-			"baseRef": stringProp("Optional Git base ref"),
+			"trustedPolicyRef": stringProp("Trusted Git revision for governance, dependencies and verification commands"),
+			"profile":          stringProp("Verification profile: 'task' or 'ci' (default 'task')"),
+			"scope":            stringProp("Evaluation scope: 'diff' or 'full' (default 'diff')"),
+			"baseRef":          stringProp("Optional Git base ref"),
 		}, nil),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
 			workDir, err := s.resolveWorkDir(args)
@@ -659,12 +667,18 @@ func (s *Server) registerBuiltinTools() {
 				scope = "diff"
 			}
 			baseRef, _ := args["baseRef"].(string)
+			trusted, provided := args["trustedPolicyRef"]
+			ref, _ := trusted.(string)
+			if provided && strings.TrimSpace(ref) == "" {
+				return nil, fmt.Errorf("trustedPolicyRef must be a nonempty Git revision")
+			}
 			return s.eng.Check(ctx, engine.CheckRequest{
-				WorkspaceDir: workDir,
-				Profile:      profile,
-				Scope:        scope,
-				BaseRef:      baseRef,
-				RunVerifiers: true,
+				TrustedPolicyRef: ref,
+				WorkspaceDir:     workDir,
+				Profile:          profile,
+				Scope:            scope,
+				BaseRef:          baseRef,
+				RunVerifiers:     true,
 			}), nil
 		},
 	})

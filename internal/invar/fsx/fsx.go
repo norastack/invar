@@ -7,6 +7,7 @@ package fsx
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -435,11 +436,56 @@ func (m *MemFS) MaterializeToDisk(dir string) error {
 	})
 }
 
+// ReplaceFile keeps the write beneath root even when a parent changes
+// after preflight. Rename a private sibling instead of truncating a file
+// that might also be linked outside the workspace.
+func (o *OsFS) ReplaceFile(rel string, data []byte, perm fs.FileMode) error {
+	if !fs.ValidPath(rel) || !filepath.IsLocal(filepath.FromSlash(rel)) || rel == "." {
+		return fmt.Errorf("invalid output %q", rel)
+	}
+	root, err := os.OpenRoot(o.root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	file := filepath.FromSlash(rel)
+	dir := filepath.Dir(file)
+	if err := root.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	if info, err := root.Lstat(file); err == nil {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("expected regular file: %s", rel)
+		}
+		perm = info.Mode().Perm()
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	name := filepath.Join(dir, ".invar-"+rand.Text())
+	tmp, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	defer root.Remove(name)
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return root.Rename(name, file)
+}
+
 // Flush persists only staged files after all template and anchor checks succeed.
 func (o *OverlayFS) Flush() error {
 	var written []string
+	write := o.base.WriteFile
+	if disk, ok := o.base.(*OsFS); ok {
+		write = disk.ReplaceFile
+	}
 	return o.mem.WalkFiles("", func(rel string, data []byte) error {
-		if err := o.base.WriteFile(rel, data, 0644); err != nil {
+		if err := write(rel, data, 0644); err != nil {
 			return fmt.Errorf("write %s after %v: %w (review the written files and restore from version control before retrying)", rel, written, err)
 		}
 		written = append(written, rel)

@@ -12,9 +12,9 @@ import yaml
 
 G1 = "7059e65d2fbb022cd9e45a013aaf9b7830b57946"
 G2 = "9740017116faecf112cf129bf8e658785ef4108d"
-GUIDES = "06e52731f0d1a4f4b9af1df111214ad031fbf6b5"
+APP_REVIEW = "aaa1d21013fb4d2e24874ed457eac8e41818d280"
 G = "9de8c5af6e405762c488af321eadf58c519a3e14"
-C = "be8d524bff14f7855631864e9bf78ad374d757c0"
+C = "a4babe01a0fa02296466aa87327587df64279c3d"
 APP = "github.com/LiangNing7/goutils"
 CP = "github.com/norastack/controlplane"
 HERE = Path(__file__).resolve().parent
@@ -94,9 +94,10 @@ def build_app(label):
 def application():
     source = out / "provider.git"
     run("git", "clone", "--bare", "--no-local", args.goutils, source)
+    fixture = APP_REVIEW if args.stage == "local-app" else G
     for name in ("go.mod", "go.sum", "check.py", "invar-fill.patch"):
         target = root if name.startswith("go.") else out
-        (target / name).write_bytes(run("git", "-C", source, "show", G + ":examples/echo/" + name, capture=True))
+        (target / name).write_bytes(run("git", "-C", source, "show", fixture + ":examples/echo/" + name, capture=True))
     dep = dict(name="goutils", source=str(source), module=APP, version=G1,
                packs=["goutils/cmd-app"], conventions=["goutils/app"])
     declaration = root / ".invar/dependencies.yaml"
@@ -105,7 +106,7 @@ def application():
     items = [dict(pack="goutils/cmd-app", variant=v, params=dict(binary=b, service=s)) for b, s, v in
              [("echo-service", "echo", "daemon-two-phase"), ("echo-once", "once", "oneshot-command")]]
     if args.stage == "local-app":
-        run("git", "-C", source, "archive", "--output=" + str(out / "exports.tar"), GUIDES, "invar")
+        run("git", "-C", source, "archive", "--output=" + str(out / "exports.tar"), APP_REVIEW, "invar")
         run("tar", "-xf", out / "exports.tar", "-C", out)
         work = out / "invar.work"
         doc(work, "Workspace", replace={"goutils": "./invar"})
@@ -114,6 +115,12 @@ def application():
         tool("pack", "explain", "goutils/cmd-app")
         tool("convention", "goutils/app", "-p", "app")
         fill(items, out / "invar-fill.patch")
+        for service, variant in [("app", "daemon-two-phase"), ("options", "oneshot-command")]:
+            tool("new", "goutils/cmd-app", "--variant", variant, "-p", "binary=demo-" + service,
+                 "-p", "service=" + service)
+        for service in ["main", "type", "123test", 'bad"quote']:
+            tool("new", "goutils/cmd-app", "-p", "binary=probe", "-p", "service=" + service, reject="service")
+        tool("new", "goutils/cmd-app", "-p", "binary=probe", "-p", "service=echo", reject="matching entry")
         build_app("local")
         assert not lock.exists()
         return
@@ -187,11 +194,11 @@ def framework(mixed):
     items = []
     if mixed:
         for name in ("go.mod", "go.sum"):
-            data = run("git", "-C", args.goutils, "show", G + ":examples/echo/" + name, capture=True)
+            data = run("git", "-C", args.goutils, "show", APP_REVIEW + ":examples/echo/" + name, capture=True)
             (root / name).write_bytes(data.replace(b"go 1.24.0", b"go 1.27.1"))
-        run("git", "-C", args.goutils, "archive", "--output=" + str(out / "app.tar"), G2, "invar")
+        run("git", "-C", args.goutils, "archive", "--output=" + str(out / "app.tar"), APP_REVIEW, "invar")
         run("tar", "-xf", out / "app.tar", "-C", out)
-        deps.append(dict(name="goutils", module=APP, source=str(args.goutils), version=G2,
+        deps.append(dict(name="goutils", module=APP, source=str(args.goutils), version=APP_REVIEW,
                          packs=["goutils/cmd-app"], conventions=["goutils/app"]))
         replace["goutils"] = "./invar"
         items.append(dict(pack="goutils/cmd-app", params=dict(binary="combined", service="combined")))
@@ -245,6 +252,9 @@ def conflicts(items):
     before = snapshot(root)
     tool("new", items[0]["pack"], "--action", "add-kind", "-p", "kind=Wrong",
          "-p", "group=other", "-p", "domain=norastack.io", reject="matching entry")
+    assert snapshot(root) == before
+    tool("new", items[3]["pack"], "-p", "kind=Sample", "-p", "group=sample",
+         "-p", "contractPath=example.org/other", reject="matching entry")
     assert snapshot(root) == before
     steps(late)
     again = snapshot(root)
