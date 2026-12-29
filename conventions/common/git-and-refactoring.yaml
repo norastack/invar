@@ -10,7 +10,7 @@ spec:
   playbooks:
     - id: production-references
       title: "T0.5 · Research production implementations on GitHub"
-      whenToRead: "After explicit acceptance and T0, before design or generation, when no local implementation, approved dependency or PatternPack covers the required behavior and failure modes."
+      whenToRead: "After explicit acceptance, saving or referencing the matching PRD, and T0. Check local coverage before design or generation and investigate only remaining gaps."
       file: playbooks/production-references.md
   rules:
     - id: ARCH-WORKFLOW-001
@@ -27,4 +27,4 @@ spec:
 
     - id: ARCH-WORKFLOW-004
       level: mandatory
-      summary: "After acceptance, when local precedents do not cover a production capability, research comparable GitHub implementations and tests before choosing a design. Record acceptance IDs, versions, failure history, what transfers, what does not, and the local failure tests. Disclose missing evidence."
+      summary: "After confirming and saving or referencing the matching PRD, when local precedents do not cover a production capability, research comparable GitHub implementations and tests before choosing a design. Record acceptance IDs, versions, failure history, what transfers, what does not, and the local failure tests. Disclose missing evidence."

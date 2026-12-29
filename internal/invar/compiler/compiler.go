@@ -302,6 +302,7 @@ func LoadCardsFromFS(sourceFS fsx.FS, rootRel, tier string) ([]ConventionCard, e
 			return fmt.Errorf("%s: ConventionCard metadata.name is required", relPath)
 		}
 		c.Tier = tier
+		c.sourceFile = relPath
 		c.Builtin = tier == "builtin"
 
 		cardDir := ""
@@ -318,12 +319,24 @@ func LoadCardsFromFS(sourceFS fsx.FS, rootRel, tier string) ([]ConventionCard, e
 				if cardDir != "" {
 					pbRel = cardDir + "/" + pbRel
 				}
-				pbBytes, readErr := sourceFS.ReadFile(pbRel)
+				var pbBytes []byte
+				var readErr error
+				if pb.Asset != nil {
+					if pb.Body != "" {
+						return fmt.Errorf("%s: asset %q must set only one of file and body", relPath, pb.ID)
+					}
+					pbBytes, readErr = readAssetBody(sourceFS, cardDir, pb.File)
+				} else {
+					pbBytes, readErr = sourceFS.ReadFile(pbRel)
+				}
 				if readErr != nil {
 					return fmt.Errorf("%s: read playbook %q (%s): %w", relPath, pb.ID, pbRel, readErr)
 				}
 				pb.Body = string(pbBytes)
 			}
+		}
+		if err := c.ValidateKnowledge(); err != nil {
+			return fmt.Errorf("%s: %w", relPath, err)
 		}
 		cards = append(cards, c)
 		return nil
@@ -487,6 +500,17 @@ func ResolvePackParams(schema map[string]ParamSchema, provided map[string]any) (
 // CompileSemanticRules extracts active language-specific semantic rules from PolicyBundles,
 // PatternPack bindings, and ConventionCards for a target language and enforcement phase.
 func (b *CompiledBundle) CompileSemanticRules(lang string, maxPhase report.Phase) []ir.SemanticRuleSpec {
+	rules, _ := b.semanticRules(lang, nil, maxPhase) // strict binding validation is project-wide
+	return rules
+}
+
+// ProjectSemanticRules includes explicitly required rules even when a driver
+// is missing. Shared catalogs only apply to languages active in this project.
+func (b *CompiledBundle) ProjectSemanticRules(enabled map[string]bool, maxPhase report.Phase) ([]ir.SemanticRuleSpec, error) {
+	return b.semanticRules("", enabled, maxPhase)
+}
+
+func (b *CompiledBundle) semanticRules(lang string, enabled map[string]bool, maxPhase report.Phase) ([]ir.SemanticRuleSpec, error) {
 	var out []ir.SemanticRuleSpec
 
 	// 1. PolicyBundle rules
@@ -496,7 +520,7 @@ func (b *CompiledBundle) CompileSemanticRules(lang string, maxPhase report.Phase
 			if status != "" && status != "active" && status != "shadow" {
 				continue
 			}
-			if !strings.HasPrefix(r.Analyzer, lang+".") {
+			if lang != "" && !strings.HasPrefix(r.Analyzer, lang+".") {
 				continue
 			}
 			ph := r.Phase
@@ -533,7 +557,13 @@ func (b *CompiledBundle) CompileSemanticRules(lang string, maxPhase report.Phase
 			continue
 		}
 		for _, inv := range pack.Spec.Invariants {
-			if !strings.HasPrefix(inv.Kind, lang+".") {
+			// Only these pack checks are handled outside of language drivers.
+			// Unknown kinds, including misspelled graph rules, must be reported.
+			switch inv.Kind {
+			case "arch.reachability", "archetype.forbid-files", "archetype.companion-files":
+				continue
+			}
+			if lang != "" && !strings.HasPrefix(inv.Kind, lang+".") {
 				continue
 			}
 			ph := inv.Phase
@@ -585,12 +615,18 @@ func (b *CompiledBundle) CompileSemanticRules(lang string, maxPhase report.Phase
 		if card.Builtin && !b.Config.Spec.Governance.EnableBuiltinCardChecks {
 			continue
 		}
-		if card.Metadata.Language != "" && card.Metadata.Language != lang {
+		if lang != "" && card.Metadata.Language != "" && card.Metadata.Language != lang {
 			continue
 		}
 		for _, cr := range card.Spec.Rules {
-			if cr.Check == nil || !strings.HasPrefix(cr.Check.Analyzer, lang+".") {
+			if cr.Check == nil || (lang != "" && !strings.HasPrefix(cr.Check.Analyzer, lang+".")) {
 				continue
+			}
+			if lang == "" && (card.Builtin || card.Tier == "global") {
+				language, _, _ := strings.Cut(cr.Check.Analyzer, ".")
+				if !enabled[language] || (card.Metadata.Language != "" && card.Metadata.Language != language) {
+					continue
+				}
 			}
 			ph := cr.Check.Phase
 			if ph == "" {
@@ -598,6 +634,9 @@ func (b *CompiledBundle) CompileSemanticRules(lang string, maxPhase report.Phase
 			}
 			if !PhaseIncluded(ph, maxPhase) {
 				continue
+			}
+			if lang == "" && card.Metadata.Language != "" && !strings.HasPrefix(cr.Check.Analyzer, card.Metadata.Language+".") {
+				return nil, fmt.Errorf("card %q rule %q: analyzer %q does not match language %q", card.Metadata.Name, cr.ID, cr.Check.Analyzer, card.Metadata.Language)
 			}
 			sev := report.SeverityError
 			if strings.EqualFold(cr.Level, "recommended") || strings.EqualFold(cr.Level, "reference") {
@@ -623,11 +662,11 @@ func (b *CompiledBundle) CompileSemanticRules(lang string, maxPhase report.Phase
 		}
 	}
 	// 4. Built-in formal verification trusted-site check when formal.go2lean is enabled
-	if lang == "go" && b.IsFormalGo2LeanEnabled() && PhaseIncluded(report.PhasePerEdit, maxPhase) {
+	if (lang == "" || lang == "go") && b.IsFormalGo2LeanEnabled() && PhaseIncluded(report.PhasePerEdit, maxPhase) {
 		out = append(out, b.formalLeanTrustedRule())
 	}
 
-	return out
+	return out, nil
 }
 
 // IsExempt checks whether d is covered by an active (non-expired) ExceptionEntry.

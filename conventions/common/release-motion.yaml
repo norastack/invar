@@ -1,0 +1,51 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata:
+  name: common/release-motion
+  title: 拖动映射与释放缓动 · Drag mapping and release easing
+  summary: 拖动中控制位移比例，松手后控制到达速度。只改释放阶段时保留拖动映射，检查单调减速、终点和中断。
+spec:
+  triggers:
+    paths: ["**/*.html", "**/*.js", "**/*.css"]
+  playbooks:
+    - id: release-model
+      title: 区分拖动阻力与释放减速
+      whenToRead: 用户说拖动更有阻力时，先确认期望改变的阶段。
+      file: playbooks/release-motion.md
+      asset:
+        kind: Reference
+        domain: frontend
+        origin: original
+        source: Invar · quadratic ease-out derivation
+        version: v1
+        maturity: Reviewed
+        maintainer: Invar conventions
+        limits: 仅描述有固定终点的单轴过渡，未模拟惯性或设备采样。
+        review: 核对初末值、导数符号和反向移动，适用于无回弹的减速。
+        license: MIT
+    - id: release-demo
+      title: 同一位移对比匀速和减速
+      whenToRead: 已获演示许可，需要体验拖动比例、释放时长和可中断性。
+      file: playbooks/release-motion.html
+      asset:
+        kind: Demo
+        domain: frontend
+        language: javascript
+        runtime: browser
+        origin: original
+        source: Invar · Motion
+        version: v1
+        reference: {id: release-model, version: v1}
+        maturity: Validated
+        maintainer: Invar conventions
+        limits: 仅离线模型测试。浏览器输入、设备刷新率、用户手感和项目行为需要独立验证。
+        review: 独立 HTML 内联脚本。拖动时覆盖旧动画，释放按经过时间插值。
+        license: MIT
+        evidence:
+          version: v1
+          bodySHA256: sha256:9852bc31081cddd82cfd36e05bea1c135a10482a64c4a1c703179fae3b2f0686
+          environment: Node.js v24.14.0 Linux · Motion model only
+          command: node conventions/common/playbooks/release-motion.test.js
+          expected: 等距拖动不变，双向减速不越界，到达后静止，新拖动中断旧动画。
+          actual: 120、360、800 ms 的双向等时采样步长递减，终点保持，重拖后无旧帧覆盖。位移减半与匀速对照符合预期。
+          status: PASS

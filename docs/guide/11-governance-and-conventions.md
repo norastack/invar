@@ -13,7 +13,7 @@ Invar 的核心理念是 **Code evolves. Architecture holds.** ——不靠口�
 ```mermaid
 flowchart TB
     subgraph Memory["三层规范与模式记忆（就近覆盖，渐进展开）"]
-        L1["Tier 1: Built-in (10 张内建 ConventionCard + 17 个 PatternPack)"]
+        L1["Tier 1: Built-in (11 张内建 ConventionCard + 17 个 PatternPack)"]
         L2["Tier 2: Personal / Org Global (~/.invar/conventions/ + ~/.invar/packs/)"]
         L3["Tier 3: Repository-Local (.invar/architecture.yaml, config.yaml, policies/, conventions/, packs/, features.yaml)"]
         L1 --> L2 --> L3
@@ -63,7 +63,7 @@ invar convention go/architecture-and-assembly --playbook two-phase-assembly
 
 # 创建团队/个人规范卡片（加 --global 写入 ~/.invar/conventions/，否则写入 .invar/conventions/）
 invar convention init acme/billing-rules
-invar convention init myteam/go-style --global
+# 只有得到个人全局写入授权才执行 invar convention init myteam/go-style --global
 
 # 校验所有已加载卡片的格式、规则 ID 唯一性、Playbook 完整度及 analyzer 绑定合法性
 invar convention lint
@@ -76,6 +76,29 @@ invar convention lint
 
 配合 IDE 侧的 PreToolUse / PostToolUse Hook 调用 `invar guard --pre-write` 与 `invar check --profile edit --file`，人类工程师与 AI Agent 共享完全同一套确定性约束。
 
+### 从概念找到参考和演示
+
+用户说“拖动更有阻力感”，先问拖动时还是松手后。若只要松手减速，保留拖动阶段，检查减速、终点、无回弹与中断。用现有入口检查依据。
+
+```bash
+invar convention common/release-motion -o json
+invar convention common/release-motion --playbook release-model
+invar convention common/release-motion --playbook release-demo
+invar convention lint
+```
+
+MCP 使用 `invar_convention(topic="common/release-motion", playbook="release-demo")`，多工作区明确指定 `workdir`。按 `spec.playbooks[].asset` 检查语言、运行环境、来源、版本、成熟度及证据。当前项目需要的检查必须另外执行。没有 Invar 时，noraflow 仍可解释和调研，列出尚缺的验证。
+
+获准后，把[仓内自有 HTML](../../conventions/common/playbooks/release-motion.html) 单独复制到临时目录并离线打开。选择“只改松手后”，拖动绿点，松手后再次按住，观察旧动画是否停止。用“重播对比”重放固定输入，切换拖动阻力，调整时长和慢放后复位。不要运行来源不明的命令或外部内容。确认前只在对话或获准的临时目录记录观察。
+
+从 Invar 源码根目录运行 `node conventions/common/playbooks/release-motion.test.js`。它直接读取示例模型，检查两种方向、不同时间、边界与中断。已在 Linux Node.js v24.14.0 验证模型，并在 Chromium 147.0.7727.15 离线回放拖动、释放、终点、中断与复位。未覆盖其他浏览器、移动设备或主观手感。
+
+### 积累与复用
+
+noraflow 从验收版本、编号和实际环境发起查询，记录返回的资产 ID、适用范围、证据版本和缺口。验收或复盘时，可从用户选定的交互、调研、架构、性能优化或修复中提议 Candidate。先确认权属、脱敏、验证、复用范围和写入授权，再按[成熟度契约](../contracts-and-schemas.md#46-可选知识资产)更新对应卡。未经授权只提建议，个人或跨项目写入另需明确授权。通用曲线和反例可入库，业务目标与选定参数留在项目 PRD。
+
+严重问题或漏检立即处理，其他同根因问题到第二次独立事件就治理。用故障 ID 和相同证据去重，多次重跑只算一次。优先让类型、接口或框架消除非法状态，再考虑统一生成、分析器和回归测试。需人工评审时记录无法自动化的原因。修复后复跑原故障和恢复用例，注明负责人和剩余风险。
+
 ### 2. 自定义 `PatternPack` 与生成-门禁同构（`invar pack test`）
 
 如果团队沉淀出高频可复用结构（例如带审计日志的支付适配器或内部定时任务模板），可封装为仓库级或全局 `PatternPack`：
@@ -83,14 +106,14 @@ invar convention lint
 ```bash
 # 初始化自定义 PatternPack（加 --global 写入 ~/.invar/packs/）
 invar pack init acme/audit-adapter
-invar pack init myteam/grpc-gateway --global
+# 只有得到个人全局写入授权才执行 invar pack init myteam/grpc-gateway --global
 
 # 验证生成-门禁同构（Generator-Gate Isomorphism）
 invar pack test
 invar pack test acme/audit-adapter -o json
 ```
 
-**为什么 `invar pack test` 至关重要？** 传统脚手架最大的问题是“模板越改越旧，生成出来的代码过不了自己的 Lint/架构检查”。`invar pack test` 会在隔离临时工作区中真实渲染每个 PatternPack 的所有 `variant` × `action` 组合，并对生成产物执行该 Pack 声明的全部静态不变量与编译检查，从机制上保证**“生成器产出的代码 100% 满足门禁规则”**。
+`invar pack test` 使用隔离的临时项目。需要额外 Go 模块的变体只检查模板、适用的接线以及编辑期清单约束，文本中的 NOT RUN 与 JSON 的 `notRun` 列出未执行的 Go 分析、构建、测试和完成阶段检查。外部 provider 返回 STATIC，仅验证目录。消费项目必须另行执行必需检查。
 
 ---
 

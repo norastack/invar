@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -200,10 +201,24 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) *report.Report {
 		targetFiles = append(targetFiles, toRelPath(wsInfo.RootDir, tf))
 	}
 
+	drivers := make([]ir.LanguageDriver, len(bundle.Config.Spec.Drivers))
+	for i, cfg := range bundle.Config.Spec.Drivers {
+		drivers[i] = resolveDriver(cfg)
+	}
+	byLanguage, unsupported, err := semanticChecks(bundle, profile, phase, targetFiles, drivers)
+	rep.Diagnostics = append(rep.Diagnostics, unsupported...)
+	if err != nil {
+		rep.Status = report.StatusIncomplete
+		rep.ExitCode = report.ExitIncomplete
+		rep.IncompleteReason = err.Error()
+		rep.Finalize(bundle.Config.Spec.Governance.FailOnWarn, time.Since(start))
+		return rep
+	}
+
 	// Build unified ProjectGraph across configured drivers
 	combinedGraph := ir.NewProjectGraph("multi", wsInfo.RootDir)
-	for _, drvCfg := range bundle.Config.Spec.Drivers {
-		drv := resolveDriver(drvCfg)
+	for i, drvCfg := range bundle.Config.Spec.Drivers {
+		drv := drivers[i]
 		pg, drvErr := drv.BuildGraph(ctx, ir.BuildOptions{
 			RootDir:     wsInfo.RootDir,
 			Include:     drvCfg.Include,
@@ -223,16 +238,9 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) *report.Report {
 		combinedGraph.Merge(pg)
 
 		// Run language-specific semantic checks (e.g. Go types/AST rules)
-		semRules := bundle.CompileSemanticRules(drvCfg.Language, phase)
-		if len(semRules) > 0 {
-			filtered := make([]ir.SemanticRuleSpec, 0, len(semRules))
-			for _, r := range semRules {
-				if r.Analyzer == "go.lean-trusted" && !bundle.ProfileIncludesAnalyzer(profile, r.Analyzer) {
-					continue
-				}
-				filtered = append(filtered, r)
-			}
-			semRules = filtered
+		semRules := byLanguage[drv.Language()]
+		if _, graphOnly := drv.(*external.Driver); graphOnly {
+			semRules = nil // A different driver for this language may provide checks.
 		}
 		rep.Summary.RulesEvaluated += len(semRules)
 		if len(semRules) > 0 {
@@ -421,6 +429,55 @@ func (e *Engine) BuildFullGraph(ctx context.Context, startDir string) (*ir.Proje
 		combined.Merge(pg)
 	}
 	return combined, bundle, wsInfo.RootDir, nil
+}
+
+// semanticChecks resolves requirements before launching drivers. An external
+// build_graph provider has no semantic-check protocol, even with a Go alias.
+func semanticChecks(b *compiler.CompiledBundle, profile string, phase report.Phase, targets []string, drivers []ir.LanguageDriver) (map[string][]ir.SemanticRuleSpec, []report.Diagnostic, error) {
+	enabled := map[string]bool{}
+	supported := map[string]bool{}
+	for _, drv := range drivers {
+		enabled[drv.Language()] = true
+		var names []string
+		switch drv.(type) {
+		case *golang.Driver:
+			names = golang.SupportedAnalyzers()
+		case *manifest.Driver:
+			names = manifest.SupportedAnalyzers()
+		}
+		for _, name := range names {
+			supported[name] = true
+		}
+	}
+	rules, err := b.ProjectSemanticRules(enabled, phase)
+	if err != nil {
+		return nil, nil, err
+	}
+	var unsupported []report.Diagnostic
+	byLanguage := map[string][]ir.SemanticRuleSpec{}
+	for _, r := range rules {
+		if r.Analyzer == "go.lean-trusted" && !b.ProfileIncludesAnalyzer(profile, r.Analyzer) {
+			continue
+		}
+		if !supported[r.Analyzer] {
+			if len(targets) > 0 && !slices.ContainsFunc(targets, func(path string) bool {
+				return (len(r.MatchPaths) == 0 || check.MatchAnyGlob(r.MatchPaths, path)) && !check.MatchAnyGlob(r.ExcludePaths, path)
+			}) {
+				continue
+			}
+			if r.Severity == report.SeverityWarn && !b.Config.Spec.Governance.FailOnWarn {
+				unsupported = append(unsupported, report.Diagnostic{
+					RuleID: r.ID, Severity: report.SeverityWarn, Phase: r.Phase, Symbol: r.Analyzer,
+					Message: fmt.Sprintf("analyzer %q unsupported by configured drivers (not run)", r.Analyzer),
+				})
+				continue
+			}
+			return nil, unsupported, fmt.Errorf("rule %q: required analyzer %q unsupported by configured drivers", r.ID, r.Analyzer)
+		}
+		language, _, _ := strings.Cut(r.Analyzer, ".")
+		byLanguage[language] = append(byLanguage[language], r)
+	}
+	return byLanguage, unsupported, nil
 }
 
 func resolveDriver(cfg compiler.DriverConfig) ir.LanguageDriver {

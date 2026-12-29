@@ -18,9 +18,31 @@ import (
 // PlaybookIndex exposes lightweight metadata for an on-demand architectural Playbook at T0
 // without injecting its full Markdown body into initial context.
 type PlaybookIndex struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	WhenToRead string `json:"whenToRead"`
+	Asset      *AssetIndex `json:"asset,omitempty"`
+	ID         string      `json:"id"`
+	Title      string      `json:"title"`
+	WhenToRead string      `json:"whenToRead"`
+}
+
+// AssetIndex omits evidence, commands and bodies until requested.
+type AssetIndex struct {
+	Kind      string `json:"kind"`
+	Domain    string `json:"domain"`
+	Language  string `json:"language,omitempty"`
+	Framework string `json:"framework,omitempty"`
+	Runtime   string `json:"runtime,omitempty"`
+	Version   string `json:"version"`
+	Maturity  string `json:"maturity"`
+}
+
+func indexAsset(a *compiler.KnowledgeAsset) *AssetIndex {
+	if a == nil {
+		return nil
+	}
+	return &AssetIndex{
+		Kind: a.Kind, Domain: a.Domain, Language: a.Language, Framework: a.Framework,
+		Runtime: a.Runtime, Version: a.Version, Maturity: a.Maturity,
+	}
 }
 
 // TriggeredSummary represents a matched ConventionCard surfaced by invar_arch_map.
@@ -83,6 +105,7 @@ func MatchCards(cards []compiler.ConventionCard, targetPaths, importedPackages [
 		var pbs []PlaybookIndex
 		for _, pb := range c.Spec.Playbooks {
 			pbs = append(pbs, PlaybookIndex{
+				Asset:      indexAsset(pb.Asset),
 				ID:         pb.ID,
 				Title:      pb.Title,
 				WhenToRead: pb.WhenToRead,
@@ -117,17 +140,30 @@ func RenderOverview(cards []compiler.ConventionCard) string {
 		if len(c.Spec.Playbooks) > 0 {
 			ids := make([]string, 0, len(c.Spec.Playbooks))
 			for _, pb := range c.Spec.Playbooks {
-				ids = append(ids, pb.ID)
+				ids = append(ids, pb.ID+assetLabel(pb.Asset))
 			}
 			pbSuffix = fmt.Sprintf(", playbooks: [%s]", strings.Join(ids, ", "))
 		}
-		fmt.Fprintf(&b, "- **%s** [%s] — %s (%d rules, %d machine-enforced%s)\n",
+		fmt.Fprintf(&b, "- **%s** [%s] — %s (%d rules, %d check bindings%s)\n",
 			c.Metadata.Name, nonEmptyTier(c), c.Metadata.Title, len(c.Spec.Rules), hardCount, pbSuffix)
 		if c.Metadata.Summary != "" {
 			fmt.Fprintf(&b, "  %s\n", c.Metadata.Summary)
 		}
 	}
 	return b.String()
+}
+
+func assetLabel(a *compiler.KnowledgeAsset) string {
+	if a == nil {
+		return ""
+	}
+	scope := []string{a.Domain}
+	for _, value := range []string{a.Language, a.Framework, a.Runtime} {
+		if value != "" {
+			scope = append(scope, value)
+		}
+	}
+	return fmt.Sprintf("@%s (%s, %s, %s)", a.Version, a.Kind, strings.Join(scope, "/"), a.Maturity)
 }
 
 // RenderCard formats a single ConventionCard into Markdown for Agents and humans,
@@ -141,7 +177,7 @@ func RenderCard(c compiler.ConventionCard) string {
 	for _, r := range c.Spec.Rules {
 		badge := "GUIDANCE"
 		if r.Check != nil {
-			badge = fmt.Sprintf("ENFORCED:%s", r.Check.Analyzer)
+			badge = fmt.Sprintf("CHECK:%s", r.Check.Analyzer)
 		}
 		fmt.Fprintf(&b, "## [%s] %s (%s)\n", r.ID, strings.ToUpper(r.Level), badge)
 		fmt.Fprintf(&b, "- **Rule**: %s\n", r.Summary)
@@ -160,7 +196,10 @@ func RenderCard(c compiler.ConventionCard) string {
 		b.WriteString("## On-Demand Architectural Playbooks\n\n")
 		for _, pb := range c.Spec.Playbooks {
 			fmt.Fprintf(&b, "- **`%s`** — %s\n  - *When to read*: %s\n  - *Expand*: `invar convention %s --playbook %s` (or MCP `invar_convention(topic=%q, playbook=%q)`)\n",
-				pb.ID, pb.Title, pb.WhenToRead, c.Metadata.Name, pb.ID, c.Metadata.Name, pb.ID)
+				pb.ID, pb.Title+assetLabel(pb.Asset), pb.WhenToRead, c.Metadata.Name, pb.ID, c.Metadata.Name, pb.ID)
+			if pb.Asset != nil {
+				fmt.Fprintf(&b, "  - %s · %s · %s\n", pb.Asset.Origin, pb.Asset.Source, pb.Asset.Limits)
+			}
 		}
 		b.WriteString("\n")
 	}
@@ -178,7 +217,35 @@ func RenderPlaybook(c compiler.ConventionCard, playbookID string) (string, error
 			if pb.WhenToRead != "" {
 				fmt.Fprintf(&b, "> **When to apply**: %s\n\n", pb.WhenToRead)
 			}
-			b.WriteString(strings.TrimSpace(pb.Body))
+			if a := pb.Asset; a != nil {
+				fmt.Fprintf(&b, "%s%s — %s · %s\n\n", pb.ID, assetLabel(a), a.Origin, a.Source)
+				if pb.File != "" {
+					fmt.Fprintf(&b, "File: %s\n\n", pb.File)
+				}
+				fmt.Fprintf(&b, "Maintainer: %s · Limits: %s\n\n", a.Maintainer, a.Limits)
+				b.WriteString("Knowledge only: explain=available retrieve=available generate=unsupported static=unsupported runtime=not-run\n\n")
+				if ref := a.Reference; ref != nil {
+					fmt.Fprintf(&b, "Reference: %s@%s\n\n", ref.ID, ref.Version)
+				}
+				for _, item := range [][2]string{
+					{"Hypothesis", a.Hypothesis}, {"Review", a.Review}, {"License", a.License},
+					{"Regression", a.Regression}, {"Deprecated", a.DeprecatedReason}, {"Replacement", a.Replacement},
+				} {
+					if item[1] != "" {
+						fmt.Fprintf(&b, "%s: %s\n\n", item[0], item[1])
+					}
+				}
+				if e := a.Evidence; e != nil {
+					fmt.Fprintf(&b, "Recorded evidence (%s, %s, %s) · %s\n\nCommand: %s\n\nExpected: %s\n\nActual: %s\n\n",
+						e.Status, e.Version, e.Environment, e.BodySHA256, e.Command, e.Expected, e.Actual)
+				}
+			}
+			if pb.Asset != nil && pb.Asset.Kind == "Demo" {
+				// Indent every line so Markdown viewers display the source as data.
+				b.WriteString("    " + strings.ReplaceAll(pb.Body, "\n", "\n    "))
+			} else {
+				b.WriteString(strings.TrimSpace(pb.Body))
+			}
 			b.WriteString("\n")
 			return b.String(), nil
 		}
@@ -274,6 +341,9 @@ func LintCards(cards []compiler.ConventionCard, knownAnalyzers map[string]bool) 
 			errs = append(errs, fmt.Sprintf("card %q: duplicate card entry after catalog merge", name))
 		}
 		seenCards[name] = true
+		if err := c.ValidateKnowledge(); err != nil {
+			errs = append(errs, fmt.Sprintf("card %q: %v", name, err))
+		}
 
 		if strings.TrimSpace(c.Metadata.Title) == "" {
 			errs = append(errs, fmt.Sprintf("card %q: missing metadata.title", name))

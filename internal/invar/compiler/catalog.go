@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/norastack/invar/internal/invar/fsx"
 	"github.com/norastack/invar/pkg/report"
@@ -45,16 +46,30 @@ func (c *Catalog) add(name string, p *PatternPack, src fsx.FS, tier, origin stri
 func (c *Catalog) card(v ConventionCard, tier string) error {
 	v.Tier = tier
 	v.Builtin = tier == "builtin"
+	replace := -1
 	for i, prev := range c.Cards {
-		if prev.Metadata.Name == v.Metadata.Name {
+		// CLI and MCP use EqualFold. Resolve precedence only on exact
+		// cross-tier names, never on ambiguous names or directory order.
+		if !strings.EqualFold(prev.Metadata.Name, v.Metadata.Name) {
+			continue
+		}
+		exact := prev.Metadata.Name == v.Metadata.Name
+		if (!exact || prev.Tier == tier) && (prev.hasAssets() || v.hasAssets()) {
+			return fmt.Errorf("convention %q (%s:%s) conflicts with %q (%s:%s)",
+				v.Metadata.Name, tier, v.sourceFile, prev.Metadata.Name, prev.Tier, prev.sourceFile)
+		}
+		if exact {
 			if c.Explicit {
 				return fmt.Errorf("convention %q conflicts between %s and %s", v.Metadata.Name, prev.Tier, tier)
 			}
-			c.Cards[i] = v
-			return nil
+			replace = i
 		}
 	}
-	c.Cards = append(c.Cards, v)
+	if replace >= 0 {
+		c.Cards[replace] = v
+	} else {
+		c.Cards = append(c.Cards, v)
+	}
 	return nil
 }
 

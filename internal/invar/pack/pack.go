@@ -437,6 +437,7 @@ type TestResult struct {
 	Tier         string   `json:"tier"`
 	Status       string   `json:"status"`
 	CreatedFiles []string `json:"createdFiles,omitempty"`
+	NotRun       []string `json:"notRun,omitempty"`
 	Error        string   `json:"error,omitempty"`
 }
 
@@ -449,13 +450,16 @@ func TestPack(ctx context.Context, entry Entry) TestResult {
 		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "STATIC"}
 	}
 	if entry.Pack.Spec.Scaffold != nil && len(entry.Pack.Spec.Scaffold.Variants) > 0 {
-		var allCreated []string
+		var allCreated, notRun []string
 		seen := make(map[string]bool)
 		for _, v := range entry.Pack.Spec.Scaffold.Variants {
 			res := testPackVariant(ctx, entry, v.Name)
 			if res.Status != "PASS" {
 				res.Error = fmt.Sprintf("variant %q failed:\n%s", v.Name, res.Error)
 				return res
+			}
+			for _, limit := range res.NotRun {
+				notRun = append(notRun, v.Name+": "+limit)
 			}
 			for _, cf := range res.CreatedFiles {
 				if !seen[cf] {
@@ -464,7 +468,7 @@ func TestPack(ctx context.Context, entry Entry) TestResult {
 				}
 			}
 		}
-		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "PASS", CreatedFiles: allCreated}
+		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "PASS", CreatedFiles: allCreated, NotRun: notRun}
 	}
 	return testPackVariant(ctx, entry, "")
 }
@@ -623,6 +627,13 @@ spec:
 		if err := os.WriteFile(filepath.Join(tmpDir, ".invar/config.yaml"), []byte(cfgManifestOnly), 0644); err != nil {
 			return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "FAIL", Error: err.Error()}
 		}
+		// Scope only this offline fixture to its manifest driver. Keep the
+		// selected pack and all real projects' required checks intact.
+		fixture := *entry.Pack
+		fixture.Spec.Invariants = slices.DeleteFunc(slices.Clone(fixture.Spec.Invariants), func(inv compiler.PackInvariant) bool {
+			return strings.HasPrefix(inv.Kind, "go.")
+		})
+		builtinMap[entry.Name] = &fixture
 		eng := engine.New(engine.Options{Isolated: true, BuiltinPacks: builtinMap})
 		rep := eng.Check(ctx, engine.CheckRequest{
 			WorkspaceDir: tmpDir,
@@ -639,7 +650,10 @@ spec:
 				Error:        report.FormatText(rep),
 			}
 		}
-		return TestResult{Pack: entry.Name, Tier: entry.Tier, Status: "PASS", CreatedFiles: created}
+		return TestResult{
+			Pack: entry.Name, Tier: entry.Tier, Status: "PASS", CreatedFiles: created,
+			NotRun: []string{"Go analysis, build, tests and completion checks (external modules required)"},
+		}
 	}
 
 	eng := engine.New(engine.Options{Isolated: true,

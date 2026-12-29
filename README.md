@@ -3,22 +3,22 @@
 > **Code evolves. Architecture holds.**  
 > 代码高频演进，架构边界恒定。
 
-**Invar**（取自 *Invariant* 架构不变量，亦指热膨胀系数近乎为零的殷钢合金）是一个面向高吞吐 AI Coding Agent 时代的**跨项目可执行架构记忆、范式同源生成与确定性门禁引擎**。
+**Invar** 是个人与团队可长期维护的跨语言工程知识库、架构范式库、确定性生成与工程治理工具。Go 是主要实现栈。Kubernetes 与 Protobuf 有专门的检查，原生 JavaScript 提供可离线复验的交互示例。每项能力分别标明[可解释、可检索、可生成、静态检查和运行验证的范围](docs/invar-architecture.md#工程知识与能力矩阵)。
 
-大模型会把现有代码库当作真正的“长期记忆”——一旦仓库混入跨层捷径、缝合怪设计、悬空死代码或 `// nolint` 逃生舱，后续 Agent 就会将其视作惯例成倍复制。Invar 不靠维护零散易腐烂的外部提示词或手工脚本，而是用三层架构目录（`builtin` → `~/.invar/` 个人跨项目架构记忆库 → `.invar/` 单仓库契约）将**分层拓扑、架构范式包（PatternPack）、渐进式深潜指南（Playbooks / References）、外部依赖台账与功能验证地图（FeatureMap）**编译为不可绕过的确定性门禁，让业务实现极速演进，同时让底层架构稳如磐石。
+`ConventionCard` 记录原则，`Playbook` 按需展开。需要复核依据或体验机制时，同一概念可关联多个版本化 Reference 和 Demo。选择适用范式后，`PatternPack` 生成结构。项目在实际执行分析器和验证器后才能取得对应检查结果。见[拖动与释放示例及经验复用](docs/guide/11-governance-and-conventions.md#从概念找到参考和演示)。
 
-已存在的仓库可沿用上述三层目录。希望从基础库按版本引入范式时，参阅[外部规范接入、离线准备与回退](docs/providers/README.md)和[本地跨仓验收记录](docs/providers/results.md)。
+已有仓库可沿用内置、个人（`~/.invar/`）、项目（`.invar/`）三层目录。希望从基础库按版本引入范式时，参阅[外部规范接入、离线准备与回退](docs/providers/README.md)和[本地跨仓验收记录](docs/providers/results.md)。
 
 ---
 
 ## 工程架构：参考 `harness` 成熟子系统划分，100% 极简纯净自研
 
-Invar 吸收本地 `harness` CLI 已验证成熟的六大架构与交互设计，同时融合渐进式披露的架构记忆体系，**零 CGO、不耦合重型脚手架或外部框架**，全仓仅保留 `cobra`、`doublestar/v4`、`golang.org/x/tools`、`golang.org/x/mod`、`yaml.v3` 5 个直接依赖：
+Invar 吸收本地 `harness` CLI 已验证成熟的六大架构与交互设计，同时融合渐进式披露的架构记忆体系，**零 CGO、不耦合重型脚手架或外部框架**，直接依赖见 [go.mod](go.mod)：
 
 | 借鉴自 `harness` 与 Skills 的成熟设计 | Invar 的纯净自研实现与硬约束升维 |
 |---|---|
-| 分组命令自注册表 + `$PATH` `<bin>-<subcmd>` 插件机制 | 零重型依赖自研实现，原生承载 `invar-lang-ts` / `python` 跨语言驱动插件，严格落地 `0/1/2/3` 门禁退出码 |
-| 抽象文件系统管理器（`fsx`）+ `embed.FS` 模板渲染管线 | 自带磁盘与内存双实现 `FS`：支撑 `invar new <pack>` 多变体/动作生成、`--dry-run` 及全变体 `pack test` 同构性校验 |
+| 分组命令自注册表 + `$PATH` `<bin>-<subcmd>` 插件机制 | 零重型依赖自研实现，可接入独立安装的 `invar-lang-*` 构图插件，严格落地 `0/1/2/3` 门禁退出码 |
+| 抽象文件系统管理器（`fsx`）+ `embed.FS` 模板渲染管线 | 自带磁盘与内存双实现 `FS`：支撑 `invar new <pack>` 多变体/动作生成、`--dry-run` 及按实际能力报告的 `pack test` 校验 |
 | 多传输层 MCP（`stdio`/`streamable-http`/`sse`）+ 确定性工具表 | 100% 标准库 `net/http` + JSON-RPC 2.0 自研实现，字典序暴露 **10 个**高信噪比架构记忆、蓝图、生成与门禁工具 |
 | `ide init`（`.mcp.json` 无损合并 + Skill + `AGENTS.md` HTML 锚点） | 在软引导之上**新增全生命周期四段式拦截 Hooks**（`T0 立轨 → T1 PreToolUse 写前预拦 → T2 PostToolUse 单步秒查 → T3 Stop/Git 收尾合龙`），写中实时纠偏 |
 | 三层架构记忆目录 + 渐进式深潜（`ConventionCard` + `Playbooks`） | 打通 `builtin` → `~/.invar/`（个人跨项目记忆）→ `.invar/` 三层覆盖：`T0` 仅返回轻量摘要与触发目录省 Token，按需展开两段式装配、有状态退出、Hub-Spoke、控制器契约等深潜 Playbook |
@@ -42,8 +42,9 @@ Invar 吸收本地 `harness` CLI 已验证成熟的六大架构与交互设计�
 
 ## 内置架构记忆目录速览（`v0.1.0`）
 
-| 领域 | 内置 `PatternPack`（共 17 个） | 内置 `ConventionCard`（共 10 张）与深潜 `Playbooks` | 代表性机器强检分析器 |
+| 领域 | 内置 `PatternPack`（共 17 个） | 内置 `ConventionCard`（共 11 张）与深潜 `Playbooks` | 代表性机器强检分析器 |
 |---|---|---|---|
+| **前端交互** | 暂无 | `common/release-motion`（`release-model`、`release-demo`） | 暂无 JS 分析器，可单独运行示例模型测试 |
 | **Go 应用装配与六边形架构** | `go/cmd-app`（`daemon-two-phase` / `oneshot-command`）、`hexagonal/component`、`hexagonal/adapter`、`service/http-resource`、`service/gin-resource`（`bootstrap-service` / `add-resource`）、`service/echo-resource`（`bootstrap-service` / `add-resource`）、`service/grpc-resource`（`bootstrap-service` / `add-rpc`）、`service/kratos-resource`（`bootstrap-service` / `add-rpc`） | `go/architecture-and-assembly`（含 `two-phase-assembly`、`stateful-shutdown`、`adapter-and-package-layout`）、`go/error-and-context`、`go/concurrency-and-safety`、`go/interfaces-and-testing`、`go/logging-and-security` | `go.automaxprocs-import`、`go.options-hygiene`、`go.no-init-func`、`go.interface-assertion`、`go.error-wrap`、`go.no-panic`、`go.typed-nil`、`go.slog-kv`、`manifest.proto-contract` |
 | **Kubernetes 全栈控制面** | `k8s/apiserver-group`（`bootstrap-group` / `add-kind`）、`k8s/component-config`（`domain` / `shared`）、`k8s/controller`（`observer` / `owned-resource` / `external-lifecycle` / `aggregate`）、`k8s/native-crd-group`、`k8s/e2e-spec` | `k8s/apiserver-and-crd`（含 `hub-spoke-and-rest`）、`k8s/controller-and-operator`（含 `reconcile-contract`） | `go.k8s-strategy`（含 `ResetObjectMetaForStatus`）、`go.k8s-table-cells`、`go.k8s-reconciler`、`go.exported-doc`、`go.generated-header`、`go.e2e-hygiene`、`manifest.k8s-rbac-binding` |
 | **CLI、MCP 与异步事件** | `cli/kubectl-command`、`mcp/tool-namespace`、`worker/async-job`、`event/mq-consumer` | `go/cli-and-mcp`、`go/async-and-mq`、`common/git-and-refactoring` | `go.stdio-hygiene`、`arch.*` 全套图拓扑与伴生文件门禁 |
@@ -60,7 +61,8 @@ invar ide init --ide all --hooks --git-hooks
 # 2. 按需查阅三层架构记忆卡片/深潜 Playbook，或沉淀个人全局架构记忆 (~/.invar/)
 invar convention overview
 invar convention go/architecture-and-assembly --playbook two-phase-assembly
-invar convention init custom/team-rpc --global
+invar convention common/release-motion --playbook release-model
+# 取得个人全局写入授权后才执行 invar convention init custom/team-rpc --global
 invar convention lint
 
 # 3. 查阅范式包决策契约，按变体/动作同源生成骨架并执行全变体同构性验证
