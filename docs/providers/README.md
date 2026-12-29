@@ -1,6 +1,8 @@
 # 使用项目自己维护的 Invar 规范
 
-[协议与最小样例](../contracts-and-schemas.md#direct-provider-packages-v1alpha1) · [本轮证据](results.md) · [首轮旧入口](../foundations/README.md)
+[协议与最小样例](../contracts-and-schemas.md#direct-provider-packages-v1alpha1) · [评审与修复](review.md) · [初次验收](results.md) · [首轮旧入口](../foundations/README.md)
+
+本次评审后的提供方要求 parameter-validation。使用 1.1.0 应用规范时将下例 version 设为 `aaa1d21013fb4d2e24874ed457eac8e41818d280`。下例保留第一次锁定的旧修订，方便复测升级。外部包的 pack test 只校验资产与模板语法，输出 STATIC。运行行为需由消费者的测试独立确认。
 
 ## 先选模式
 
@@ -127,7 +129,7 @@ python3 docs/providers/replay.py mixed "$OUT/mixed" "$T" "$G" "$C"
 python3 docs/providers/replay.py run-mixed "$OUT/mixed" "$T" "$G" "$C"
 ```
 
-local-app 通过工作区验证导出目录，app 阶段创建私有 bare Git 来源并在空缓存重放后移走该来源。测试绑定声明、版本回退和业务填充的保护。plane 与 mixed 使用固定源码快照，未下载框架发布物。mixed 在同一个 TestSample 子进程使用生成的应用和 Run 入口，父进程只负责临时存储、信号和黑盒断言。
+local-app、plane、mixed 使用评审修订。local-app 通过工作区验证导出目录，app 阶段创建私有 bare Git 来源并在空缓存重放后移走该来源。测试绑定声明、版本回退和业务填充的保护。plane 与 mixed 使用固定源码快照，未下载框架发布物。mixed 在同一个 TestSample 子进程使用生成的应用和 Run 入口，父进程只负责临时存储、信号和黑盒断言。
 
 
 selective.py 用第二个临时 Git 来源测试断开该来源、请求不存在的目标修订、只更新 goutils 后保留另一条锁记录。第二个来源是本地协议样例。review.py 在消费副本提交 G1 作为可信基线，将工作树切到 G2 后比较两份报告，断言可信检查未修改候选锁。脚本的安全断言需要正常 Python 模式，请勿使用 -O。
