@@ -1,0 +1,24 @@
+=== RUN   TestSample
+    sample_e2e_test.go:11: etcd pid=359394 endpoint=http://127.0.0.1:41476 /health=200
+    sample_e2e_test.go:11: API + Manager pid=359403 https://127.0.0.1:41272 /readyz=200 unsigned=401
+    sample_e2e_test.go:11: B1 discovery: only sample.norastack.io/v1alpha1, cluster-scoped samples and samples/status
+    sample_e2e_test.go:11: B1 invalid create=422, create uid=adea1835-1269-4912-8ec9-2a82a52a57d3 rv=2 status cleared, managed fields present
+    sample_e2e_test.go:11: B2 converged rv=4 spec="alpha" status="alpha"
+    sample_e2e_test.go:11: B2 controller status PUTs after concurrent patch: 409,200
+    sample_e2e_test.go:11: B1 invalid update=422, unchanged rv=4
+    sample_e2e_test.go:11: B2 converged rv=6 spec="beta" status="beta"
+    sample_e2e_test.go:11: B2 converged rv=9 spec="beta" status="beta"
+    sample_e2e_test.go:11: B2 three metadata changes, no extra status writes, PUTs=409,200,200 stable rv=9
+    sample_e2e_test.go:11: API + Manager stopped, rebound 127.0.0.1:41272
+    sample_e2e_test.go:11: etcd pid=359394 stopped on requested SIGINT
+    sample_e2e_test.go:11: B1 restarting etcd with same data directory and a fresh API + Manager process
+    sample_e2e_test.go:11: etcd pid=359419 endpoint=http://127.0.0.1:41476 /health=200
+    sample_e2e_test.go:11: API + Manager pid=359427 https://127.0.0.1:41372 /readyz=200 unsigned=401
+    sample_e2e_test.go:11: B1 read back uid=adea1835-1269-4912-8ec9-2a82a52a57d3 rv=9 spec=beta status=beta
+    sample_e2e_test.go:11: B2 deleted, 10 consecutive 404 responses in 1s
+    sample_e2e_test.go:11: API + Manager stopped, rebound 127.0.0.1:41372
+    sample_e2e_test.go:11: etcd pid=359419 stopped on requested SIGINT
+--- PASS: TestSample (3.92s)
+=== RUN   TestSampleRegistration
+--- PASS: TestSampleRegistration (0.00s)
+PASS

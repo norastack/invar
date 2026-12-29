@@ -12,6 +12,7 @@ import yaml
 
 G1 = "7059e65d2fbb022cd9e45a013aaf9b7830b57946"
 G2 = "9740017116faecf112cf129bf8e658785ef4108d"
+GUIDES = "06e52731f0d1a4f4b9af1df111214ad031fbf6b5"
 G = "9de8c5af6e405762c488af321eadf58c519a3e14"
 C = "be8d524bff14f7855631864e9bf78ad374d757c0"
 APP = "github.com/LiangNing7/goutils"
@@ -101,6 +102,21 @@ def application():
     declaration = root / ".invar/dependencies.yaml"
     lock = root / ".invar/dependencies.lock"
     doc(declaration, "Dependencies", dependencies=[dep])
+    items = [dict(pack="goutils/cmd-app", variant=v, params=dict(binary=b, service=s)) for b, s, v in
+             [("echo-service", "echo", "daemon-two-phase"), ("echo-once", "once", "oneshot-command")]]
+    if args.stage == "local-app":
+        run("git", "-C", source, "archive", "--output=" + str(out / "exports.tar"), GUIDES, "invar")
+        run("tar", "-xf", out / "exports.tar", "-C", out)
+        work = out / "invar.work"
+        doc(work, "Workspace", replace={"goutils": "./invar"})
+        os.environ["INVAR_WORK"] = str(work)
+        (out / "sources.yaml").write_bytes(tool("deps", "list"))
+        tool("pack", "explain", "goutils/cmd-app")
+        tool("convention", "goutils/app", "-p", "app")
+        fill(items, out / "invar-fill.patch")
+        build_app("local")
+        assert not lock.exists()
+        return
     # Start with the reviewed module and no generated code or provider cache.
     tool("deps", "sync", "--locked", reject="missing")
     tool("deps", "sync")
@@ -114,8 +130,6 @@ def application():
     shutil.copyfile(BASE / "rules/config.yaml", root / ".invar/config.yaml")
     doc(root / ".invar/architecture.yaml", "ArchitectureMap", archetypeBindings=[
         dict(id="entry", uses="goutils/cmd-app")])
-    items = [dict(pack="goutils/cmd-app", variant=v, params=dict(binary=b, service=s)) for b, s, v in
-             [("echo-service", "echo", "daemon-two-phase"), ("echo-once", "once", "oneshot-command")]]
     fill(items, out / "invar-fill.patch")
     build_app("offline")
     evidence = tool("verify", "--profile", "task", "--scope", "full", "-o", "json")
@@ -283,7 +297,7 @@ def live(mixed):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=["app", "plane", "mixed", "run-plane", "run-mixed"])
+    parser.add_argument("stage", choices=["app", "local-app", "plane", "mixed", "run-plane", "run-mixed"])
     parser.add_argument("out", type=Path)
     parser.add_argument("tool", type=Path)
     parser.add_argument("goutils", type=Path)
@@ -295,7 +309,7 @@ if __name__ == "__main__":
     os.environ.pop("INVAR_WORK", None)
     if not args.stage.startswith("run-"):
         (root / ".invar").mkdir(parents=True)
-    if args.stage == "app":
+    if args.stage in ("app", "local-app"):
         application()
     elif args.stage.startswith("run-"):
         live(args.stage == "run-mixed")

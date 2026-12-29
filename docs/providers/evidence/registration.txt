@@ -1,0 +1,20 @@
+    sample_registration_test.go:60: run.go:32:12 Run: expected exactly one Group() argument to apiserver.Run, got 0
+    sample_registration_test.go:60: run.go:23:13 Run: expected exactly one SampleController() argument to manager.Run, got 0
+N1-static PASS
+            application.go:87: run.go Run/apiserver.Run: apiserver: no API group registered
+N1-api PASS
+            application.go:87: run.go Run/apiserver.Run: run.go Run/manager.Run: manager: no controller registered
+N1-controller PASS
+    sample_e2e_test.go:11: B1 read back uid=7c150a9e-179e-48f0-98f2-421d96685e1f rv=9 spec=beta status=beta
+    sample_e2e_test.go:11: B2 deleted, 10 consecutive 404 responses in 1s
+--- PASS: TestSample (4.82s)
+    sample_e2e_test.go:11: B1 read back uid=df57d07f-d68d-4d03-a5d2-3057d432dfdc rv=9 spec=beta status=beta
+    sample_e2e_test.go:11: B2 deleted, 10 consecutive 404 responses in 1s
+--- PASS: TestSample (4.04s)
+apply wiring patch "plane-controllers" on plane/run.go: plane/run.go: malformed wiring anchor "controllers" (begin line=0, end line=26): restore one ordered begin/end pair
+apply wiring patch "plane-controllers" on plane/run.go: plane/run.go: malformed wiring anchor "controllers" (begin line=0, end line=26): restore one ordered begin/end pair
+apply wiring patch "plane-controllers" on plane/run.go: plane/run.go:25: duplicate wiring anchor begin marker "controllers" (first line 24): keep one begin/end pair
+apply wiring patch "plane-controllers" on plane/run.go: plane/run.go:25: duplicate wiring anchor begin marker "controllers" (first line 24): keep one begin/end pair
+apply wiring patch "plane-controllers" on plane/run.go: plane/run.go:51: duplicate wiring anchor begin marker "controllers" (first line 24): keep one begin/end pair
+apply wiring patch "plane-controllers" on plane/run.go: plane/run.go:51: duplicate wiring anchor begin marker "controllers" (first line 24): keep one begin/end pair
+controlplane/apiserver-group: plane/group.go does not contain "Group: \"other.norastack.io\", Version: \"v1alpha1\"", select the matching entry

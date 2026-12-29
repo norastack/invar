@@ -1,0 +1,9 @@
+dependency goutils (<APP>/provider.git): git fetch revision "missing-ref": exit status 128
+<APP>/provider.git@7059e65d2fbb022cd9e45a013aaf9b7830b57946 (github.com/LiangNing7/goutils@v1.3.0, sha256:c0e995a05d441e7c3294f48caefd7fdee2eb801ba13e9fb19d7e4aedd70e6892) -> <APP>/provider.git@9740017116faecf112cf129bf8e658785ef4108d (github.com/LiangNing7/goutils@v1.3.0, sha256:05004b1dfc16eaea7056509827fb5e676bc67edfa023a45fc290d674947acdf5)
+changed assets [packs/cmd-app/pack.yaml packs/cmd-app/templates/internal_server_test.go.tmpl]
+Selective update PASS, second source disconnected and unchanged
+### Invar Architecture Delta
+- **CHANGED (dependency)**: `goutils` — <APP>/provider.git@7059e65d2fbb022cd9e45a013aaf9b7830b57946 (github.com/LiangNing7/goutils@v1.3.0, sha256:c0e995a05d441e7c3294f48caefd7fdee2eb801ba13e9fb19d7e4aedd70e6892) -> <APP>/provider.git@9740017116faecf112cf129bf8e658785ef4108d (github.com/LiangNing7/goutils@v1.3.0, sha256:05004b1dfc16eaea7056509827fb5e676bc67edfa023a45fc290d674947acdf5) packs=[goutils/cmd-app] conventions=[goutils/app] assets=[packs/cmd-app/pack.yaml packs/cmd-app/templates/internal_server_test.go.tmpl]
+- **Exceptions**: 无新增豁免
+7059e65d2fbb022cd9e45a013aaf9b7830b57946 PASS sha256:cd5fbc6c8fbf257c4ce0bc7eedf65cd2c5bb6f0951d330c5843effefdeee2cc5
+9740017116faecf112cf129bf8e658785ef4108d PASS sha256:26a1b82527a8c0530434ce3f0bca5349bf4e8c105fae28d604c61bf5c6531ce2

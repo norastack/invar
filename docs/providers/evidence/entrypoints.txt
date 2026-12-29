@@ -1,0 +1,6 @@
+Matched plan goutils/cmd-app sha256:6039570f895bf3428510eebe63275c8f667af47c6cdda61c01be76c7c6a98af5 []
+Matched plan controlplane/controller sha256:904f07a522111d63001e500fff6d42a010aa3b0de4b6786c3f392b9f7af351d7 ['plane/run.go:api-groups', 'plane/run.go:controllers']
+Matched conflict apply wiring patch "plane-controllers" on plane/run.go: plane/run.go: malformed wiring anchor "controllers" (begin line=0, end line=26): restore one ordered begin/end pair
+Generic / indirect / unselected legacy version PASS
+Version selection and alternate paths PASS
+One export, missing contract and undeclared replacement PASS
