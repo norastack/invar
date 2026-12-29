@@ -171,10 +171,8 @@ func RunWithEvidence(ctx context.Context, rootDir string, bundle *compiler.Compi
 			if hasGoMod(rootDir) {
 				args := append([]string{goBin, "test", "-race", "-count=1"}, allGoPkgs...)
 				results = append(results, runCmd(ctx, budget, rootDir, vid, "", allGoPkgs, args, budget.raceLimit(profile)))
-				if len(allGoPkgs) == 1 && allGoPkgs[0] == "./..." && pgErr == nil && results[len(results)-1].Status == report.StatusPass {
-					if len(affected) > 0 {
-						raceDirs = testDirectories(ctx, rootDir, true)
-					}
+				if len(affected) > 0 && pgErr == nil && results[len(results)-1].Status == report.StatusPass {
+					raceDirs = testDirectories(ctx, rootDir, true)
 				}
 			}
 
