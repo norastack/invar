@@ -7,6 +7,7 @@ import (
 
 	"github.com/norastack/invar/internal/invar/compiler"
 	"github.com/norastack/invar/internal/invar/tpl"
+	"github.com/norastack/invar/internal/invar/workspace"
 	"github.com/norastack/invar/pkg/report"
 )
 
@@ -16,7 +17,7 @@ func EvaluatePreWrite(bundle *compiler.CompiledBundle, relFilePath string, lockP
 	var diags []report.Diagnostic
 
 	// 1. Policy lock gate
-	if (lockPolicy || bundle.Config.Spec.Governance.LockPolicyByDefault) && (rel == ".invar" || strings.HasPrefix(rel, ".invar/")) {
+	if (lockPolicy || bundle.Config.Spec.Governance.LockPolicyByDefault) && !workspace.IsCodeMapData(rel) && (rel == ".invar" || strings.HasPrefix(rel, ".invar/")) {
 		diags = append(diags, report.Diagnostic{
 			RuleID:      "INV-POLICY-LOCKED",
 			Severity:    report.SeverityError,

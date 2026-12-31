@@ -8,7 +8,7 @@ endif
 endif
 BINARY := invar
 OUTPUT_DIR := _output
-VERSION ?= v0.1.0
+VERSION ?= v0.2.0
 GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo "dev")
 BUILD_DATE := $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
 LDFLAGS := -s -w \

@@ -10,4 +10,4 @@
 ## 3. Evidence
 - [x] 3.1 Replay the fixed references and independently generated consumers.
 - [x] 3.2 Verify affected Invar packages and publish evidence with limitations.
-- [ ] 3.3 Run the full candidate pack suite, repository task and CI gates when the shared host permits full and race tests.
+- [x] 3.3 Run the full candidate pack suite, repository task and CI gates. Verified locally for v0.2.0, including go.test-race and FEAT-PACK-ISOMORPHISM:ci.

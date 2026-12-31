@@ -1,0 +1,1457 @@
+{
+  "flow": {
+    "semantics": {
+      "total": 36,
+      "ready": 36,
+      "pending": 0,
+      "tasks": [],
+      "records": [
+        {
+          "id": "cmd/invar::main",
+          "title": "启动治理命令",
+          "purpose": "装配默认引擎并委派命令行参数",
+          "rules": "先准备 Go 环境",
+          "failure": "命令失败用退出码传递",
+          "impact": "影响全部 CLI 调用",
+          "confidence": "medium",
+          "evidence": [
+            "cmd/invar::main"
+          ],
+          "client": "codex",
+          "input": "0b50de75a97a94343700f421f5da6ef7eeff59893601828839435ef1fb14b79c"
+        },
+        {
+          "id": "internal/invar/cmd/arch::\u003chandler@arch.go:158:9\u003e",
+          "title": "导出架构拓扑",
+          "purpose": "按归一化项目图输出 Mermaid 或 JSON",
+          "rules": "根据目标工作树装载架构",
+          "failure": "格式或分析失败中止输出",
+          "impact": "供架构评审使用",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/arch::\u003chandler@arch.go:158:9\u003e"
+          ],
+          "client": "codex",
+          "input": "dd92cb69e0bc2152b3ebc248a3a4ef24308be7f3c2c9937f42d5de32dea622a0"
+        },
+        {
+          "id": "internal/invar/cmd/arch::\u003chandler@arch.go:187:9\u003e",
+          "title": "比较架构契约",
+          "purpose": "对比基线与工作区的规则变化",
+          "rules": "按指定引用解析基线",
+          "failure": "无法读取基线时不能确认变更",
+          "impact": "影响架构评审及回滚",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/arch::\u003chandler@arch.go:187:9\u003e"
+          ],
+          "client": "codex",
+          "input": "d22158a585a3b18d300408259288410cbeac7f3c7f0385ab16ada17b19f22d96"
+        },
+        {
+          "id": "internal/invar/cmd/arch::\u003chandler@arch.go:58:9\u003e",
+          "title": "发现项目边界",
+          "purpose": "查询组件、环和适用范式",
+          "rules": "以路径定位适用规则",
+          "failure": "加载失败时不能假设允许写入",
+          "impact": "用于 T0 调研",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/arch::\u003chandler@arch.go:58:9\u003e"
+          ],
+          "client": "codex",
+          "input": "e296711d7d7b838859582bad81f58843e6716092c1a89194a43ca0e6b9eded02"
+        },
+        {
+          "id": "internal/invar/cmd/arch::\u003chandler@codemap.go:30:9\u003e",
+          "title": "查找已保存地图",
+          "purpose": "按符号与路径追踪调用及引用",
+          "rules": "限定方向、层数与结果数，查询不写图",
+          "failure": "非法参数和损坏快照报错",
+          "impact": "供开发前复用和影响分析",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/arch::\u003chandler@codemap.go:30:9\u003e"
+          ],
+          "client": "codex",
+          "input": "a855e929409143799e04c7a4cb4d9a0b7581b13bab554906e42cc970722b5176"
+        },
+        {
+          "id": "internal/invar/cmd/arch::\u003chandler@codemap.go:86:136\u003e",
+          "title": "导出调用图",
+          "purpose": "生成结构数据、入口清单、浏览器页面或渲染器",
+          "rules": "仅显式选项包含源码并校验摘要",
+          "failure": "入口歧义或源码漂移时拒绝相应导出",
+          "impact": "影响 Console 和离线审阅",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/arch::\u003chandler@codemap.go:86:136\u003e"
+          ],
+          "client": "codex",
+          "input": "251972e901ef421bd1e50ab8b42ab62de645bc55c77b0e7ffa3205ee7531f5bd"
+        },
+        {
+          "id": "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:18:126\u003e",
+          "title": "读取语义待办",
+          "purpose": "取得批次令牌和可达证据位置",
+          "rules": "按精确 ID 查询并限制批量大小",
+          "failure": "缺失索引或无效目标会报错",
+          "impact": "驱动会话增量分析",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:18:126\u003e"
+          ],
+          "client": "codex",
+          "input": "0ffaed545e23df7bdd0e13e099681d013b63b22459a88dd0803fa4c1d079e1f9"
+        },
+        {
+          "id": "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:27:123\u003e",
+          "title": "核对语义覆盖",
+          "purpose": "读取已完成和待办目标数量",
+          "rules": "只读检查当前版本",
+          "failure": "仍有待办返回非零状态",
+          "impact": "阻止带缺口交付",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:27:123\u003e"
+          ],
+          "client": "codex",
+          "input": "25f343778f74afb36368f50f9beff13a15b78223aaead93480fd784d824f396d"
+        },
+        {
+          "id": "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:38:132\u003e",
+          "title": "合并业务解释",
+          "purpose": "将当前客户端的一批分析写入本地地图",
+          "rules": "校验令牌、证据与目标 ID",
+          "failure": "拒绝过期批次和 CI 写入",
+          "impact": "影响业务语义快照与展示",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:38:132\u003e"
+          ],
+          "client": "codex",
+          "input": "5c9092f9e8968b64db32b9f9553d7cb2995a64502e2d334f7f7fbd67c92b5821"
+        },
+        {
+          "id": "internal/invar/cmd/baseline::\u003chandler@baseline.go:43:9\u003e",
+          "title": "记录诊断基线",
+          "purpose": "为存量项目保存当前全量快速检查发现的问题。",
+          "rules": "按诊断指纹去重，依路径、规则和指纹排序，预览模式不落盘。",
+          "failure": "检查不完整时拒绝生成基线，序列化或写入失败时返回错误。",
+          "impact": "更新 .invar/baseline.json，影响后续对存量诊断的识别。",
+          "confidence": "high",
+          "evidence": [
+            "internal/invar/cmd/baseline::\u003chandler@baseline.go:43:9\u003e",
+            "pkg/engine::Engine.Check",
+            "internal/invar/fsx::FileManager.WriteAlways"
+          ],
+          "client": "codex",
+          "input": "739214c8081069ece2ca564e4333777a85f750b3bb5abf63bfd39bc22c612fd7"
+        },
+        {
+          "id": "internal/invar/cmd/blueprintcmd::\u003chandler@blueprint.go:44:9\u003e",
+          "title": "创建蓝图清单",
+          "purpose": "初始化多服务蓝图配置",
+          "rules": "遵循目标目录与覆盖选项",
+          "failure": "配置不可写时返回错误",
+          "impact": "供服务装配使用",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/blueprintcmd::\u003chandler@blueprint.go:44:9\u003e"
+          ],
+          "client": "codex",
+          "input": "873893815625142cf43a404a4076542d74dfb0ecb323d69ce3abf573f7a519f5"
+        },
+        {
+          "id": "internal/invar/cmd/blueprintcmd::\u003chandler@blueprint.go:72:9\u003e",
+          "title": "应用服务蓝图",
+          "purpose": "根据清单生成服务构建部署文件并同步架构",
+          "rules": "从选定配置解析装配需求",
+          "failure": "配置或生成失败停止交付",
+          "impact": "影响多个服务入口",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/blueprintcmd::\u003chandler@blueprint.go:72:9\u003e"
+          ],
+          "client": "codex",
+          "input": "857affac84deb4f8c37896356cff0303356b01ba9f4268b0c37a95c59bb2793a"
+        },
+        {
+          "id": "internal/invar/cmd/checkcmd::\u003chandler@check.go:32:9\u003e",
+          "title": "执行静态检查",
+          "purpose": "按指定配置和文件范围检查架构约束及代码规范。",
+          "rules": "校验可信策略参数并合并目标文件，默认全量 fast 检查，关闭行为验证器。",
+          "failure": "参数错误终止，报告输出失败返回检查不完整，检查违规沿用报告退出码。",
+          "impact": "为编辑器和自动化流程提供静态诊断。",
+          "confidence": "high",
+          "evidence": [
+            "internal/invar/cmd/checkcmd::\u003chandler@check.go:32:9\u003e",
+            "pkg/engine::Engine.Check"
+          ],
+          "client": "codex",
+          "input": "9c8e6b266a2a8521192273f10ca42aae9cd6d2ed1524925228476583353bb56c"
+        },
+        {
+          "id": "internal/invar/cmd/completion::\u003chandler@completion.go:23:9\u003e",
+          "title": "生成终端补全",
+          "purpose": "按指定 shell 输出补全脚本",
+          "rules": "仅接受支持的 shell",
+          "failure": "未知 shell 不能生成",
+          "impact": "影响命令行可用性",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/completion::\u003chandler@completion.go:23:9\u003e"
+          ],
+          "client": "codex",
+          "input": "e0e806ab6dce74708f15e27da338fb7c93c9769b8f9e8fed6f6deefdff16de17"
+        },
+        {
+          "id": "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:143:9\u003e",
+          "title": "创建规范卡",
+          "purpose": "生成自定义约束及操作指南",
+          "rules": "区分项目与全局范围",
+          "failure": "参数冲突或写入失败返回错误",
+          "impact": "影响后续规范发现",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:143:9\u003e"
+          ],
+          "client": "codex",
+          "input": "7ae7f2089c3e76baf15c9b72c6bc6e5e97ad4a9893c04136eb54c1a0191361db"
+        },
+        {
+          "id": "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:33:9\u003e",
+          "title": "读取工程规范",
+          "purpose": "查询总览或指定规范卡",
+          "rules": "可按需读取操作指南",
+          "failure": "未找到规范时不能据此认定符合",
+          "impact": "支持研发决策",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:33:9\u003e"
+          ],
+          "client": "codex",
+          "input": "1e0947b89cf06c473478bee05720d686e12ffe80c933f82ff987da87c12a2e72"
+        },
+        {
+          "id": "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:97:9\u003e",
+          "title": "校验规范库",
+          "purpose": "检查规则标识和指南结构",
+          "rules": "要求规则唯一且引用可解析",
+          "failure": "校验出错阻止采用",
+          "impact": "影响规范发布质量",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:97:9\u003e"
+          ],
+          "client": "codex",
+          "input": "282db3359e552176a66c88b7e77cc2e9aed1e58a229dace69aa05fd1d8d0adc3"
+        },
+        {
+          "id": "internal/invar/cmd/featurecmd::\u003chandler@feature.go:40:9\u003e",
+          "title": "列出功能映射",
+          "purpose": "读取仓内声明的功能",
+          "rules": "使用当前契约",
+          "failure": "缺失或无效配置需复核",
+          "impact": "供验收范围定位",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/featurecmd::\u003chandler@feature.go:40:9\u003e"
+          ],
+          "client": "codex",
+          "input": "889e03fb0cbdfac2631c1ded7442947f3bf6306e23a836060df72c13276903f1"
+        },
+        {
+          "id": "internal/invar/cmd/featurecmd::\u003chandler@feature.go:78:9\u003e",
+          "title": "计算受影响功能",
+          "purpose": "从工作区变化推导受影响的功能集合",
+          "rules": "结合直接和传递关联",
+          "failure": "基线不可用时范围不可信",
+          "impact": "决定测试选择",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/featurecmd::\u003chandler@feature.go:78:9\u003e"
+          ],
+          "client": "codex",
+          "input": "555c533b1dec670d4c6f1bee6522b154c6db6f0e78722f40895d22f652950621"
+        },
+        {
+          "id": "internal/invar/cmd/guard::\u003chandler@guard.go:30:9\u003e",
+          "title": "预检待写入路径",
+          "purpose": "在创建或修改文件前判断路径是否受项目约束。",
+          "rules": "把目标转换为仓内路径，检查目录归属、受保护文件和策略锁。已知地图数据文件按非契约处理。",
+          "failure": "缺少目标时返回检查不完整，命中禁止规则时报告违规。",
+          "impact": "供写入前钩子和暂存检查判断是否允许改动。",
+          "confidence": "high",
+          "evidence": [
+            "internal/invar/cmd/guard::\u003chandler@guard.go:30:9\u003e",
+            "internal/invar/convention/check::EvaluatePreWrite"
+          ],
+          "client": "codex",
+          "input": "9a762741e2c22aa06767619266b4d7ba2d82d3aa505d50ecfef7328264e44053"
+        },
+        {
+          "id": "internal/invar/cmd/idecmd::\u003chandler@ide.go:39:9\u003e",
+          "title": "配置开发客户端",
+          "purpose": "合并技能、MCP、指令和可选钩子",
+          "rules": "只替换独立成行的 Invar 管理区，正文引用保持不变",
+          "failure": "配置标记重复或不配对时拒绝覆盖",
+          "impact": "影响工作树接入和已有开发规范的保留",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/idecmd::\u003chandler@ide.go:39:9\u003e"
+          ],
+          "client": "codex",
+          "input": "6ec3ed00737486c8541c7b608cf6017584f72d16b02c3f41ee77bdc71cee9e26"
+        },
+        {
+          "id": "internal/invar/cmd/initcmd::\u003chandler@init.go:30:9\u003e",
+          "title": "初始化工程",
+          "purpose": "保留已有契约并在缺少地图时首次建图",
+          "rules": "为当前客户端交接待办，预览不写入",
+          "failure": "建图失败保留配置并提示恢复",
+          "impact": "决定首次治理覆盖",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/initcmd::\u003chandler@init.go:30:9\u003e"
+          ],
+          "client": "codex",
+          "input": "539c665ca42d5cba6194414482ca36fa8b7e8e36ccd3b0b897334ce2a5ea58b4"
+        },
+        {
+          "id": "internal/invar/cmd/mcpcmd::\u003chandler@mcp.go:32:9\u003e",
+          "title": "启动 MCP 服务",
+          "purpose": "让 IDE 通过标准流或 HTTP 调用治理工具。",
+          "rules": "由参数或环境变量提供令牌，构建服务并按传输方式选择处理器。",
+          "failure": "未知传输方式和监听错误会返回给调用方，HTTP 上下文取消时关闭服务。",
+          "impact": "决定 MCP 客户端可用的传输通道及工作目录。",
+          "confidence": "high",
+          "evidence": [
+            "internal/invar/cmd/mcpcmd::\u003chandler@mcp.go:32:9\u003e",
+            "internal/invar/mcpserver::New",
+            "internal/invar/mcpserver::Server.HTTPHandler"
+          ],
+          "client": "codex",
+          "input": "554bf1154a563a1e62bf8a28509f58113f11d3b8b1fb5d4f2b4cc9c33987a0dd"
+        },
+        {
+          "id": "internal/invar/cmd/newcmd::\u003chandler@new.go:34:9\u003e",
+          "title": "生成工程骨架",
+          "purpose": "按范式与变体生成约束内代码",
+          "rules": "填充业务扩展点",
+          "failure": "必需输入不全时应回到范式说明",
+          "impact": "影响工程结构和注册",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/newcmd::\u003chandler@new.go:34:9\u003e"
+          ],
+          "client": "codex",
+          "input": "c39e7e16b8f2aab48b883502f3a19a213ff44f9c7b4799c8f654e3201a4f39da"
+        },
+        {
+          "id": "internal/invar/cmd/packcmd::\u003chandler@pack.go:167:9\u003e",
+          "title": "创建范式包",
+          "purpose": "初始化仓内可维护模板",
+          "rules": "使用指定范式名",
+          "failure": "名称或目标冲突时中断",
+          "impact": "影响项目生成规则",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/packcmd::\u003chandler@pack.go:167:9\u003e"
+          ],
+          "client": "codex",
+          "input": "a999a854a4e7cd968aec7c431cde479d4f0373a1db65d1c5a070fec20bc77b17"
+        },
+        {
+          "id": "internal/invar/cmd/packcmd::\u003chandler@pack.go:194:9\u003e",
+          "title": "验证范式包",
+          "purpose": "检查指定范式包或目录中的全部范式包并汇总结果。",
+          "rules": "逐包调用验证器，区分完整通过和仅完成静态检查，外部模板需另行验证消费项目。",
+          "failure": "无法解析目录或包不存在时检查不完整，任一结果超出 PASS 和 STATIC 时命令报告违规。",
+          "impact": "供模板维护者和 CI 判断范式包是否符合声明的检查范围。",
+          "confidence": "high",
+          "evidence": [
+            "internal/invar/cmd/packcmd::\u003chandler@pack.go:194:9\u003e",
+            "internal/invar/pack::TestPack"
+          ],
+          "client": "codex",
+          "input": "04cc714e2cf6badbfc8e198cf3bb155c957fbd729e939dadbf6696b1057ddd33"
+        },
+        {
+          "id": "internal/invar/cmd/packcmd::\u003chandler@pack.go:40:9\u003e",
+          "title": "列举范式",
+          "purpose": "发现内置、全局和仓内范式",
+          "rules": "以当前项目为上下文",
+          "failure": "加载错误需先处理",
+          "impact": "辅助工程选型",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/packcmd::\u003chandler@pack.go:40:9\u003e"
+          ],
+          "client": "codex",
+          "input": "beb3252ae62e9338a93f9faad89ddeb4fd6b22e32639f9295b9255cc4f0d767a"
+        },
+        {
+          "id": "internal/invar/cmd/packcmd::\u003chandler@pack.go:67:9\u003e",
+          "title": "解释范式",
+          "purpose": "展示决策条件、变体和可编辑位置",
+          "rules": "按指定范式读取",
+          "failure": "不存在的包无法解释",
+          "impact": "指导生成参数选择",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/packcmd::\u003chandler@pack.go:67:9\u003e"
+          ],
+          "client": "codex",
+          "input": "b318b4f7dd84cc0248b85cb77e0190e33849f462e50c22c5bbcccbf200098eb4"
+        },
+        {
+          "id": "internal/invar/cmd/policy::\u003chandler@policy.go:37:9\u003e",
+          "title": "校验治理配置",
+          "purpose": "检查契约结构、绑定及例外",
+          "rules": "使用当前契约与适用约束",
+          "failure": "无效配置阻止继续",
+          "impact": "保护检查结果可信度",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/policy::\u003chandler@policy.go:37:9\u003e"
+          ],
+          "client": "codex",
+          "input": "1acd313cd55f6655f6308469f8d8329eb44de0bcd664aa09098fb4f55c5fe544"
+        },
+        {
+          "id": "internal/invar/cmd/rules::\u003chandler@rules.go:275:9\u003e",
+          "title": "列出规则",
+          "purpose": "整理当前生效的治理规则",
+          "rules": "按作用域装载",
+          "failure": "规则解析失败时报告缺口",
+          "impact": "支持审阅与诊断",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/rules::\u003chandler@rules.go:275:9\u003e"
+          ],
+          "client": "codex",
+          "input": "a1ed0c9897e1447acc9aefb05811e394115a9d02856457eaf6be9a6ede1ed850"
+        },
+        {
+          "id": "internal/invar/cmd/rules::\u003chandler@rules.go:301:9\u003e",
+          "title": "解释单条规则",
+          "purpose": "查询原因、修复建议和示例",
+          "rules": "需要明确的规则 ID",
+          "failure": "未知规则不提供虚构解释",
+          "impact": "指导根因修复",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/rules::\u003chandler@rules.go:301:9\u003e"
+          ],
+          "client": "codex",
+          "input": "806cb6fcb2968954193ce84bb43ada5c777dcb0f5176026b906bde5548287591"
+        },
+        {
+          "id": "internal/invar/cmd/verifycmd::\u003chandler@impact.go:20:9\u003e",
+          "title": "选择受影响测试",
+          "purpose": "从标准输入的 Git 路径判定 PR 验证范围",
+          "rules": "使用空字符分隔路径并核对基线",
+          "failure": "无法确定影响时阻止放行",
+          "impact": "控制增量测试范围",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/cmd/verifycmd::\u003chandler@impact.go:20:9\u003e"
+          ],
+          "client": "codex",
+          "input": "a3889d7741c62bb92ae43b6cd971d3fd0ae7976acaa1bbbfd340d5cb86a07014"
+        },
+        {
+          "id": "internal/invar/cmd/verifycmd::\u003chandler@verify.go:35:9\u003e",
+          "title": "执行任务与持续集成验证",
+          "purpose": "按项目配置执行静态检查和行为验证并输出证据报告。",
+          "rules": "默认按变更范围运行任务验证，CI 对接入的地图执行只读检查。中断和终止信号传入验证上下文。",
+          "failure": "可信策略参数无效时停止，报告写入失败返回检查不完整，其他失败传播报告退出码。",
+          "impact": "决定本地任务及 CI 验证结果，覆盖构建、测试和适用的功能检查。",
+          "confidence": "high",
+          "evidence": [
+            "internal/invar/cmd/verifycmd::\u003chandler@verify.go:35:9\u003e",
+            "pkg/engine::Engine.Check",
+            "pkg/engine::verifyCodeMap"
+          ],
+          "client": "codex",
+          "input": "4306dc5c4e5498e6f50641aef23797ecd9f668f237789c99eeeb89ed71b4325a"
+        },
+        {
+          "id": "internal/invar/cmd/versioncmd::\u003chandler@version.go:24:9\u003e",
+          "title": "查询构建版本",
+          "purpose": "核实运行中的 Invar 版本、提交和运行平台。",
+          "rules": "读取构建时版本及运行时元数据，支持文本和 JSON 输出。",
+          "failure": "JSON 编码失败会返回错误，未注入构建信息时提交和日期显示默认值。",
+          "impact": "用于核对本地安装及发布制品的来源。",
+          "confidence": "high",
+          "evidence": [
+            "internal/invar/cmd/versioncmd::\u003chandler@version.go:24:9\u003e",
+            "internal/invar/version::Get"
+          ],
+          "client": "codex",
+          "input": "1ff0778f039ef70a50d16c9aba8d5e523bbf2255a03823b9c5352953ba686fb5"
+        },
+        {
+          "id": "internal/invar/mcpserver::\u003chandler@server.go:149:29\u003e",
+          "title": "探测 MCP 存活",
+          "purpose": "返回服务存活响应",
+          "rules": "直接写入成功状态与简短响应",
+          "failure": "不验证具体工具执行",
+          "impact": "仅用于进程探测",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/mcpserver::\u003chandler@server.go:149:29\u003e"
+          ],
+          "client": "codex",
+          "input": "a4c41813a5fa6e43f7c9e46f14d96a507cb3a9412c5355daf918a185b1571a97"
+        },
+        {
+          "id": "internal/invar/mcpserver::Server.authMiddleware",
+          "title": "保护 MCP 请求",
+          "purpose": "按服务器配置核对请求凭据再分派",
+          "rules": "多条请求路径共用此中间件",
+          "failure": "校验不通过时返回未授权",
+          "impact": "影响 HTTP 和事件流客户端",
+          "confidence": "medium",
+          "evidence": [
+            "internal/invar/mcpserver::Server.authMiddleware"
+          ],
+          "client": "codex",
+          "input": "138a901e1534092397f2ab1ebd0e036d479df8103ac1eafdd40f818636296da2"
+        }
+      ]
+    },
+    "entries": [
+      {
+        "kind": "cli",
+        "label": "affected",
+        "id": "internal/invar/cmd/featurecmd::\u003chandler@feature.go:78:9\u003e",
+        "file": "internal/invar/cmd/featurecmd/feature.go",
+        "line": 75
+      },
+      {
+        "kind": "cli",
+        "label": "apply",
+        "id": "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:38:132\u003e",
+        "file": "internal/invar/cmd/arch/codemap_semantics.go",
+        "line": 38
+      },
+      {
+        "kind": "cli",
+        "label": "apply",
+        "id": "internal/invar/cmd/blueprintcmd::\u003chandler@blueprint.go:72:9\u003e",
+        "file": "internal/invar/cmd/blueprintcmd/blueprint.go",
+        "line": 69
+      },
+      {
+        "kind": "cli",
+        "label": "check",
+        "id": "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:27:123\u003e",
+        "file": "internal/invar/cmd/arch/codemap_semantics.go",
+        "line": 27
+      },
+      {
+        "kind": "cli",
+        "label": "check",
+        "id": "internal/invar/cmd/checkcmd::\u003chandler@check.go:32:9\u003e",
+        "file": "internal/invar/cmd/checkcmd/check.go",
+        "line": 29
+      },
+      {
+        "kind": "cli",
+        "label": "cmd/invar",
+        "id": "cmd/invar::main",
+        "file": "cmd/invar/main.go",
+        "line": 13
+      },
+      {
+        "kind": "cli",
+        "label": "codemap [symbol|path|feature]",
+        "id": "internal/invar/cmd/arch::\u003chandler@codemap.go:30:9\u003e",
+        "file": "internal/invar/cmd/arch/codemap.go",
+        "line": 25
+      },
+      {
+        "kind": "cli",
+        "label": "completion [bash|zsh|fish|powershell]",
+        "id": "internal/invar/cmd/completion::\u003chandler@completion.go:23:9\u003e",
+        "file": "internal/invar/cmd/completion/completion.go",
+        "line": 18
+      },
+      {
+        "kind": "cli",
+        "label": "convention [overview | \u003ccard-name\u003e]",
+        "id": "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:33:9\u003e",
+        "file": "internal/invar/cmd/conventioncmd/convention.go",
+        "line": 29
+      },
+      {
+        "kind": "cli",
+        "label": "diff [base-ref]",
+        "id": "internal/invar/cmd/arch::\u003chandler@arch.go:187:9\u003e",
+        "file": "internal/invar/cmd/arch/arch.go",
+        "line": 183
+      },
+      {
+        "kind": "cli",
+        "label": "explain \u003cpack\u003e",
+        "id": "internal/invar/cmd/packcmd::\u003chandler@pack.go:67:9\u003e",
+        "file": "internal/invar/cmd/packcmd/pack.go",
+        "line": 63
+      },
+      {
+        "kind": "cli",
+        "label": "explain \u003crule-id\u003e",
+        "id": "internal/invar/cmd/rules::\u003chandler@rules.go:301:9\u003e",
+        "file": "internal/invar/cmd/rules/rules.go",
+        "line": 297
+      },
+      {
+        "kind": "cli",
+        "label": "graph",
+        "id": "internal/invar/cmd/arch::\u003chandler@arch.go:158:9\u003e",
+        "file": "internal/invar/cmd/arch/arch.go",
+        "line": 155
+      },
+      {
+        "kind": "cli",
+        "label": "graph",
+        "id": "internal/invar/cmd/arch::\u003chandler@codemap.go:86:136\u003e",
+        "file": "internal/invar/cmd/arch/codemap.go",
+        "line": 86
+      },
+      {
+        "kind": "cli",
+        "label": "guard",
+        "id": "internal/invar/cmd/guard::\u003chandler@guard.go:30:9\u003e",
+        "file": "internal/invar/cmd/guard/guard.go",
+        "line": 27
+      },
+      {
+        "kind": "cli",
+        "label": "impact",
+        "id": "internal/invar/cmd/verifycmd::\u003chandler@impact.go:20:9\u003e",
+        "file": "internal/invar/cmd/verifycmd/impact.go",
+        "line": 18
+      },
+      {
+        "kind": "cli",
+        "label": "init",
+        "id": "internal/invar/cmd/blueprintcmd::\u003chandler@blueprint.go:44:9\u003e",
+        "file": "internal/invar/cmd/blueprintcmd/blueprint.go",
+        "line": 41
+      },
+      {
+        "kind": "cli",
+        "label": "init",
+        "id": "internal/invar/cmd/idecmd::\u003chandler@ide.go:39:9\u003e",
+        "file": "internal/invar/cmd/idecmd/ide.go",
+        "line": 36
+      },
+      {
+        "kind": "cli",
+        "label": "init",
+        "id": "internal/invar/cmd/initcmd::\u003chandler@init.go:30:9\u003e",
+        "file": "internal/invar/cmd/initcmd/init.go",
+        "line": 27
+      },
+      {
+        "kind": "cli",
+        "label": "init \u003ccard-name\u003e",
+        "id": "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:143:9\u003e",
+        "file": "internal/invar/cmd/conventioncmd/convention.go",
+        "line": 139
+      },
+      {
+        "kind": "cli",
+        "label": "init \u003cpack-name\u003e",
+        "id": "internal/invar/cmd/packcmd::\u003chandler@pack.go:167:9\u003e",
+        "file": "internal/invar/cmd/packcmd/pack.go",
+        "line": 163
+      },
+      {
+        "kind": "cli",
+        "label": "lint",
+        "id": "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:97:9\u003e",
+        "file": "internal/invar/cmd/conventioncmd/convention.go",
+        "line": 94
+      },
+      {
+        "kind": "cli",
+        "label": "list",
+        "id": "internal/invar/cmd/featurecmd::\u003chandler@feature.go:40:9\u003e",
+        "file": "internal/invar/cmd/featurecmd/feature.go",
+        "line": 37
+      },
+      {
+        "kind": "cli",
+        "label": "list",
+        "id": "internal/invar/cmd/packcmd::\u003chandler@pack.go:40:9\u003e",
+        "file": "internal/invar/cmd/packcmd/pack.go",
+        "line": 37
+      },
+      {
+        "kind": "cli",
+        "label": "list",
+        "id": "internal/invar/cmd/rules::\u003chandler@rules.go:275:9\u003e",
+        "file": "internal/invar/cmd/rules/rules.go",
+        "line": 272
+      },
+      {
+        "kind": "cli",
+        "label": "map [path]",
+        "id": "internal/invar/cmd/arch::\u003chandler@arch.go:58:9\u003e",
+        "file": "internal/invar/cmd/arch/arch.go",
+        "line": 54
+      },
+      {
+        "kind": "cli",
+        "label": "mcp",
+        "id": "internal/invar/cmd/mcpcmd::\u003chandler@mcp.go:32:9\u003e",
+        "file": "internal/invar/cmd/mcpcmd/mcp.go",
+        "line": 29
+      },
+      {
+        "kind": "cli",
+        "label": "new \u003cpack\u003e",
+        "id": "internal/invar/cmd/newcmd::\u003chandler@new.go:34:9\u003e",
+        "file": "internal/invar/cmd/newcmd/new.go",
+        "line": 30
+      },
+      {
+        "kind": "cli",
+        "label": "plan",
+        "id": "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:18:126\u003e",
+        "file": "internal/invar/cmd/arch/codemap_semantics.go",
+        "line": 18
+      },
+      {
+        "kind": "cli",
+        "label": "snapshot",
+        "id": "internal/invar/cmd/baseline::\u003chandler@baseline.go:43:9\u003e",
+        "file": "internal/invar/cmd/baseline/baseline.go",
+        "line": 40
+      },
+      {
+        "kind": "cli",
+        "label": "test [pack-name]",
+        "id": "internal/invar/cmd/packcmd::\u003chandler@pack.go:194:9\u003e",
+        "file": "internal/invar/cmd/packcmd/pack.go",
+        "line": 190
+      },
+      {
+        "kind": "cli",
+        "label": "validate",
+        "id": "internal/invar/cmd/policy::\u003chandler@policy.go:37:9\u003e",
+        "file": "internal/invar/cmd/policy/policy.go",
+        "line": 34
+      },
+      {
+        "kind": "cli",
+        "label": "verify",
+        "id": "internal/invar/cmd/verifycmd::\u003chandler@verify.go:35:9\u003e",
+        "file": "internal/invar/cmd/verifycmd/verify.go",
+        "line": 32
+      },
+      {
+        "kind": "cli",
+        "label": "version",
+        "id": "internal/invar/cmd/versioncmd::\u003chandler@version.go:24:9\u003e",
+        "file": "internal/invar/cmd/versioncmd/version.go",
+        "line": 21
+      },
+      {
+        "kind": "http",
+        "label": "/",
+        "id": "internal/invar/mcpserver::Server.authMiddleware",
+        "file": "internal/invar/mcpserver/server.go",
+        "line": 156
+      },
+      {
+        "kind": "http",
+        "label": "/healthz",
+        "id": "internal/invar/mcpserver::\u003chandler@server.go:149:29\u003e",
+        "file": "internal/invar/mcpserver/server.go",
+        "line": 149
+      },
+      {
+        "kind": "http",
+        "label": "/mcp",
+        "id": "internal/invar/mcpserver::Server.authMiddleware",
+        "file": "internal/invar/mcpserver/server.go",
+        "line": 153
+      },
+      {
+        "kind": "http",
+        "label": "/message",
+        "id": "internal/invar/mcpserver::Server.authMiddleware",
+        "file": "internal/invar/mcpserver/server.go",
+        "line": 155
+      },
+      {
+        "kind": "http",
+        "label": "/sse",
+        "id": "internal/invar/mcpserver::Server.authMiddleware",
+        "file": "internal/invar/mcpserver/server.go",
+        "line": 154
+      }
+    ]
+  },
+  "flowDigest": "5b9192a5624fd8160b6ed1e772dc2387c49045d5214d4babf03e4443cfce6624",
+  "excludedFiles": [
+    "internal/invar/verifier/flock_other.go",
+    "internal/invar/verifier/procgroup_other.go"
+  ],
+  "relationDigests": {
+    ".invar/codemap/calls.json": "51404830b3762121315796cafc890f1cf7eb8e1bb1d0f17f8b26b472d722a4aa",
+    ".invar/codemap/implementations.json": "f5ea8a52c3636d292eb5141795e4398979974f7aaca02f8470c99962e154e05c",
+    ".invar/codemap/references.json": "ed57cb7f1bfbd671274bde8a5265083dd6281c730500329fa899bac1c4f8ed96"
+  },
+  "version": 3,
+  "module": "github.com/norastack/invar",
+  "revision": "070a5e5d4d63175984ef30e433a4a54a83ddc6f6d2a551ea71ac845bd70c9e11",
+  "symbolsDigest": "7886cc90fa618aeea51825df1ca55d6815622130f7724fa941dbc28d3a4e13ee",
+  "dependenciesDigest": "28bc318f50bad7dbdde264df39f83bef7f26cb589e1943f364694fe66e567947",
+  "files": {
+    "cmd/invar/main.go": {
+      "digest": "8eb406e8234000a1fef373add4c4b287342264cf84eec801c61c46c2bc225df1",
+      "package": "main"
+    },
+    "conventions/embed.go": {
+      "digest": "f55981ed9c2ffd12a5a05ae660f6b6e603a24a816051c9b67309a0e61d9192b9",
+      "package": "conventions",
+      "features": [
+        "FEAT-ARCH-MEMORY"
+      ]
+    },
+    "internal/invar/blueprint/blueprint.go": {
+      "digest": "dba51c9db84a03cc601fa4b9420514b5323b4613d32769ab4595bebb6d5c1d9d",
+      "package": "blueprint",
+      "features": [
+        "FEAT-BLUEPRINT"
+      ]
+    },
+    "internal/invar/blueprint/blueprint_test.go": {
+      "digest": "cb9a2e4dba8ba83ea60aa9f13f06b744fcc5994ede3e67d214dfa161e7ac3091",
+      "package": "blueprint_test",
+      "features": [
+        "FEAT-BLUEPRINT"
+      ]
+    },
+    "internal/invar/blueprint/infra_and_arch.go": {
+      "digest": "8a06512091b2f7760101df595311ce5d708d7f78b85fed7f161815ec6c34f0b4",
+      "package": "blueprint",
+      "features": [
+        "FEAT-BLUEPRINT"
+      ]
+    },
+    "internal/invar/blueprint/runtime_templates.go": {
+      "digest": "987aac8b51c03f6e1111ab2b4b6f506babb0fbbdb6e9ac3cd7657a4d299b9a43",
+      "package": "blueprint",
+      "features": [
+        "FEAT-BLUEPRINT"
+      ]
+    },
+    "internal/invar/blueprint/types.go": {
+      "digest": "cc3532d7e8ebf6c46331774dd248b9d6c50d747e00ac555a7956829addbbf2c0",
+      "package": "blueprint",
+      "features": [
+        "FEAT-BLUEPRINT"
+      ]
+    },
+    "internal/invar/cmd/all/all.go": {
+      "digest": "72ff3c4b60a1461ec0ac90cb6a7ee2551f36bab913463441e8b8653baa5e8dfb",
+      "package": "all"
+    },
+    "internal/invar/cmd/arch/arch.go": {
+      "digest": "68a302a54fc51363081838efce3ba8a6980a64d26325c0dc81ea2c4657395a75",
+      "package": "arch"
+    },
+    "internal/invar/cmd/arch/codemap.go": {
+      "digest": "4acf204c0514bae95d9f32806fa9600ee92793a8a5bb48e04c1a075f4bcd7e32",
+      "package": "arch"
+    },
+    "internal/invar/cmd/arch/codemap_semantics.go": {
+      "digest": "7cfed2181646b2764e47dd45cdf74b9a1252dbc00f224710211a5bc29cfe56ee",
+      "package": "arch"
+    },
+    "internal/invar/cmd/baseline/baseline.go": {
+      "digest": "619664f91e26cfc8ad7860531da057cc2d7751c801b9941d476b910c3c98728d",
+      "package": "baseline"
+    },
+    "internal/invar/cmd/blueprintcmd/blueprint.go": {
+      "digest": "ddb1e056b4ae08d10c440459f5fac9bd218a459d3ada4cd97e8c2756c7fad935",
+      "package": "blueprintcmd",
+      "features": [
+        "FEAT-BLUEPRINT"
+      ]
+    },
+    "internal/invar/cmd/checkcmd/check.go": {
+      "digest": "c6eac0fc46d5ebd4a8fcd59476f5082cbc72bba64860a6709ccff3dc689c54c1",
+      "package": "checkcmd"
+    },
+    "internal/invar/cmd/cmd.go": {
+      "digest": "611ca158beba0806fee825f4bf58e481c4cc7548fb4799b3941f99c67a325ca9",
+      "package": "cmd"
+    },
+    "internal/invar/cmd/completion/completion.go": {
+      "digest": "2f097673f32a7fb8c8ebfc151934b80e99dd07d8124842c6f0d8ce5787fc1c69",
+      "package": "completion"
+    },
+    "internal/invar/cmd/conventioncmd/convention.go": {
+      "digest": "b0943dff91c2a3a1066a3ec1fb2352ffbfc3609484838a85aa26078ed4ddcad1",
+      "package": "conventioncmd",
+      "features": [
+        "FEAT-ARCH-MEMORY"
+      ]
+    },
+    "internal/invar/cmd/featurecmd/feature.go": {
+      "digest": "feee0a75867eaf07a29a9e92c9b5b971caf03dd816e300ae6a513817930e4abd",
+      "package": "featurecmd"
+    },
+    "internal/invar/cmd/guard/guard.go": {
+      "digest": "ee3c38f626ecb9a5d5a28940412c3d57cabeb825320ab51b3f87ca2c707fbf25",
+      "package": "guard"
+    },
+    "internal/invar/cmd/idecmd/ide.go": {
+      "digest": "ab05253541b19928ec708c7ad3566f8e4c63b7e140f5ab203f5e5aa7487392c1",
+      "package": "idecmd"
+    },
+    "internal/invar/cmd/initcmd/init.go": {
+      "digest": "8ff8905b319c05dff85a39ac6c40cfe20db9ba4f50c48fb630d2df925ee2edd6",
+      "package": "initcmd"
+    },
+    "internal/invar/cmd/mcpcmd/mcp.go": {
+      "digest": "a2024323cb6c89404dea66a92850365a61442445f48ceea4445266e2ca29b5f8",
+      "package": "mcpcmd"
+    },
+    "internal/invar/cmd/newcmd/new.go": {
+      "digest": "73fa6352b86a25588fdc1523a3b16e8cbad89af0182d3a9ac0b98178aa2cce2e",
+      "package": "newcmd"
+    },
+    "internal/invar/cmd/packcmd/deps.go": {
+      "digest": "03dc266a3c5a207e33aaf0f71d089f6f854b15a36fde6f698d9bba620e3847fd",
+      "package": "packcmd"
+    },
+    "internal/invar/cmd/packcmd/deps_test.go": {
+      "digest": "ee2cfe9337e0a4f799890563796b6a2838bc3916f657a621311d5b0ecec19769",
+      "package": "packcmd"
+    },
+    "internal/invar/cmd/packcmd/pack.go": {
+      "digest": "f0384fe604b301356308e2078d0c383b86309377323a6e38e33d360ae86f8079",
+      "package": "packcmd"
+    },
+    "internal/invar/cmd/policy/policy.go": {
+      "digest": "b631207f020c9ba9d408755975d5a8f8781fcb67456b2275d4c45c48f6b6413a",
+      "package": "policy"
+    },
+    "internal/invar/cmd/rules/rules.go": {
+      "digest": "0c037087456c9c421633990039d3334cb9c607ac11a15c268bd8acfad4d0528d",
+      "package": "rules"
+    },
+    "internal/invar/cmd/util/registry.go": {
+      "digest": "4a7a99711731bf6a0c77c5168e8172a15bcbf1e5a7f04fb6fe0a32a78801528f",
+      "package": "util"
+    },
+    "internal/invar/cmd/verifycmd/impact.go": {
+      "digest": "12da977fb61953376587ea5b705719270a30269af69d534806749d4cb7e257ab",
+      "package": "verifycmd"
+    },
+    "internal/invar/cmd/verifycmd/verify.go": {
+      "digest": "77df9e791d9e7f4624f08166a01b560f56aa689d89e26599810d8c5594b168de",
+      "package": "verifycmd"
+    },
+    "internal/invar/cmd/versioncmd/version.go": {
+      "digest": "b42d348b0ee3a4002215e7b1c4bac1681a83e086296bf97e3cde4dbfee3bc4bc",
+      "package": "versioncmd"
+    },
+    "internal/invar/compiler/catalog.go": {
+      "digest": "803b9ebb4a4f26c8d4c0c032751f8151b8a01a3b6b03adf888d535e606641558",
+      "package": "compiler"
+    },
+    "internal/invar/compiler/compiler.go": {
+      "digest": "b0b413254d861d0d070cd1e5dafd073bd37644d8df19b287f7591f2a89f9b27f",
+      "package": "compiler"
+    },
+    "internal/invar/compiler/compiler_test.go": {
+      "digest": "56c46d74acc51720c418d294bfac8d87d892f0767d0fc5a52dd57e443d6d31a3",
+      "package": "compiler_test"
+    },
+    "internal/invar/compiler/dependencies.go": {
+      "digest": "cf46ff8dca363b65361e3a33ea288d8a3309f8a9ef22cd199418234cdcd745d7",
+      "package": "compiler"
+    },
+    "internal/invar/compiler/diff.go": {
+      "digest": "5b8bafe2c5b708a9e2b26678c58422df4886701cc0137336b8b4beb073bebcb0",
+      "package": "compiler"
+    },
+    "internal/invar/compiler/knowledge.go": {
+      "digest": "f02599600ef8352b58981b28d970fcbdeca6c444deb9478e6f1ff680a9dd04a2",
+      "package": "compiler"
+    },
+    "internal/invar/compiler/provider.go": {
+      "digest": "ce010b66482d85c82cf4c6eab34972a30320c58dd27220dc63a31fe46e5d42ab",
+      "package": "compiler"
+    },
+    "internal/invar/compiler/provider_test.go": {
+      "digest": "83bc123a07855bd4ebd2d6b43834630cda6d392ffd37ace04efa237670dfd4e1",
+      "package": "compiler"
+    },
+    "internal/invar/compiler/types.go": {
+      "digest": "0f09243f5e668b99495cf131a5a214663aab79196c30d801f3443286e243d6cd",
+      "package": "compiler"
+    },
+    "internal/invar/compiler/verifiers.go": {
+      "digest": "b55176dcfa8e74b06c356e3935b3d63ce8695c97a3db601b496bf6a02d7e11b3",
+      "package": "compiler"
+    },
+    "internal/invar/convention/card/card.go": {
+      "digest": "c6d53a344ba71c0e7a6ac9f2a3c0b70b7ed141f3e35967960cac975074c4fe74",
+      "package": "card",
+      "features": [
+        "FEAT-ARCH-MEMORY"
+      ]
+    },
+    "internal/invar/convention/card/card_test.go": {
+      "digest": "b37623ab40961305b4b35292b5b66a48841317e543e66ff54748c123e0800df7",
+      "package": "card_test",
+      "features": [
+        "FEAT-ARCH-MEMORY"
+      ]
+    },
+    "internal/invar/convention/card/knowledge_test.go": {
+      "digest": "2bf0888e1bb465ed2d9950e4a41e95c50b804f8fa9c7446d6830b92fa3460109",
+      "package": "card_test",
+      "features": [
+        "FEAT-ARCH-MEMORY"
+      ]
+    },
+    "internal/invar/convention/check/archetype/archetype.go": {
+      "digest": "708e59341ba2a7d8defdf430584bfa3e99caca0b5a3b12eec96c359dded5b41a",
+      "package": "archetype"
+    },
+    "internal/invar/convention/check/graph/graph.go": {
+      "digest": "5e26d620460409b112b14bf407a1171479c7c06b784d499df4b8ead4ebcfe50d",
+      "package": "graph"
+    },
+    "internal/invar/convention/check/graph/graph_test.go": {
+      "digest": "d3b7b51baa7dce37153fbbbd7d1ee90615fd98b0752aac088f4b1473779b7e2a",
+      "package": "graph_test"
+    },
+    "internal/invar/convention/check/match.go": {
+      "digest": "5ef09cb77af06fc8653968bf8f18bdecbbd874fe0f9fe5803828448e906f9b6d",
+      "package": "check"
+    },
+    "internal/invar/convention/check/prewrite.go": {
+      "digest": "8615e9275f81e0d0e540b60e43797a01af2d51c260e20f88709f1813d59409d0",
+      "package": "check"
+    },
+    "internal/invar/convention/check/ring.go": {
+      "digest": "1646628fb98081a8e97a0b6986cd610c67e63890bd6930708e70aecebaf50c71",
+      "package": "check"
+    },
+    "internal/invar/convention/check/ring_test.go": {
+      "digest": "7c35c4ddbf8e34228525265c575f1fbd1ca3a1dd74c8a3483c39f7c4ecfeb608",
+      "package": "check_test"
+    },
+    "internal/invar/driver/external/driver.go": {
+      "digest": "97c617677c5f137102fa40117747d906084847e980d279b5f1bb6e8fbc8349f9",
+      "package": "external"
+    },
+    "internal/invar/driver/golang/codemap.go": {
+      "digest": "c098447375d7850404d91f37e4e0c459ebf75c04a0c0b82a8b2dcf8d59d2be4e",
+      "package": "golang",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/golang/codemap_entries.go": {
+      "digest": "9de6d342eabc2d19fa42f86d956cc37bdeea9a861191e5cb5668bf13305b6ad8",
+      "package": "golang",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/golang/codemap_hints.go": {
+      "digest": "5c8a92b6f787236e8bd9f783566d5d56c930752fe32aa521e66535318d817550",
+      "package": "golang",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/golang/codemap_relations.go": {
+      "digest": "5f6f723a0380a367f9504a2bd33ce0c9d98f96dea0cb20b95f6d29f3e1e5145b",
+      "package": "golang",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/golang/codemap_scope.go": {
+      "digest": "e04ab2cf077494f9469f029fce2b429a05858e4944af874491a8bd6ddd499aa0",
+      "package": "golang",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/golang/domain_semantic.go": {
+      "digest": "f1e1c437fd96718e99a8d32eafa416ce7187fdabaf63b430c1c22baa0b97e1eb",
+      "package": "golang",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/golang/driver.go": {
+      "digest": "755e8d97b95725c25f48ca090a0c4bbba3ef7d69fa946d048a3edbc6dadf42da",
+      "package": "golang",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/golang/driver_test.go": {
+      "digest": "0aa984df5124ccd8ff3b3dda9c09b12e6c8a8046fd64e1bcc83cf608dea5486a",
+      "package": "golang_test",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/golang/go_assembly_semantic.go": {
+      "digest": "d58c035243b0aea9183528a140365152d09fcc9168caa12b0fc0bf5da8e4b190",
+      "package": "golang",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/golang/k8s_extra_semantic.go": {
+      "digest": "33c43a1b00636d800a30ee4623995bd3ae7830da6178e518cf35801300a93bf2",
+      "package": "golang",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/golang/modules.go": {
+      "digest": "1b76ef7ee45d52353d6e9d2e1e8378d904e7571c0995f6936a305237b7f9af9c",
+      "package": "golang",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/golang/modules_test.go": {
+      "digest": "503a9474fea144b514ce51c65860b5171530604874129bf53f059e9495191dd8",
+      "package": "golang",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/golang/semantic.go": {
+      "digest": "90108c4159100c0571d0edf78b1127de7bc7498125fdecbf56083ab6e09fbcb6",
+      "package": "golang",
+      "features": [
+        "FEAT-DOMAIN-SEMANTIC"
+      ]
+    },
+    "internal/invar/driver/manifest/driver.go": {
+      "digest": "aff8dd26ea1e72a41d7c90023ef4d3d2ad1a11aaff9261c4085fdbc021044785",
+      "package": "manifest"
+    },
+    "internal/invar/driver/manifest/driver_test.go": {
+      "digest": "f9c7d1d10e1a0d3ee80fc131cbe1f0ff0f65385150929f1df327118f3b3f4c5c",
+      "package": "manifest_test"
+    },
+    "internal/invar/driver/manifest/proto.go": {
+      "digest": "ed0d0e7780750944aa79a69606566b75e80043eb32a3d3d34cb5b8d99583ef2e",
+      "package": "manifest"
+    },
+    "internal/invar/driver/manifest/proto_test.go": {
+      "digest": "5832ab7e51bce180bee571e9960c4b490f49b5f423e42edac8ae6a779825e7df",
+      "package": "manifest_test"
+    },
+    "internal/invar/feature/feature.go": {
+      "digest": "cc3a30b52e41e57965c6a07170c84b4078dcf885ea40385dc61f1778096dd525",
+      "package": "feature"
+    },
+    "internal/invar/fsx/fsx.go": {
+      "digest": "ed95837cb82dba152b92efa153a083162027c985e2cac7477346c8b42df7abd8",
+      "package": "fsx"
+    },
+    "internal/invar/fsx/wiring.go": {
+      "digest": "5a6818b119b67166f2b08c66be6a47d017cb4a93a25efee37d81cf4db524fb4d",
+      "package": "fsx"
+    },
+    "internal/invar/fsx/wiring_test.go": {
+      "digest": "dfec1e2b222146bed7099085b03c67944d093fe969dc6eb4139e33feda22b8bc",
+      "package": "fsx_test"
+    },
+    "internal/invar/ide/ide.go": {
+      "digest": "19595719ae32cbd7ddcfa245de2cdd96b52775024c77b8c6b9bd6092e0d1a16f",
+      "package": "ide",
+      "features": [
+        "FEAT-MCP-AND-IDE"
+      ]
+    },
+    "internal/invar/ide/ide_test.go": {
+      "digest": "3976ac63d2c08eef6bfa98c127b978351880630c5ae0f1f042b64e9e2cc58910",
+      "package": "ide_test",
+      "features": [
+        "FEAT-MCP-AND-IDE"
+      ]
+    },
+    "internal/invar/mcpserver/codemap.go": {
+      "digest": "9e4fa3ec336ef36f2a83e6a5acbd235979834eceff01cd6e9effecf6209eaee2",
+      "package": "mcpserver",
+      "features": [
+        "FEAT-MCP-AND-IDE"
+      ]
+    },
+    "internal/invar/mcpserver/codemap_test.go": {
+      "digest": "61ae0d712c472b47d840858bd6476f3191ee7b63a1745855cc01e26ff4664524",
+      "package": "mcpserver_test",
+      "features": [
+        "FEAT-MCP-AND-IDE"
+      ]
+    },
+    "internal/invar/mcpserver/provider_test.go": {
+      "digest": "b2ebf08a7a4b116fb4b1c6e0ecb4105652a656c823e460760148c4db1fc24963",
+      "package": "mcpserver",
+      "features": [
+        "FEAT-MCP-AND-IDE"
+      ]
+    },
+    "internal/invar/mcpserver/server.go": {
+      "digest": "1146a06b1b04f07ee6547ce76d3b19d89484f5a078061de610a9dae328ac3eb2",
+      "package": "mcpserver",
+      "features": [
+        "FEAT-MCP-AND-IDE"
+      ]
+    },
+    "internal/invar/mcpserver/server_test.go": {
+      "digest": "0cbf9323b0b2daf3a525ea096e74777f6f852204c238039e2c4158ff70da6c7e",
+      "package": "mcpserver_test",
+      "features": [
+        "FEAT-MCP-AND-IDE"
+      ]
+    },
+    "internal/invar/pack/foundation_test.go": {
+      "digest": "fefefa8871173758882e393b6ca8458d9ae5e15b17ba28f67b5346e5a36ca009",
+      "package": "pack_test",
+      "features": [
+        "FEAT-PACK-ISOMORPHISM"
+      ]
+    },
+    "internal/invar/pack/pack.go": {
+      "digest": "658f137b75635d4e5db1deb3ee2e4b3049d6c93d7a193ad3a9967e7412c08d3f",
+      "package": "pack",
+      "features": [
+        "FEAT-PACK-ISOMORPHISM"
+      ]
+    },
+    "internal/invar/pack/pack_test.go": {
+      "digest": "9530f7f663d045de18e7d5e376ee9c8b52f3c8f1088d8e6fd0408e37760a6fee",
+      "package": "pack_test",
+      "features": [
+        "FEAT-PACK-ISOMORPHISM"
+      ]
+    },
+    "internal/invar/pack/plan.go": {
+      "digest": "692af181482c2aa6c2c55b1979b8432fb529231948407ed51e5831539971d904",
+      "package": "pack",
+      "features": [
+        "FEAT-PACK-ISOMORPHISM"
+      ]
+    },
+    "internal/invar/pack/providers_test.go": {
+      "digest": "b52bb9301e9b4a0565c0686761466746ed5eb5c7ef3b814122e3b61f0d72046a",
+      "package": "pack_test",
+      "features": [
+        "FEAT-PACK-ISOMORPHISM"
+      ]
+    },
+    "internal/invar/runtimebundle/bundle.go": {
+      "digest": "e5926d934a3c1e2e86e63941e45495b80ecff767cbae6c70e059225281f67230",
+      "package": "runtimebundle"
+    },
+    "internal/invar/runtimebundle/generic.go": {
+      "digest": "07930b9d90fca8e20e3dcd3b58c6e14730023d1b9f22e11dfe7bf580aa399e53",
+      "package": "runtimebundle"
+    },
+    "internal/invar/tpl/tpl.go": {
+      "digest": "2d67622674955d2ce26ba74bf0ef9c12dcc25fb0a01da71350703d77816212a5",
+      "package": "tpl"
+    },
+    "internal/invar/verifier/e2e_async_mq_test.go": {
+      "digest": "a85721b33f94c1fc87d811480c39d02efca3017e040a55736a89757e479ebc1d",
+      "package": "verifier_test"
+    },
+    "internal/invar/verifier/e2e_cli_test.go": {
+      "digest": "76891c5aacf7ec556a6f16f18d072a40e81adbece5aecd20d97c59cf39ece8de",
+      "package": "verifier_test"
+    },
+    "internal/invar/verifier/e2e_controller_test.go": {
+      "digest": "3d44ad1260124e5a94fd16c086b74409f94ec4419c15136a947a53b618865a1f",
+      "package": "verifier_test"
+    },
+    "internal/invar/verifier/e2e_grpc_test.go": {
+      "digest": "a0b0e506a7cff9f180fc5be0d1d0390a0dbc8ba66dce30c296ca1290273ef09c",
+      "package": "verifier_test"
+    },
+    "internal/invar/verifier/e2e_kratos_test.go": {
+      "digest": "92e4bc0f6ca57ed4fc0d5112e22e2935e7c4e6e77cbc1903164de21dcee7e461",
+      "package": "verifier_test"
+    },
+    "internal/invar/verifier/e2e_web_frameworks_test.go": {
+      "digest": "9006dd51993758883d6546bd9b2ba8bfe2c4ddab75e21fad2abc74a5c7df9d56",
+      "package": "verifier_test"
+    },
+    "internal/invar/verifier/flock_other.go": {
+      "digest": "7039d0766a909dc702c79841d3ab635cfb7ce0da7cac75b3ce62c499adf35575",
+      "package": "verifier"
+    },
+    "internal/invar/verifier/flock_unix.go": {
+      "digest": "98e329768236da94b3ec8986305f0373f192f1f945a7b7f66c591fe55a81f594",
+      "package": "verifier"
+    },
+    "internal/invar/verifier/formal_go2lean.go": {
+      "digest": "954cdf761ea06c856624108740bb1f95eaa60eb17a70997c12fa02db20fdc51a",
+      "package": "verifier"
+    },
+    "internal/invar/verifier/formal_go2lean_test.go": {
+      "digest": "2719ed34115564d2e49dead195e88226cd9bc6a07f21444320a73289c791daf2",
+      "package": "verifier_test"
+    },
+    "internal/invar/verifier/impact.go": {
+      "digest": "adaaeaf6c36950fe8f860057bfac51dad27a1c546f535f84fd12b2670e002c20",
+      "package": "verifier"
+    },
+    "internal/invar/verifier/impact_test.go": {
+      "digest": "dbdcf6bceb379c79d9d9eebf7c9a624a02731fddc9e750385f45c84790ba4847",
+      "package": "verifier"
+    },
+    "internal/invar/verifier/procgroup_other.go": {
+      "digest": "ab57e1646a1546944597cabf5bf119a569e0529d32fcd5b74b7faddfabb1b14c",
+      "package": "verifier"
+    },
+    "internal/invar/verifier/procgroup_unix.go": {
+      "digest": "3de8a15401056d684c9f81c08ff016f19d53bb17dd75df31eac05d52e88f01dc",
+      "package": "verifier"
+    },
+    "internal/invar/verifier/resource_gate.go": {
+      "digest": "f2d6d158bc126ea2430a4934097721b5b875b81863ca713a68a92654ed137228",
+      "package": "verifier"
+    },
+    "internal/invar/verifier/resource_gate_test.go": {
+      "digest": "53a7c36e46c3ead06da17dd01048755a1ca1a56a928411327d037e081cd460fa",
+      "package": "verifier"
+    },
+    "internal/invar/verifier/verifier.go": {
+      "digest": "1871b1acd2ce9af18f151542dcf1874e0b148278c1965e860aac1dd957f924a2",
+      "package": "verifier"
+    },
+    "internal/invar/version/version.go": {
+      "digest": "74c9f754ffc8bdf05a6fe55e25c69a612dddb85913066f03f81063a4b612b456",
+      "package": "version"
+    },
+    "internal/invar/workspace/codemap.go": {
+      "digest": "2384f021cc0b8105eb650df0922d0dcf10ac6fc5ded30908a567b4be41239334",
+      "package": "workspace"
+    },
+    "internal/invar/workspace/git.go": {
+      "digest": "4628f7d4a325d38548fe95011d039f818c54befa2573e07a72ab118d5e12f9e6",
+      "package": "workspace"
+    },
+    "internal/invar/workspace/git_test.go": {
+      "digest": "41a0499519ab86f3c34c9c325a62a02da6cb6444a5a9147aace17558e441eec2",
+      "package": "workspace"
+    },
+    "internal/invar/workspace/source.go": {
+      "digest": "439f6e8aa7ec5ed736a613c74e6d87b062e7ccea5a8d401730a499302b9e77f4",
+      "package": "workspace"
+    },
+    "packs/embed.go": {
+      "digest": "2597f07cffe790051074f8483676d689c7561d80b32e897e2432d6554e73d979",
+      "package": "packs",
+      "features": [
+        "FEAT-PACK-ISOMORPHISM"
+      ]
+    },
+    "pkg/engine/capabilities_test.go": {
+      "digest": "4c2855499c9c941d8b39cae0988ec88e627b3959c44e8cc3542fbdcab486132d",
+      "package": "engine_test"
+    },
+    "pkg/engine/codemap.go": {
+      "digest": "27ea775127a94a4a16aaecb83ae0dbaac85cebb7398bd514f81b1e42df5d85a0",
+      "package": "engine"
+    },
+    "pkg/engine/codemap_files.go": {
+      "digest": "e7a68b0f506ae5d4ace9b0cd4fcc22ba1ebf3b3d7c9ee4a0346ab7ef3b16e7ab",
+      "package": "engine"
+    },
+    "pkg/engine/codemap_graph.go": {
+      "digest": "801fe636ba125d3031d7739cc7f7f944c7e1eb2dd6ff966c1b27128a2d4e3955",
+      "package": "engine"
+    },
+    "pkg/engine/codemap_graph_test.go": {
+      "digest": "da0781cf0d9ad4ea059f0d21b659265873080ffa6837e26c336cbdbd76e6b6e5",
+      "package": "engine_test"
+    },
+    "pkg/engine/codemap_large_test.go": {
+      "digest": "21748422f4a55d4868b37a7c9e1b6900fb4f92b05d91bf814f6458df8b7fbdb0",
+      "package": "engine"
+    },
+    "pkg/engine/codemap_relations.go": {
+      "digest": "1751f52676b517051576ce48b6212ba4dd24ba60a42e8ba4ac33985d4993700c",
+      "package": "engine"
+    },
+    "pkg/engine/codemap_relations_test.go": {
+      "digest": "abcda78dc8831ad3e5cf8c5e357b729eacedf3f015141fcd783eb7b683367789",
+      "package": "engine_test"
+    },
+    "pkg/engine/codemap_search.go": {
+      "digest": "ac3e44d895b8a096913afcc3450bb3b3bf0f6470e1955a478cdf984906325332",
+      "package": "engine"
+    },
+    "pkg/engine/codemap_semantics.go": {
+      "digest": "c27a325a4b8ee817a53e9a630a90f3d7662a31a4fae3769cca17c8d96910b32e",
+      "package": "engine"
+    },
+    "pkg/engine/codemap_semantics_test.go": {
+      "digest": "ed13bf4b1cff19a3a63fd18a6558b8143514880c4ce4c8beb143aa79ca4e76d1",
+      "package": "engine_test"
+    },
+    "pkg/engine/codemap_test.go": {
+      "digest": "64ef35a5bf9e3d5ea051f1c744f25a65904b0341907d184b5f9ef9ec0fddb1c9",
+      "package": "engine_test"
+    },
+    "pkg/engine/engine.go": {
+      "digest": "df56b9f2cfe66da9b902e3f9e78f25640a676f86a565d65466d528123921e836",
+      "package": "engine"
+    },
+    "pkg/engine/engine_test.go": {
+      "digest": "8575cc2c70412f2c2363879ed8fa42af398ffcfe947e45633f1b37c53fa69d68",
+      "package": "engine_test"
+    },
+    "pkg/engine/formal_go2lean_test.go": {
+      "digest": "eaa76d8451628ee0828aa23263def2c62b5f6c182d11afe489e71f1e7210de86",
+      "package": "engine_test"
+    },
+    "pkg/engine/gate_budget_test.go": {
+      "digest": "074ce6865771af240cd71636f340b8162360229a4a2db24872706ab47d82fd21",
+      "package": "engine"
+    },
+    "pkg/ir/ir.go": {
+      "digest": "126d4d9b5de2800c00b087e8d23ea2f96181d2667888a0c62dbe7a8777c09460",
+      "package": "ir"
+    },
+    "pkg/report/format.go": {
+      "digest": "42c1409b7d5ff88a1a16e3ce359a6babf10e578c66f412405934ae8e0485d3c3",
+      "package": "report"
+    },
+    "pkg/report/report.go": {
+      "digest": "b59e0f924f55c72d1a6724f94f869ce215c86ead6b3598b382302f75f532d6bc",
+      "package": "report"
+    },
+    "pkg/report/report_test.go": {
+      "digest": "a20de94800f9d22ef7cb51518dff08c7532c989f630fddae8e63b5f3815dee7d",
+      "package": "report_test"
+    }
+  }
+}

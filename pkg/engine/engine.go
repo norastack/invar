@@ -344,6 +344,14 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) *report.Report {
 		}
 	}
 
+	// Validate enrolled snapshots only at the final CI boundary. In particular
+	// task verification must be able to pass before the single map update.
+	if req.RunVerifiers && profile == "ci" {
+		if result := verifyCodeMap(timeoutCheckCtx, wsInfo); result != nil {
+			rep.Verifications = append(rep.Verifications, *result)
+		}
+	}
+
 	// Attach ArchDiff when baseRef is present and .invar/ changed
 	baseRef := nonEmpty(req.BaseRef, bundle.Config.Spec.Governance.TrustedBaseRef)
 	if baseRef == "" && wsInfo.HeadCommit != "" {

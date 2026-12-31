@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change formal-go2lean-optin. Update Purpose after archive.
+Reject unknown verifier IDs and unsupported configuration keys during contract compilation so that a misspelled verifier cannot silently skip a required check.
 
 ## Requirements
 

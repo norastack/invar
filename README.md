@@ -1,5 +1,7 @@
 # Invar
 
+[v0.2.0](https://github.com/norastack/invar/releases/tag/v0.2.0) · [安装与升级](docs/guide/01-getting-started.md) · [代码地图](docs/guide/code-map.md)
+
 > **Code evolves. Architecture holds.**  
 > 代码高频演进，架构边界恒定。
 
@@ -19,7 +21,7 @@ Invar 吸收本地 `harness` CLI 已验证成熟的六大架构与交互设计�
 |---|---|
 | 分组命令自注册表 + `$PATH` `<bin>-<subcmd>` 插件机制 | 零重型依赖自研实现，可接入独立安装的 `invar-lang-*` 构图插件，严格落地 `0/1/2/3` 门禁退出码 |
 | 抽象文件系统管理器（`fsx`）+ `embed.FS` 模板渲染管线 | 自带磁盘与内存双实现 `FS`：支撑 `invar new <pack>` 多变体/动作生成、`--dry-run` 及按实际能力报告的 `pack test` 校验 |
-| 多传输层 MCP（`stdio`/`streamable-http`/`sse`）+ 确定性工具表 | 100% 标准库 `net/http` + JSON-RPC 2.0 自研实现，字典序暴露 **10 个**高信噪比架构记忆、蓝图、生成与门禁工具 |
+| 多传输层 MCP（`stdio`/`streamable-http`/`sse`）+ 确定性工具表 | 100% 标准库 `net/http` + JSON-RPC 2.0 自研实现，字典序暴露 **13 个**高信噪比架构记忆、蓝图、生成与门禁工具 |
 | `ide init`（`.mcp.json` 无损合并 + Skill + `AGENTS.md` HTML 锚点） | 在软引导之上**新增全生命周期四段式拦截 Hooks**（`T0 立轨 → T1 PreToolUse 写前预拦 → T2 PostToolUse 单步秒查 → T3 Stop/Git 收尾合龙`），写中实时纠偏 |
 | 三层架构记忆目录 + 渐进式深潜（`ConventionCard` + `Playbooks`） | 打通 `builtin` → `~/.invar/`（个人跨项目记忆）→ `.invar/` 三层覆盖：`T0` 仅返回轻量摘要与触发目录省 Token，按需展开两段式装配、有状态退出、Hub-Spoke、控制器契约等深潜 Playbook |
 | Slot-Based `PatternPack`（`DecisionContract` + 固定基建 + 槽位填空） | **升级为多变体/多动作 Slot-Based Fill-in-the-Blank + Plumbing Lock**（详见[实测拆解](docs/harness-scaffold-anatomy.md)）：生成 90% 确定性基建与 `fillSlots` 清单，`invar check` 在 Day-2~N 永久锁死外围 `Protected Plumbing` |
@@ -40,7 +42,7 @@ Invar 吸收本地 `harness` CLI 已验证成熟的六大架构与交互设计�
 
 ---
 
-## 内置架构记忆目录速览（`v0.1.0`）
+## 内置架构记忆目录速览
 
 | 领域 | 内置 `PatternPack`（共 17 个） | 内置 `ConventionCard`（共 11 张）与深潜 `Playbooks` | 代表性机器强检分析器 |
 |---|---|---|---|
@@ -50,6 +52,10 @@ Invar 吸收本地 `harness` CLI 已验证成熟的六大架构与交互设计�
 | **CLI、MCP 与异步事件** | `cli/kubectl-command`、`mcp/tool-namespace`、`worker/async-job`、`event/mq-consumer` | `go/cli-and-mcp`、`go/async-and-mq`、`common/git-and-refactoring` | `go.stdio-hygiene`、`arch.*` 全套图拓扑与伴生文件门禁 |
 
 ---
+
+## [Code Map · 查找 Go 接口与使用方](docs/guide/code-map.md)
+
+首次 `invar init` 生成 Git 管理的代码地图。打开 `docs/codemap/index.html` 浏览节点图，用 `invar codemap graph --format entries` 查找入口。开发中 `invar codemap <符号>` 与 `invar_code_map` 只读已保存的版本。测试通过后执行一次 `invar codemap update`，PR 和 CI 使用 `invar codemap check` 检测漂移。六份 JSON 与离线 HTML 随代码评审，业务说明由当前 Codex 或 Claude Code 会话按[语义分析流程](docs/guide/code-map.md)生成，终端单独运行时保留待办。
 
 ## CLI 快速预览
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change go-test-resource-guard. Update Purpose after archive.
+Coordinate Go builds and tests across Invar and other local sessions to limit concurrent memory use, wait for sufficient host capacity and report resource-related failures.
 
 ## Requirements
 

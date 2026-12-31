@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change formal-go2lean-optin. Update Purpose after archive.
+Define when Invar can run optional Go-to-Lean verification and how it reports proof results, differential execution, trusted sites and toolchain evidence.
 
 ## Requirements
 

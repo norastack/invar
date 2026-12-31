@@ -1,0 +1,197 @@
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>Code Map · {{.Module}}</title>
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#fff,#141e2b);--bg:light-dark(#f4f7fb,#0c131e);--text:light-dark(#18293d,#e5eef8);--muted:light-dark(#52677f,#a0b4ca);--line:light-dark(#dbe4ee,#304156);--blue:light-dark(#155dbb,#8ebeff);--teal:light-dark(#007967,#62d6bf);--amber:light-dark(#a24d0b,#ffb272);--wash:color-mix(in srgb,var(--blue) 7%,var(--paper));--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}body{background:var(--bg);font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;color:var(--text);margin:0}main{max-width:1390px;margin:auto;padding:25px 3% 50px}
+h1,h2,h3,p{margin:0}h1{font-size:24px;letter-spacing:-.6px}h2{font-size:17px}h3{font-size:14px}a,button{cursor:pointer;color:var(--blue);text-decoration:none}button,select,input{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-width:0}button:hover,a:hover{color:var(--blue);border-color:var(--blue)}button[aria-pressed=true]{background:var(--blue);color:var(--paper);border-color:var(--blue)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px}small,.dim{color:var(--muted);font-size:12px}code,.mono{font:13px/1.6 var(--mono)}code,small,.mono,.path,.edge,summary{overflow-wrap:anywhere}
+header,.row,.control,nav,.legend{display:flex;flex-wrap:wrap;align-items:center;gap:10px}header,.row,.control{justify-content:space-between}header{margin-bottom:20px}header .icon{width:44px;height:44px;color:var(--blue)}header .identity{min-width:0;display:flex;gap:13px;align-items:center}header .identity div{min-width:0}
+header .numbers{display:flex;gap:20px}header b{font-size:19px;margin-right:5px}.numbers span{white-space:nowrap}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:15px;padding:19px 22px;min-width:0}
+#finder{display:grid;grid-template-columns:minmax(150px,.8fr) minmax(200px,1.4fr);gap:12px}
+#finder select,#finder input{width:100%;height:42px;background:var(--bg)}#finder select{font:13px var(--mono)}
+.control{margin-top:15px}nav{gap:6px}label{color:var(--muted);font-size:13px}label select{color:var(--text);margin-left:5px}
+#selected{background:var(--wash);border:1px solid color-mix(in srgb,var(--blue) 26%,var(--line));border-radius:11px;margin-top:17px;padding:16px;display:flex;align-items:center;gap:18px}
+#selected>div{min-width:0;flex:1}#selected svg{width:82px;height:70px;color:var(--blue);flex:none}#selected h2{font:650 20px/1.4 var(--mono);color:var(--blue);overflow-wrap:anywhere;margin:2px 0 5px}
+#selected code{display:block}#selected .path{font-size:12.5px;color:var(--muted)}#origin{margin-top:5px;font-size:12px}
+#graph{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start;position:relative;padding:30px 0 0}
+#graph:before{content:"";position:absolute;left:25%;right:25%;top:0;height:20px;border:1.5px solid var(--line);border-bottom:0;border-top:0;background:linear-gradient(var(--line),var(--line)) center 10px/100% 2px no-repeat}
+#graph:after{content:"";position:absolute;left:50%;top:0;height:11px;border-left:2px solid var(--line)}
+.column{min-width:0;--accent:var(--blue)}.column.right{--accent:var(--teal)}
+.column h3{color:var(--accent);padding:0 3px 9px;display:flex;gap:8px;align-items:center}
+.edge{display:block;width:100%;text-align:left;border-radius:10px;padding:11px 13px;margin-bottom:8px;border-left:3px solid var(--accent)}
+.edge>strong{display:block;font:600 14px/1.45 var(--mono)}.edge small{display:block}.edge .loc{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:6px}.tag{font-size:12px;color:var(--accent);font-weight:550}.candidate{border-left:3px dashed var(--amber)}.candidate .tag{color:var(--amber)}
+.legend{border-top:1px solid var(--line);margin-top:10px;padding-top:13px;font-size:12px;color:var(--muted)}.legend b{color:var(--amber)}
+.message{margin:14px 0;color:var(--amber);overflow-wrap:anywhere}
+#files{margin-top:18px}summary{cursor:pointer;padding:8px 2px;font-weight:550}#files details{border-top:1px solid var(--line)}#files summary small{margin-left:10px}
+#files ul{padding-left:12px;list-style:none}#files button{padding:3px 6px;text-align:left;border:0;color:var(--blue);font-family:var(--mono);overflow-wrap:anywhere}#files li{overflow-wrap:anywhere;margin-bottom:4px}#files h3{padding:12px 0}.empty{background:var(--bg);border-radius:9px;padding:18px;font-size:13px;color:var(--muted)}
+@media(max-width:720px){main{padding:14px 10px}header .numbers{gap:12px}header b{font-size:16px}.panel{padding:13px}#finder,#graph{grid-template-columns:1fr;gap:9px}#graph{padding-top:14px}#graph:before,#graph:after{display:none}#selected{padding:12px}#selected svg{display:none}#selected h2{font-size:16px}nav{gap:4px}nav button{padding:9px;font-size:13px}.edge .loc{flex-wrap:wrap;gap:4px}#origin{display:block}input,select{font-size:16px}.numbers span{font-size:12px}.control label{margin-right:3px}h1{font-size:21px}}
+@media print{body{background:white}main{padding:0}.panel{border:0;padding:0}#finder,#files,#reset{display:none}.edge{break-inside:avoid}}
+#trail{margin:0 0 15px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#trail button{font-size:13px;padding:6px 10px}#trail b{margin-right:6px}
+#context{padding:10px 12px;margin:12px 0;background:var(--bg);font-size:13px;border-radius:7px;overflow-wrap:anywhere}
+#trail button.on{color:var(--blue);border-color:var(--blue);font-weight:600}
+</style></head>
+<body><main>
+<header>
+<div class="identity">
+<svg class="icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" aria-hidden="true"><path d="M9 12L24 5 39 12 24 19Z" fill="var(--wash)"/><path d="M9 12V29L24 37 39 29V12M24 19V37"/><circle cx="9" cy="29" r="4" fill="var(--paper)"/><circle cx="39" cy="29" r="4" fill="var(--paper)"/><circle cx="24" cy="37" r="4" fill="var(--paper)"/></svg>
+<div><h1>{{if .Module}}{{base .Module}}{{else}}Go{{end}} · 符号关系图</h1>
+<small>Invar Code Map　·　{{len .Files}} 个文件　·　{{len .Dependencies}} 个包目录　·　{{printf "%.12s" .Revision}}</small></div></div>
+<div class="numbers"><span><b>{{len .Graph.Calls}}</b>调用</span><span><b>{{len .Graph.References}}</b>引用</span><span><b>{{len .Graph.Implementations}}</b>实现关系</span></div>
+</header>
+{{if .Views}}<div id="trail"><b>关键路径</b>{{range .Views}}<button data-id="{{.ID}}">{{.Label}}</button>{{end}}</div>{{end}}
+<section class="panel">
+<div id="finder">
+<input type="search" id="query" aria-label="搜索符号" placeholder="搜索函数、方法、接口或包路径">
+<select id="symbols" aria-label="选择完整符号"></select>
+</div>
+<div class="control"><nav aria-label="关系类别">
+<button data-kind="all" aria-pressed="true">全部</button><button data-kind="calls" aria-pressed="false">调用</button><button data-kind="references" aria-pressed="false">引用</button><button data-kind="implementations" aria-pressed="false">实现</button>
+</nav><div class="row">
+<label>追踪深度<select id="depth">{{range $i:=levels}}<option value="{{$i}}">{{$i}} 层</option>{{end}}</select></label>
+<button id="reset">回到起点</button></div></div>
+{{if or .Incomplete .Excluded}}<details class="message"><summary>分析范围 · {{if .Incomplete}}{{len .Incomplete}} 个包类型信息不完整　{{end}}{{len .Excluded}} 个文件受构建条件排除</summary>
+{{if .Incomplete}}<p>未完全解析：{{join .Incomplete " · "}}</p>{{end}}
+{{if .Excluded}}<p>保留声明，未进入关系分析：{{join .Excluded " · "}}</p>{{end}}</details>{{end}}
+<div id="selected">
+<svg viewBox="0 0 96 78" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 46 35 25 92 40 61 64Z M4 46V53L61 71 92 47V40M61 64V71" fill="var(--paper)"/><path d="M4 34 35 12 92 27 61 51Z M4 34V41L61 58 92 34V27M61 51V58" fill="var(--paper)"/><path d="M4 23 35 2 92 17 61 39Z M4 23V30L61 46 92 24V17M61 39V46" fill="var(--paper)"/><path d="m39 11-11 5 6 6m23-6 7 6-10 6M52 10 40 28" stroke-width="3"/></svg>
+<div><div class="path" id="dir"></div><h2 id="name"></h2><code id="signature"></code><div id="origin"></div></div></div>
+<div id="context" hidden></div><div id="graph" aria-live="polite"></div>
+<div class="legend"><b>虚线 · 接口候选</b> <span>表示类型满足接口，实际分派需核对装配。函数值引用不代表调用。引用包含调用点，全部视图合并重复项。</span></div>
+<div class="legend" id="clue"></div>
+</section>
+<details class="panel" id="files"><summary>查看全部包依赖、源码文件与声明</summary>
+<h3>仓内依赖</h3>
+{{range $dir,$p:=.Dependencies}}<details><summary>{{$dir}} <small>导入 {{len $p.Imports}} · 被导入 {{len $p.ImportedBy}}</small></summary>
+<p>仓内依赖　{{join $p.Imports " · "}}</p><p>直接导入方　{{join $p.ImportedBy " · "}}</p><p>测试　{{join $p.Tests " · "}}</p></details>
+{{end}}<h3>文件与符号</h3>
+{{range $file,$f:=.Files}}<details><summary>{{$file}} <small>{{join $f.Features " · "}}</small></summary>
+<a href="../../{{$file}}">查看源码</a><ul>
+{{range index $.Symbols $file}}<li><button data-id="{{.ID}}">{{.Line}} · {{.Kind}} · {{.Name}}</button> {{if .Signature}}<code>{{.Signature}}</code>{{end}}</li>
+{{end}}</ul></details>
+{{end}}</details>
+</main>
+<script>
+(()=>{
+const calls={{.Graph.Calls}},refs={{.Graph.References}},impl={{.Graph.Implementations}},decls={{.Symbols}};
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const labels={'direct':'直接调用','interface':'接口调用','call':'调用点引用','function-value':'函数值引用','type':'类型引用','value':'变量或常量','pointer':'指针实现','value-impl':'值实现','method':'方法实现'};
+const definitions=new Map(),ids=new Set(),implementors=new Map();
+for(const [file,list] of Object.entries(decls))for(const d of list){
+ ids.add(d.id);if(!definitions.has(d.id))definitions.set(d.id,[]);
+ definitions.get(d.id).push({...d,file})
+}
+for(const e of impl)if(e.kind==='method'){
+ if(!implementors.has(e.from))implementors.set(e.from,new Set());
+ implementors.get(e.from).add(e.to)
+}
+const byKind={calls,references:refs,implementations:impl};
+const incoming=new Map(),outgoing=new Map(),implemented=new Map();
+function add(m,key,e){if(!m.has(key))m.set(key,[]);m.get(key).push(e)}
+for(const [type,edges] of Object.entries(byKind))for(const e of edges){
+ e.type=type;add(incoming,e.to,e);add(outgoing,e.from,e)
+}
+for(const [method,targets] of implementors)for(const target of targets)add(implemented,target,method);
+for(const a of Object.values(byKind))for(const e of a){ids.add(e.from);ids.add(e.to)}
+const all=Array.from(ids).sort(),short=id=>id.split('::').pop(),dir=id=>id.split('::')[0];
+const views={{.Views}}||[];
+const start=views[0]?.id||
+ (calls.find(e=>e.from.startsWith('cmd/')&&e.from.endsWith('::main'))||calls[0]||{}).from||all[0]||'';
+let kind='all',current=start;
+function options(){
+ const q=$('query').value.trim().toLowerCase();
+ const matches=all.filter(id=>id.toLowerCase().includes(q));
+ if(q){
+  const exact=$('query').value.trim();
+  const rank=id=>id===exact||short(id)===exact?2:short(id).toLowerCase()===q?1:0;
+  matches.sort((a,b)=>rank(b)-rank(a));
+ }
+ $('symbols').replaceChildren(...matches.map(id=>new Option(short(id)+'  ·  '+dir(id),id)));
+ $('symbols').disabled=!matches.length;
+ if(!matches.includes(current)||q)current=matches[0]||'';
+ $('symbols').value=current;paint()
+}
+function go(id){
+ if(!ids.has(id))return;
+ current=id;$('query').value='';options();
+ if(location.hash!=='#'+encodeURIComponent(id))location.hash=encodeURIComponent(id);
+ window.scrollTo(0,0)
+}
+function trace(reverse){
+ function* adjacent(node){
+  const list=reverse?incoming:outgoing;
+  const accepts=e=>(kind==='all'&&!(e.type==='references'&&e.kind==='call'))||kind===e.type;
+  for(const e of list.get(node)||[]){
+   if(!accepts(e))continue;
+   yield e;
+   if(!reverse&&e.type!=='implementations')for(const target of implementors.get(e.to)||[])yield {...e,to:target,via:e.to,possible:true}
+  }
+  if(reverse)for(const method of implemented.get(node)||[])for(const e of incoming.get(method)||[]){
+   if(accepts(e)&&e.type!=='implementations')yield {...e,to:node,via:method,possible:true}
+  }
+ }
+ const queue=[[current,1]],visited=new Set([current]),rows=[];
+ for(const [node,dist] of queue){
+  for(const e of adjacent(node)){
+   if(rows.length>=1000){rows.truncated=true;return rows}
+   const other=reverse?e.from:e.to;
+   rows.push({e,other,node,dist});
+   if(dist<Number($('depth').value)&&!visited.has(other)){visited.add(other);queue.push([other,dist+1])}
+  }
+ }
+ return rows
+}
+function column(reverse){
+ const rows=trace(reverse),box=el('section',null,reverse?'column':'column right');
+ const names=reverse?{all:'反向 · 谁使用它',calls:'反向 · 谁调用它',references:'反向 · 谁引用它',implementations:'反向 · 实现了哪些接口'}:{all:'正向 · 它关联谁',calls:'正向 · 它调用谁',references:'正向 · 它引用谁',implementations:'正向 · 哪些类型实现它'};
+ box.append(el('h3',names[kind]+'  ·  '+rows.length+(rows.truncated?'（已截断）':'')));
+ if(!rows.length)box.append(el('div','当前范围没有记录','empty'));
+ let offset=0;
+ function more(){
+  const end=Math.min(offset+30,rows.length);
+  for(;offset<end;offset++){
+   const {e,other,node,dist}=rows[offset],btn=el('button',null,'edge'+(e.possible?' candidate':''));
+   btn.dataset.id=other;
+   btn.append(el('strong',short(other)),el('small',dir(other)));
+   if(e.via)btn.append(el('small',(e.possible?'经接口 ':'实现类型 ')+e.via));
+   if(dist>1)btn.append(el('small','第 '+dist+' 层 · 经 '+node));
+   const info=el('div',null,'loc');
+   const label=e.kind==='value'&&e.type==='implementations'?'value-impl':e.kind;
+   info.append(el('span',(e.possible?'候选 · ':'')+(labels[label]||label),'tag'),el('small',e.file+':'+e.line+':'+e.column));
+   btn.append(info);box.append(btn)
+  }
+  if(offset<rows.length){const b=el('button','继续查看');b.onclick=()=>{b.remove();more()};box.append(b)}
+ }
+ more();return box
+}
+function paint(){
+ for(const a of document.querySelectorAll('#trail button'))a.classList.toggle('on',a.dataset.id===current);
+ const note=views.find(v=>v.id===current)?.note;
+ $('context').hidden=!note;$('context').textContent=note||'';
+ for(const b of document.querySelectorAll('[data-kind]'))b.setAttribute('aria-pressed',String(kind===b.dataset.kind));
+ $('name').textContent=current?short(current):'没有匹配的符号';
+ $('dir').textContent=dir(current);
+ const ds=definitions.get(current)||[];
+ $('signature').textContent=ds[0]?.signature||ds[0]?.kind||'';
+ $('origin').textContent=ds.map(d=>d.file+':'+d.line).join(' · ')||(current?'外部符号或包初始化上下文':'');
+ $('graph').replaceChildren(column(true),column(false));
+ $('clue').textContent=current?'选择任意关系继续追踪。位置表示使用点或实现定义，外部提升方法标注嵌入类型位置。':'可输入名称或包路径重新搜索。'
+}
+$('query').oninput=options;
+$('symbols').onchange=e=>go(e.target.value);
+$('depth').onchange=paint;
+$('reset').onclick=()=>{kind='all';$('depth').value='1';go(start)};
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.kind){kind=b.dataset.kind;paint()}
+ if(b.closest('#trail')){kind='all';$('depth').value='1'}if(b.dataset.id)go(b.dataset.id)
+});
+function load(){let id;try{id=decodeURIComponent(location.hash.slice(1))}catch{}current=ids.has(id)?id:start;$('query').value='';options()}
+window.addEventListener('hashchange',load);load()
+})();
+</script>
+</body></html>

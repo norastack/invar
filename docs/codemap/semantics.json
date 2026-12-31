@@ -1,0 +1,519 @@
+{
+  "schema": "invar/semantics/v1",
+  "records": [
+    {
+      "id": "cmd/invar::main",
+      "title": "启动治理命令",
+      "purpose": "装配默认引擎并委派命令行参数",
+      "rules": "先准备 Go 环境",
+      "failure": "命令失败用退出码传递",
+      "impact": "影响全部 CLI 调用",
+      "confidence": "medium",
+      "evidence": [
+        "cmd/invar::main"
+      ],
+      "client": "codex",
+      "input": "0b50de75a97a94343700f421f5da6ef7eeff59893601828839435ef1fb14b79c"
+    },
+    {
+      "id": "internal/invar/cmd/arch::\u003chandler@arch.go:158:9\u003e",
+      "title": "导出架构拓扑",
+      "purpose": "按归一化项目图输出 Mermaid 或 JSON",
+      "rules": "根据目标工作树装载架构",
+      "failure": "格式或分析失败中止输出",
+      "impact": "供架构评审使用",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/arch::\u003chandler@arch.go:158:9\u003e"
+      ],
+      "client": "codex",
+      "input": "dd92cb69e0bc2152b3ebc248a3a4ef24308be7f3c2c9937f42d5de32dea622a0"
+    },
+    {
+      "id": "internal/invar/cmd/arch::\u003chandler@arch.go:187:9\u003e",
+      "title": "比较架构契约",
+      "purpose": "对比基线与工作区的规则变化",
+      "rules": "按指定引用解析基线",
+      "failure": "无法读取基线时不能确认变更",
+      "impact": "影响架构评审及回滚",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/arch::\u003chandler@arch.go:187:9\u003e"
+      ],
+      "client": "codex",
+      "input": "d22158a585a3b18d300408259288410cbeac7f3c7f0385ab16ada17b19f22d96"
+    },
+    {
+      "id": "internal/invar/cmd/arch::\u003chandler@arch.go:58:9\u003e",
+      "title": "发现项目边界",
+      "purpose": "查询组件、环和适用范式",
+      "rules": "以路径定位适用规则",
+      "failure": "加载失败时不能假设允许写入",
+      "impact": "用于 T0 调研",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/arch::\u003chandler@arch.go:58:9\u003e"
+      ],
+      "client": "codex",
+      "input": "e296711d7d7b838859582bad81f58843e6716092c1a89194a43ca0e6b9eded02"
+    },
+    {
+      "id": "internal/invar/cmd/arch::\u003chandler@codemap.go:30:9\u003e",
+      "title": "查找已保存地图",
+      "purpose": "按符号与路径追踪调用及引用",
+      "rules": "限定方向、层数与结果数，查询不写图",
+      "failure": "非法参数和损坏快照报错",
+      "impact": "供开发前复用和影响分析",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/arch::\u003chandler@codemap.go:30:9\u003e"
+      ],
+      "client": "codex",
+      "input": "a855e929409143799e04c7a4cb4d9a0b7581b13bab554906e42cc970722b5176"
+    },
+    {
+      "id": "internal/invar/cmd/arch::\u003chandler@codemap.go:86:136\u003e",
+      "title": "导出调用图",
+      "purpose": "生成结构数据、入口清单、浏览器页面或渲染器",
+      "rules": "仅显式选项包含源码并校验摘要",
+      "failure": "入口歧义或源码漂移时拒绝相应导出",
+      "impact": "影响 Console 和离线审阅",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/arch::\u003chandler@codemap.go:86:136\u003e"
+      ],
+      "client": "codex",
+      "input": "251972e901ef421bd1e50ab8b42ab62de645bc55c77b0e7ffa3205ee7531f5bd"
+    },
+    {
+      "id": "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:18:126\u003e",
+      "title": "读取语义待办",
+      "purpose": "取得批次令牌和可达证据位置",
+      "rules": "按精确 ID 查询并限制批量大小",
+      "failure": "缺失索引或无效目标会报错",
+      "impact": "驱动会话增量分析",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:18:126\u003e"
+      ],
+      "client": "codex",
+      "input": "0ffaed545e23df7bdd0e13e099681d013b63b22459a88dd0803fa4c1d079e1f9"
+    },
+    {
+      "id": "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:27:123\u003e",
+      "title": "核对语义覆盖",
+      "purpose": "读取已完成和待办目标数量",
+      "rules": "只读检查当前版本",
+      "failure": "仍有待办返回非零状态",
+      "impact": "阻止带缺口交付",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:27:123\u003e"
+      ],
+      "client": "codex",
+      "input": "25f343778f74afb36368f50f9beff13a15b78223aaead93480fd784d824f396d"
+    },
+    {
+      "id": "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:38:132\u003e",
+      "title": "合并业务解释",
+      "purpose": "将当前客户端的一批分析写入本地地图",
+      "rules": "校验令牌、证据与目标 ID",
+      "failure": "拒绝过期批次和 CI 写入",
+      "impact": "影响业务语义快照与展示",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/arch::\u003chandler@codemap_semantics.go:38:132\u003e"
+      ],
+      "client": "codex",
+      "input": "5c9092f9e8968b64db32b9f9553d7cb2995a64502e2d334f7f7fbd67c92b5821"
+    },
+    {
+      "id": "internal/invar/cmd/baseline::\u003chandler@baseline.go:43:9\u003e",
+      "title": "记录诊断基线",
+      "purpose": "为存量项目保存当前全量快速检查发现的问题。",
+      "rules": "按诊断指纹去重，依路径、规则和指纹排序，预览模式不落盘。",
+      "failure": "检查不完整时拒绝生成基线，序列化或写入失败时返回错误。",
+      "impact": "更新 .invar/baseline.json，影响后续对存量诊断的识别。",
+      "confidence": "high",
+      "evidence": [
+        "internal/invar/cmd/baseline::\u003chandler@baseline.go:43:9\u003e",
+        "pkg/engine::Engine.Check",
+        "internal/invar/fsx::FileManager.WriteAlways"
+      ],
+      "client": "codex",
+      "input": "739214c8081069ece2ca564e4333777a85f750b3bb5abf63bfd39bc22c612fd7"
+    },
+    {
+      "id": "internal/invar/cmd/blueprintcmd::\u003chandler@blueprint.go:44:9\u003e",
+      "title": "创建蓝图清单",
+      "purpose": "初始化多服务蓝图配置",
+      "rules": "遵循目标目录与覆盖选项",
+      "failure": "配置不可写时返回错误",
+      "impact": "供服务装配使用",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/blueprintcmd::\u003chandler@blueprint.go:44:9\u003e"
+      ],
+      "client": "codex",
+      "input": "873893815625142cf43a404a4076542d74dfb0ecb323d69ce3abf573f7a519f5"
+    },
+    {
+      "id": "internal/invar/cmd/blueprintcmd::\u003chandler@blueprint.go:72:9\u003e",
+      "title": "应用服务蓝图",
+      "purpose": "根据清单生成服务构建部署文件并同步架构",
+      "rules": "从选定配置解析装配需求",
+      "failure": "配置或生成失败停止交付",
+      "impact": "影响多个服务入口",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/blueprintcmd::\u003chandler@blueprint.go:72:9\u003e"
+      ],
+      "client": "codex",
+      "input": "857affac84deb4f8c37896356cff0303356b01ba9f4268b0c37a95c59bb2793a"
+    },
+    {
+      "id": "internal/invar/cmd/checkcmd::\u003chandler@check.go:32:9\u003e",
+      "title": "执行静态检查",
+      "purpose": "按指定配置和文件范围检查架构约束及代码规范。",
+      "rules": "校验可信策略参数并合并目标文件，默认全量 fast 检查，关闭行为验证器。",
+      "failure": "参数错误终止，报告输出失败返回检查不完整，检查违规沿用报告退出码。",
+      "impact": "为编辑器和自动化流程提供静态诊断。",
+      "confidence": "high",
+      "evidence": [
+        "internal/invar/cmd/checkcmd::\u003chandler@check.go:32:9\u003e",
+        "pkg/engine::Engine.Check"
+      ],
+      "client": "codex",
+      "input": "9c8e6b266a2a8521192273f10ca42aae9cd6d2ed1524925228476583353bb56c"
+    },
+    {
+      "id": "internal/invar/cmd/completion::\u003chandler@completion.go:23:9\u003e",
+      "title": "生成终端补全",
+      "purpose": "按指定 shell 输出补全脚本",
+      "rules": "仅接受支持的 shell",
+      "failure": "未知 shell 不能生成",
+      "impact": "影响命令行可用性",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/completion::\u003chandler@completion.go:23:9\u003e"
+      ],
+      "client": "codex",
+      "input": "e0e806ab6dce74708f15e27da338fb7c93c9769b8f9e8fed6f6deefdff16de17"
+    },
+    {
+      "id": "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:143:9\u003e",
+      "title": "创建规范卡",
+      "purpose": "生成自定义约束及操作指南",
+      "rules": "区分项目与全局范围",
+      "failure": "参数冲突或写入失败返回错误",
+      "impact": "影响后续规范发现",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:143:9\u003e"
+      ],
+      "client": "codex",
+      "input": "7ae7f2089c3e76baf15c9b72c6bc6e5e97ad4a9893c04136eb54c1a0191361db"
+    },
+    {
+      "id": "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:33:9\u003e",
+      "title": "读取工程规范",
+      "purpose": "查询总览或指定规范卡",
+      "rules": "可按需读取操作指南",
+      "failure": "未找到规范时不能据此认定符合",
+      "impact": "支持研发决策",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:33:9\u003e"
+      ],
+      "client": "codex",
+      "input": "1e0947b89cf06c473478bee05720d686e12ffe80c933f82ff987da87c12a2e72"
+    },
+    {
+      "id": "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:97:9\u003e",
+      "title": "校验规范库",
+      "purpose": "检查规则标识和指南结构",
+      "rules": "要求规则唯一且引用可解析",
+      "failure": "校验出错阻止采用",
+      "impact": "影响规范发布质量",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/conventioncmd::\u003chandler@convention.go:97:9\u003e"
+      ],
+      "client": "codex",
+      "input": "282db3359e552176a66c88b7e77cc2e9aed1e58a229dace69aa05fd1d8d0adc3"
+    },
+    {
+      "id": "internal/invar/cmd/featurecmd::\u003chandler@feature.go:40:9\u003e",
+      "title": "列出功能映射",
+      "purpose": "读取仓内声明的功能",
+      "rules": "使用当前契约",
+      "failure": "缺失或无效配置需复核",
+      "impact": "供验收范围定位",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/featurecmd::\u003chandler@feature.go:40:9\u003e"
+      ],
+      "client": "codex",
+      "input": "889e03fb0cbdfac2631c1ded7442947f3bf6306e23a836060df72c13276903f1"
+    },
+    {
+      "id": "internal/invar/cmd/featurecmd::\u003chandler@feature.go:78:9\u003e",
+      "title": "计算受影响功能",
+      "purpose": "从工作区变化推导受影响的功能集合",
+      "rules": "结合直接和传递关联",
+      "failure": "基线不可用时范围不可信",
+      "impact": "决定测试选择",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/featurecmd::\u003chandler@feature.go:78:9\u003e"
+      ],
+      "client": "codex",
+      "input": "555c533b1dec670d4c6f1bee6522b154c6db6f0e78722f40895d22f652950621"
+    },
+    {
+      "id": "internal/invar/cmd/guard::\u003chandler@guard.go:30:9\u003e",
+      "title": "预检待写入路径",
+      "purpose": "在创建或修改文件前判断路径是否受项目约束。",
+      "rules": "把目标转换为仓内路径，检查目录归属、受保护文件和策略锁。已知地图数据文件按非契约处理。",
+      "failure": "缺少目标时返回检查不完整，命中禁止规则时报告违规。",
+      "impact": "供写入前钩子和暂存检查判断是否允许改动。",
+      "confidence": "high",
+      "evidence": [
+        "internal/invar/cmd/guard::\u003chandler@guard.go:30:9\u003e",
+        "internal/invar/convention/check::EvaluatePreWrite"
+      ],
+      "client": "codex",
+      "input": "9a762741e2c22aa06767619266b4d7ba2d82d3aa505d50ecfef7328264e44053"
+    },
+    {
+      "id": "internal/invar/cmd/idecmd::\u003chandler@ide.go:39:9\u003e",
+      "title": "配置开发客户端",
+      "purpose": "合并技能、MCP、指令和可选钩子",
+      "rules": "只替换独立成行的 Invar 管理区，正文引用保持不变",
+      "failure": "配置标记重复或不配对时拒绝覆盖",
+      "impact": "影响工作树接入和已有开发规范的保留",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/idecmd::\u003chandler@ide.go:39:9\u003e"
+      ],
+      "client": "codex",
+      "input": "6ec3ed00737486c8541c7b608cf6017584f72d16b02c3f41ee77bdc71cee9e26"
+    },
+    {
+      "id": "internal/invar/cmd/initcmd::\u003chandler@init.go:30:9\u003e",
+      "title": "初始化工程",
+      "purpose": "保留已有契约并在缺少地图时首次建图",
+      "rules": "为当前客户端交接待办，预览不写入",
+      "failure": "建图失败保留配置并提示恢复",
+      "impact": "决定首次治理覆盖",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/initcmd::\u003chandler@init.go:30:9\u003e"
+      ],
+      "client": "codex",
+      "input": "539c665ca42d5cba6194414482ca36fa8b7e8e36ccd3b0b897334ce2a5ea58b4"
+    },
+    {
+      "id": "internal/invar/cmd/mcpcmd::\u003chandler@mcp.go:32:9\u003e",
+      "title": "启动 MCP 服务",
+      "purpose": "让 IDE 通过标准流或 HTTP 调用治理工具。",
+      "rules": "由参数或环境变量提供令牌，构建服务并按传输方式选择处理器。",
+      "failure": "未知传输方式和监听错误会返回给调用方，HTTP 上下文取消时关闭服务。",
+      "impact": "决定 MCP 客户端可用的传输通道及工作目录。",
+      "confidence": "high",
+      "evidence": [
+        "internal/invar/cmd/mcpcmd::\u003chandler@mcp.go:32:9\u003e",
+        "internal/invar/mcpserver::New",
+        "internal/invar/mcpserver::Server.HTTPHandler"
+      ],
+      "client": "codex",
+      "input": "554bf1154a563a1e62bf8a28509f58113f11d3b8b1fb5d4f2b4cc9c33987a0dd"
+    },
+    {
+      "id": "internal/invar/cmd/newcmd::\u003chandler@new.go:34:9\u003e",
+      "title": "生成工程骨架",
+      "purpose": "按范式与变体生成约束内代码",
+      "rules": "填充业务扩展点",
+      "failure": "必需输入不全时应回到范式说明",
+      "impact": "影响工程结构和注册",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/newcmd::\u003chandler@new.go:34:9\u003e"
+      ],
+      "client": "codex",
+      "input": "c39e7e16b8f2aab48b883502f3a19a213ff44f9c7b4799c8f654e3201a4f39da"
+    },
+    {
+      "id": "internal/invar/cmd/packcmd::\u003chandler@pack.go:167:9\u003e",
+      "title": "创建范式包",
+      "purpose": "初始化仓内可维护模板",
+      "rules": "使用指定范式名",
+      "failure": "名称或目标冲突时中断",
+      "impact": "影响项目生成规则",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/packcmd::\u003chandler@pack.go:167:9\u003e"
+      ],
+      "client": "codex",
+      "input": "a999a854a4e7cd968aec7c431cde479d4f0373a1db65d1c5a070fec20bc77b17"
+    },
+    {
+      "id": "internal/invar/cmd/packcmd::\u003chandler@pack.go:194:9\u003e",
+      "title": "验证范式包",
+      "purpose": "检查指定范式包或目录中的全部范式包并汇总结果。",
+      "rules": "逐包调用验证器，区分完整通过和仅完成静态检查，外部模板需另行验证消费项目。",
+      "failure": "无法解析目录或包不存在时检查不完整，任一结果超出 PASS 和 STATIC 时命令报告违规。",
+      "impact": "供模板维护者和 CI 判断范式包是否符合声明的检查范围。",
+      "confidence": "high",
+      "evidence": [
+        "internal/invar/cmd/packcmd::\u003chandler@pack.go:194:9\u003e",
+        "internal/invar/pack::TestPack"
+      ],
+      "client": "codex",
+      "input": "04cc714e2cf6badbfc8e198cf3bb155c957fbd729e939dadbf6696b1057ddd33"
+    },
+    {
+      "id": "internal/invar/cmd/packcmd::\u003chandler@pack.go:40:9\u003e",
+      "title": "列举范式",
+      "purpose": "发现内置、全局和仓内范式",
+      "rules": "以当前项目为上下文",
+      "failure": "加载错误需先处理",
+      "impact": "辅助工程选型",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/packcmd::\u003chandler@pack.go:40:9\u003e"
+      ],
+      "client": "codex",
+      "input": "beb3252ae62e9338a93f9faad89ddeb4fd6b22e32639f9295b9255cc4f0d767a"
+    },
+    {
+      "id": "internal/invar/cmd/packcmd::\u003chandler@pack.go:67:9\u003e",
+      "title": "解释范式",
+      "purpose": "展示决策条件、变体和可编辑位置",
+      "rules": "按指定范式读取",
+      "failure": "不存在的包无法解释",
+      "impact": "指导生成参数选择",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/packcmd::\u003chandler@pack.go:67:9\u003e"
+      ],
+      "client": "codex",
+      "input": "b318b4f7dd84cc0248b85cb77e0190e33849f462e50c22c5bbcccbf200098eb4"
+    },
+    {
+      "id": "internal/invar/cmd/policy::\u003chandler@policy.go:37:9\u003e",
+      "title": "校验治理配置",
+      "purpose": "检查契约结构、绑定及例外",
+      "rules": "使用当前契约与适用约束",
+      "failure": "无效配置阻止继续",
+      "impact": "保护检查结果可信度",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/policy::\u003chandler@policy.go:37:9\u003e"
+      ],
+      "client": "codex",
+      "input": "1acd313cd55f6655f6308469f8d8329eb44de0bcd664aa09098fb4f55c5fe544"
+    },
+    {
+      "id": "internal/invar/cmd/rules::\u003chandler@rules.go:275:9\u003e",
+      "title": "列出规则",
+      "purpose": "整理当前生效的治理规则",
+      "rules": "按作用域装载",
+      "failure": "规则解析失败时报告缺口",
+      "impact": "支持审阅与诊断",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/rules::\u003chandler@rules.go:275:9\u003e"
+      ],
+      "client": "codex",
+      "input": "a1ed0c9897e1447acc9aefb05811e394115a9d02856457eaf6be9a6ede1ed850"
+    },
+    {
+      "id": "internal/invar/cmd/rules::\u003chandler@rules.go:301:9\u003e",
+      "title": "解释单条规则",
+      "purpose": "查询原因、修复建议和示例",
+      "rules": "需要明确的规则 ID",
+      "failure": "未知规则不提供虚构解释",
+      "impact": "指导根因修复",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/rules::\u003chandler@rules.go:301:9\u003e"
+      ],
+      "client": "codex",
+      "input": "806cb6fcb2968954193ce84bb43ada5c777dcb0f5176026b906bde5548287591"
+    },
+    {
+      "id": "internal/invar/cmd/verifycmd::\u003chandler@impact.go:20:9\u003e",
+      "title": "选择受影响测试",
+      "purpose": "从标准输入的 Git 路径判定 PR 验证范围",
+      "rules": "使用空字符分隔路径并核对基线",
+      "failure": "无法确定影响时阻止放行",
+      "impact": "控制增量测试范围",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/cmd/verifycmd::\u003chandler@impact.go:20:9\u003e"
+      ],
+      "client": "codex",
+      "input": "a3889d7741c62bb92ae43b6cd971d3fd0ae7976acaa1bbbfd340d5cb86a07014"
+    },
+    {
+      "id": "internal/invar/cmd/verifycmd::\u003chandler@verify.go:35:9\u003e",
+      "title": "执行任务与持续集成验证",
+      "purpose": "按项目配置执行静态检查和行为验证并输出证据报告。",
+      "rules": "默认按变更范围运行任务验证，CI 对接入的地图执行只读检查。中断和终止信号传入验证上下文。",
+      "failure": "可信策略参数无效时停止，报告写入失败返回检查不完整，其他失败传播报告退出码。",
+      "impact": "决定本地任务及 CI 验证结果，覆盖构建、测试和适用的功能检查。",
+      "confidence": "high",
+      "evidence": [
+        "internal/invar/cmd/verifycmd::\u003chandler@verify.go:35:9\u003e",
+        "pkg/engine::Engine.Check",
+        "pkg/engine::verifyCodeMap"
+      ],
+      "client": "codex",
+      "input": "4306dc5c4e5498e6f50641aef23797ecd9f668f237789c99eeeb89ed71b4325a"
+    },
+    {
+      "id": "internal/invar/cmd/versioncmd::\u003chandler@version.go:24:9\u003e",
+      "title": "查询构建版本",
+      "purpose": "核实运行中的 Invar 版本、提交和运行平台。",
+      "rules": "读取构建时版本及运行时元数据，支持文本和 JSON 输出。",
+      "failure": "JSON 编码失败会返回错误，未注入构建信息时提交和日期显示默认值。",
+      "impact": "用于核对本地安装及发布制品的来源。",
+      "confidence": "high",
+      "evidence": [
+        "internal/invar/cmd/versioncmd::\u003chandler@version.go:24:9\u003e",
+        "internal/invar/version::Get"
+      ],
+      "client": "codex",
+      "input": "1ff0778f039ef70a50d16c9aba8d5e523bbf2255a03823b9c5352953ba686fb5"
+    },
+    {
+      "id": "internal/invar/mcpserver::\u003chandler@server.go:149:29\u003e",
+      "title": "探测 MCP 存活",
+      "purpose": "返回服务存活响应",
+      "rules": "直接写入成功状态与简短响应",
+      "failure": "不验证具体工具执行",
+      "impact": "仅用于进程探测",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/mcpserver::\u003chandler@server.go:149:29\u003e"
+      ],
+      "client": "codex",
+      "input": "a4c41813a5fa6e43f7c9e46f14d96a507cb3a9412c5355daf918a185b1571a97"
+    },
+    {
+      "id": "internal/invar/mcpserver::Server.authMiddleware",
+      "title": "保护 MCP 请求",
+      "purpose": "按服务器配置核对请求凭据再分派",
+      "rules": "多条请求路径共用此中间件",
+      "failure": "校验不通过时返回未授权",
+      "impact": "影响 HTTP 和事件流客户端",
+      "confidence": "medium",
+      "evidence": [
+        "internal/invar/mcpserver::Server.authMiddleware"
+      ],
+      "client": "codex",
+      "input": "138a901e1534092397f2ab1ebd0e036d479df8103ac1eafdd40f818636296da2"
+    }
+  ]
+}

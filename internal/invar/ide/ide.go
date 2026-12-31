@@ -68,8 +68,23 @@ func InitFS(wsFS fsx.FS, opts Options) ([]fsx.FileOp, error) {
 	wantCursor := target == "all" || target == "cursor"
 
 	// 1. Lossless .mcp.json merge
-	if err := mergeMCPJSON(fm, bin); err != nil {
+	if err := mergeMCPJSON(fm, bin, opts.Force); err != nil {
 		return nil, err
+	}
+
+	// Install the same on-demand instructions for each selected client.
+	// The model belongs to the invoking session, never to this CLI.
+	for _, client := range []struct {
+		enabled bool
+		dir     string
+	}{
+		{wantCodex, ".agents"}, {wantClaude, ".claude"},
+	} {
+		if client.enabled {
+			if _, err := fm.WriteManaged(client.dir+"/skills/invar-code-map/SKILL.md", mapSkill, false); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	// 2. Anchor block injection in AGENTS.md / CLAUDE.md
@@ -126,7 +141,7 @@ func InitFS(wsFS fsx.FS, opts Options) ([]fsx.FileOp, error) {
 	return fm.Ops(), nil
 }
 
-func mergeMCPJSON(fm *fsx.FileManager, bin string) error {
+func mergeMCPJSON(fm *fsx.FileManager, bin string, force bool) error {
 	doc := make(map[string]any)
 	if exists, _ := fm.FS().Exists(".mcp.json"); exists {
 		raw, err := fm.FS().ReadFile(".mcp.json")
@@ -139,8 +154,18 @@ func mergeMCPJSON(fm *fsx.FileManager, bin string) error {
 			}
 		}
 	}
+	if doc == nil {
+		return fmt.Errorf("expected an object in .mcp.json")
+	}
 	servers, ok := doc["mcpServers"].(map[string]any)
-	if !ok || servers == nil {
+	if _, exists := doc["mcpServers"]; exists && !ok {
+		return fmt.Errorf("expected an object at .mcp.json mcpServers")
+	}
+	if _, exists := servers["invar"]; exists && !force {
+		fm.Record(fsx.OpSkipped, ".mcp.json", "existing invar server preserved; check its binary and restart the client")
+		return nil
+	}
+	if servers == nil {
 		servers = make(map[string]any)
 	}
 	servers["invar"] = map[string]any{
@@ -229,8 +254,25 @@ func upsertAnchorDoc(fm *fsx.FileManager, relPath, defaultHeader, blockContent s
 			return err
 		}
 		text := string(raw)
-		beginIdx := strings.Index(text, MarkerBegin)
-		endIdx := strings.Index(text, MarkerEnd)
+		beginIdx, endIdx, offset := -1, -1, 0
+		for line := range strings.SplitAfterSeq(text, "\n") {
+			switch strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r") {
+			case MarkerBegin:
+				if beginIdx >= 0 {
+					return fmt.Errorf("ambiguous opening marker in %s", relPath)
+				}
+				beginIdx = offset
+			case MarkerEnd:
+				if beginIdx < 0 || endIdx >= 0 {
+					return fmt.Errorf("unexpected closing marker in %s", relPath)
+				}
+				endIdx = offset
+			}
+			offset += len(line)
+		}
+		if beginIdx >= 0 && endIdx < 0 {
+			return fmt.Errorf("missing closing marker in %s", relPath)
+		}
 		if beginIdx >= 0 && endIdx > beginIdx {
 			final = text[:beginIdx] + wrapped + text[endIdx+len(MarkerEnd):]
 		} else {
@@ -248,6 +290,20 @@ func upsertAnchorDoc(fm *fsx.FileManager, relPath, defaultHeader, blockContent s
 	return err
 }
 
+//go:embed code-map.md
+var mapSkill []byte
+
+// InstallMapSkills adds only the local host handoff. Do not modify client
+// settings, launch subprocesses or replace custom skills during plain init.
+func InstallMapSkills(fm *fsx.FileManager) error {
+	for _, client := range []string{".agents", ".claude"} {
+		if _, err := fm.WriteManaged(client+"/skills/invar-code-map/SKILL.md", mapSkill, true); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func buildAgentAnchorBlock() string {
 	return strings.Join([]string{
 		"## Invar Architectural Governance (Code evolves. Architecture holds.)",
@@ -255,6 +311,7 @@ func buildAgentAnchorBlock() string {
 		"This repository is governed by **Invar** (`.invar/` + `~/.invar/`). Follow the four-stage workflow on every task:",
 		"",
 		"1. **T0 · Before Writing Code**:",
+		"   - Before adding Go APIs or helpers, query `invar_code_map` (CLI `invar codemap <name>`) in the last saved map. Check callers, references and interface implementations in both directions, then cross-check the diff, new files and tests. Reuse a match or explain the gap. For onboarding and post-test completion, automatically use the invar-code-map skill in this session to resolve every pending semantic target. Leave CI and development reads read-only.",
 		"   - Call MCP `invar_arch_map` (or `invar arch graph`) on the target directory to inspect ring boundaries, allowed external SDKs, and auto-triggered `ConventionCards`.",
 		"   - If a triggered card lists an on-demand `playbook` matching your task (`whenToRead`), expand it via `invar_convention(topic, playbook)` before designing.",
 		"   - When adding a new component, adapter, CLI/daemon entrypoint, ComponentConfig, or Kubernetes API/controller, inspect `invar_pattern_explain` (`decisionContract`, `variants`, `actions`), resolve any missing required facts, and scaffold plumbing deterministically via `invar_new` (`invar new <pack> --variant ... --action ...`). Edit inside `fillSlots`; keep `protectedPlumbing` intact.",
@@ -263,6 +320,7 @@ func buildAgentAnchorBlock() string {
 		"3. **T2 · Per-Edit Invariants (`invar check --profile edit --file <path>`)**:",
 		"   - Fix ring direction (`INV-ARCH-HEX`), core purity (`INV-ARCH-PURE`), `%w` error wrapping, `no-panic`, and domain semantic diagnostics immediately. Never add inline `//nolint` suppressions (`INV-NO-ESCAPE-HATCH`).",
 		"4. **T3 · Task Completion (`invar verify --profile task`)**:",
+		"   - For an enrolled Go project, after tests pass and within write scope, run `invar codemap update` once. Run `invar codemap check` and review .invar/codemap/ plus docs/codemap/ with the change. In CI or review-only mode, check without writing.",
 		"   - Ensure all new adapters/APIs/controllers are wired into `cmd/*` composition roots (`INV-ARCH-ORPHAN`), companion manifests/tests exist, and affected tests pass.",
 	}, "\n")
 }

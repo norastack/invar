@@ -74,7 +74,7 @@ func Discover(ctx context.Context, startDir, baseRef string) (*Info, error) {
 
 	for p := range changedSet {
 		info.ChangedFiles = append(info.ChangedFiles, p)
-		if p == ".invar" || strings.HasPrefix(p, ".invar/") {
+		if (p == ".invar" || strings.HasPrefix(p, ".invar/")) && !IsCodeMapData(p) {
 			info.InvarModified = true
 			info.ModifiedInvarList = append(info.ModifiedInvarList, p)
 		}
