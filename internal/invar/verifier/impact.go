@@ -127,7 +127,10 @@ func sharedInput(name string) bool {
 }
 
 func documentation(name string) bool {
-	return strings.HasPrefix(name, "docs/") || strings.HasPrefix(name, "openspec/") ||
+	// Only the receipt is non-executable metadata. NoraFlow checks its contents
+	// separately. Keep unknown sibling paths subject to normal impact checks.
+	return name == ".noraflow/delivery.json" ||
+		strings.HasPrefix(name, "docs/") || strings.HasPrefix(name, "openspec/") ||
 		strings.HasPrefix(name, ".claude/") || strings.HasPrefix(name, ".cursor/") ||
 		strings.HasPrefix(name, "githooks/") || name == ".mcp.json" || name == ".gitignore" ||
 		name == "LICENSE" || (path.Dir(name) == "." && strings.HasSuffix(name, ".md"))

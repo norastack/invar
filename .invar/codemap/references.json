@@ -69788,7 +69788,7 @@
     "to": "external:context::Context",
     "kind": "type",
     "file": "internal/invar/verifier/impact.go",
-    "line": 138,
+    "line": 141,
     "column": 31
   },
   {
@@ -69796,7 +69796,7 @@
     "to": "internal/invar/compiler::CompiledBundle",
     "kind": "type",
     "file": "internal/invar/verifier/impact.go",
-    "line": 138,
+    "line": 141,
     "column": 57
   },
   {
@@ -69804,7 +69804,7 @@
     "to": "internal/invar/verifier::Impact",
     "kind": "type",
     "file": "internal/invar/verifier/impact.go",
-    "line": 138,
+    "line": 141,
     "column": 122
   },
   {
@@ -69812,7 +69812,7 @@
     "to": "internal/invar/verifier::Impact",
     "kind": "type",
     "file": "internal/invar/verifier/impact.go",
-    "line": 139,
+    "line": 142,
     "column": 7
   },
   {
@@ -69820,7 +69820,7 @@
     "to": "external:fmt::Errorf",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 141,
+    "line": 144,
     "column": 17
   },
   {
@@ -69828,7 +69828,7 @@
     "to": "internal/invar/verifier::impactGraph",
     "kind": "type",
     "file": "internal/invar/verifier/impact.go",
-    "line": 143,
+    "line": 146,
     "column": 7
   },
   {
@@ -69836,7 +69836,7 @@
     "to": "internal/invar/verifier::impactGraph.add",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 148,
+    "line": 151,
     "column": 18
   },
   {
@@ -69844,7 +69844,7 @@
     "to": "internal/invar/verifier::impactGraph.add",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 152,
+    "line": 155,
     "column": 20
   },
   {
@@ -69852,7 +69852,7 @@
     "to": "external:io/fs::ValidPath",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 170,
+    "line": 173,
     "column": 25
   },
   {
@@ -69860,7 +69860,7 @@
     "to": "external:fmt::Errorf",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 171,
+    "line": 174,
     "column": 18
   },
   {
@@ -69868,7 +69868,7 @@
     "to": "external:path::Dir",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 173,
+    "line": 176,
     "column": 15
   },
   {
@@ -69876,7 +69876,7 @@
     "to": "internal/invar/verifier::sharedInput",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 183,
+    "line": 186,
     "column": 8
   },
   {
@@ -69884,7 +69884,7 @@
     "to": "external:strings::Contains",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 186,
+    "line": 189,
     "column": 16
   },
   {
@@ -69892,7 +69892,7 @@
     "to": "external:strings::Cut",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 187,
+    "line": 190,
     "column": 27
   },
   {
@@ -69900,7 +69900,7 @@
     "to": "external:fmt::Errorf",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 189,
+    "line": 192,
     "column": 19
   },
   {
@@ -69908,7 +69908,7 @@
     "to": "external:strings::HasSuffix",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 193,
+    "line": 196,
     "column": 16
   },
   {
@@ -69916,7 +69916,7 @@
     "to": "external:fmt::Errorf",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 195,
+    "line": 198,
     "column": 19
   },
   {
@@ -69924,7 +69924,7 @@
     "to": "external:strings::HasSuffix",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 197,
+    "line": 200,
     "column": 15
   },
   {
@@ -69932,7 +69932,7 @@
     "to": "internal/invar/feature::MatchImpact",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 207,
+    "line": 210,
     "column": 23
   },
   {
@@ -69940,7 +69940,7 @@
     "to": "internal/invar/verifier::documentation",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 209,
+    "line": 212,
     "column": 9
   },
   {
@@ -69948,7 +69948,7 @@
     "to": "external:fmt::Errorf",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 210,
+    "line": 213,
     "column": 20
   },
   {
@@ -69956,7 +69956,7 @@
     "to": "internal/invar/verifier::hasPRVerifier",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 216,
+    "line": 219,
     "column": 9
   },
   {
@@ -69964,7 +69964,7 @@
     "to": "external:fmt::Errorf",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 217,
+    "line": 220,
     "column": 20
   },
   {
@@ -69972,7 +69972,7 @@
     "to": "internal/invar/feature::MatchImpact",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 241,
+    "line": 244,
     "column": 22
   },
   {
@@ -69980,7 +69980,7 @@
     "to": "internal/invar/feature::AnalyzeAffected",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 243,
+    "line": 246,
     "column": 22
   },
   {
@@ -69988,7 +69988,7 @@
     "to": "external:fmt::Errorf",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 259,
+    "line": 262,
     "column": 19
   },
   {
@@ -69996,7 +69996,7 @@
     "to": "internal/invar/verifier::testPatterns",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 262,
+    "line": 265,
     "column": 26
   },
   {
@@ -70004,7 +70004,7 @@
     "to": "internal/invar/verifier::matchesTestTarget",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 267,
+    "line": 270,
     "column": 10
   },
   {
@@ -70012,7 +70012,7 @@
     "to": "external:fmt::Errorf",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 278,
+    "line": 281,
     "column": 21
   },
   {
@@ -70020,7 +70020,7 @@
     "to": "external:strings::Join",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 283,
+    "line": 286,
     "column": 19
   },
   {
@@ -70028,7 +70028,7 @@
     "to": "external:sort::Strings",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 307,
+    "line": 310,
     "column": 7
   },
   {
@@ -70036,7 +70036,7 @@
     "to": "external:sort::Strings",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 308,
+    "line": 311,
     "column": 7
   },
   {
@@ -70044,7 +70044,7 @@
     "to": "external:sort::Strings",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 309,
+    "line": 312,
     "column": 7
   },
   {
@@ -70124,7 +70124,7 @@
     "to": "external:testing::T",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 220,
+    "line": 222,
     "column": 51
   },
   {
@@ -70132,7 +70132,7 @@
     "to": "internal/invar/compiler::FeatureVerifier",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 224,
+    "line": 226,
     "column": 23
   },
   {
@@ -70140,7 +70140,7 @@
     "to": "internal/invar/feature::AffectedFeature",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 232,
+    "line": 234,
     "column": 21
   },
   {
@@ -70148,7 +70148,7 @@
     "to": "internal/invar/compiler::FeatureEntry",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 232,
+    "line": 234,
     "column": 56
   },
   {
@@ -70156,7 +70156,7 @@
     "to": "internal/invar/verifier::withoutCoveredTests",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 233,
+    "line": 235,
     "column": 9
   },
   {
@@ -70164,24 +70164,8 @@
     "to": "external:testing::common.Fatalf",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 235,
+    "line": 237,
     "column": 5
-  },
-  {
-    "from": "internal/invar/verifier::TestCoverageAcrossMultipleGoRoots",
-    "to": "external:strings::Join",
-    "kind": "call",
-    "file": "internal/invar/verifier/impact_test.go",
-    "line": 237,
-    "column": 144
-  },
-  {
-    "from": "internal/invar/verifier::TestCoverageAcrossMultipleGoRoots",
-    "to": "external:strings::Join",
-    "kind": "call",
-    "file": "internal/invar/verifier/impact_test.go",
-    "line": 237,
-    "column": 170
   },
   {
     "from": "internal/invar/verifier::TestCoverageAcrossMultipleGoRoots",
@@ -70189,6 +70173,22 @@
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
     "line": 239,
+    "column": 144
+  },
+  {
+    "from": "internal/invar/verifier::TestCoverageAcrossMultipleGoRoots",
+    "to": "external:strings::Join",
+    "kind": "call",
+    "file": "internal/invar/verifier/impact_test.go",
+    "line": 239,
+    "column": 170
+  },
+  {
+    "from": "internal/invar/verifier::TestCoverageAcrossMultipleGoRoots",
+    "to": "external:strings::Join",
+    "kind": "call",
+    "file": "internal/invar/verifier/impact_test.go",
+    "line": 241,
     "column": 14
   },
   {
@@ -70196,7 +70196,7 @@
     "to": "external:testing::common.Errorf",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 240,
+    "line": 242,
     "column": 6
   },
   {
@@ -70204,7 +70204,7 @@
     "to": "external:strings::Join",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 243,
+    "line": 245,
     "column": 13
   },
   {
@@ -70212,7 +70212,7 @@
     "to": "external:testing::common.Fatal",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 244,
+    "line": 246,
     "column": 5
   },
   {
@@ -70220,7 +70220,7 @@
     "to": "external:testing::T",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 88,
+    "line": 90,
     "column": 41
   },
   {
@@ -70228,7 +70228,7 @@
     "to": "internal/invar/compiler::CompiledBundle",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 89,
+    "line": 91,
     "column": 22
   },
   {
@@ -70236,7 +70236,7 @@
     "to": "internal/invar/compiler::FeatureMap",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 89,
+    "line": 91,
     "column": 57
   },
   {
@@ -70244,7 +70244,7 @@
     "to": "internal/invar/compiler::FeatureMapSpec",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 89,
+    "line": 91,
     "column": 83
   },
   {
@@ -70252,7 +70252,7 @@
     "to": "internal/invar/compiler::FeatureEntry",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 89,
+    "line": 91,
     "column": 119
   },
   {
@@ -70260,7 +70260,7 @@
     "to": "internal/invar/verifier::profileFeatures",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 92,
+    "line": 94,
     "column": 9
   },
   {
@@ -70268,7 +70268,7 @@
     "to": "external:testing::common.Fatal",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 93,
+    "line": 95,
     "column": 5
   },
   {
@@ -70276,7 +70276,7 @@
     "to": "internal/invar/verifier::profileFeatures",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 95,
+    "line": 97,
     "column": 9
   },
   {
@@ -70284,7 +70284,7 @@
     "to": "external:testing::common.Fatal",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 96,
+    "line": 98,
     "column": 5
   },
   {
@@ -70396,7 +70396,7 @@
     "to": "external:testing::T.Run",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 68,
+    "line": 70,
     "column": 5
   },
   {
@@ -70404,7 +70404,7 @@
     "to": "external:testing::T",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 68,
+    "line": 70,
     "column": 34
   },
   {
@@ -70412,7 +70412,7 @@
     "to": "internal/invar/verifier::SelectImpact",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 69,
+    "line": 71,
     "column": 16
   },
   {
@@ -70420,7 +70420,7 @@
     "to": "external:testing::common.Context",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 69,
+    "line": 71,
     "column": 31
   },
   {
@@ -70428,7 +70428,7 @@
     "to": "external:strings::Fields",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 69,
+    "line": 71,
     "column": 82
   },
   {
@@ -70436,7 +70436,7 @@
     "to": "external:strings::Join",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 70,
+    "line": 72,
     "column": 29
   },
   {
@@ -70444,7 +70444,7 @@
     "to": "external:testing::common.Fatalf",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 71,
+    "line": 73,
     "column": 7
   },
   {
@@ -70452,7 +70452,7 @@
     "to": "external:strings::Contains",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 73,
+    "line": 75,
     "column": 15
   },
   {
@@ -70460,7 +70460,7 @@
     "to": "external:testing::common.Fatalf",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 74,
+    "line": 76,
     "column": 7
   },
   {
@@ -70468,7 +70468,7 @@
     "to": "internal/invar/verifier::SelectImpact",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 79,
+    "line": 81,
     "column": 16
   },
   {
@@ -70476,7 +70476,7 @@
     "to": "external:testing::common.Context",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 79,
+    "line": 81,
     "column": 31
   },
   {
@@ -70484,7 +70484,7 @@
     "to": "external:testing::common.Errorf",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 80,
+    "line": 82,
     "column": 6
   },
   {
@@ -70492,7 +70492,7 @@
     "to": "internal/invar/verifier::SelectImpact",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 83,
+    "line": 85,
     "column": 15
   },
   {
@@ -70500,7 +70500,7 @@
     "to": "external:testing::common.Context",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 83,
+    "line": 85,
     "column": 30
   },
   {
@@ -70508,7 +70508,7 @@
     "to": "external:testing::common.TempDir",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 83,
+    "line": 85,
     "column": 60
   },
   {
@@ -70516,7 +70516,7 @@
     "to": "external:testing::common.Error",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 84,
+    "line": 86,
     "column": 5
   },
   {
@@ -70524,7 +70524,7 @@
     "to": "external:testing::T",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 140,
+    "line": 142,
     "column": 52
   },
   {
@@ -70532,7 +70532,7 @@
     "to": "external:testing::common.TempDir",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 141,
+    "line": 143,
     "column": 12
   },
   {
@@ -70540,7 +70540,7 @@
     "to": "external:path/filepath::Join",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 154,
+    "line": 156,
     "column": 20
   },
   {
@@ -70548,7 +70548,7 @@
     "to": "external:os::MkdirAll",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 155,
+    "line": 157,
     "column": 16
   },
   {
@@ -70556,7 +70556,7 @@
     "to": "external:path/filepath::Dir",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 155,
+    "line": 157,
     "column": 34
   },
   {
@@ -70564,7 +70564,7 @@
     "to": "external:testing::common.Fatal",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 156,
+    "line": 158,
     "column": 6
   },
   {
@@ -70572,7 +70572,7 @@
     "to": "external:os::WriteFile",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 158,
+    "line": 160,
     "column": 16
   },
   {
@@ -70580,7 +70580,7 @@
     "to": "external:testing::common.Fatal",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 159,
+    "line": 161,
     "column": 6
   },
   {
@@ -70588,7 +70588,7 @@
     "to": "internal/invar/compiler::CompiledBundle",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 162,
+    "line": 164,
     "column": 22
   },
   {
@@ -70596,7 +70596,7 @@
     "to": "internal/invar/compiler::FeatureMap",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 162,
+    "line": 164,
     "column": 57
   },
   {
@@ -70604,7 +70604,7 @@
     "to": "internal/invar/compiler::FeatureMapSpec",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 162,
+    "line": 164,
     "column": 83
   },
   {
@@ -70612,7 +70612,7 @@
     "to": "internal/invar/compiler::FeatureEntry",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 162,
+    "line": 164,
     "column": 119
   },
   {
@@ -70620,7 +70620,7 @@
     "to": "internal/invar/compiler::FeatureVerifier",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 163,
+    "line": 165,
     "column": 77
   },
   {
@@ -70628,7 +70628,7 @@
     "to": "internal/invar/compiler::FeatureVerifier",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 164,
+    "line": 166,
     "column": 71
   },
   {
@@ -70636,7 +70636,7 @@
     "to": "external:testing::T.Run",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 171,
+    "line": 173,
     "column": 5
   },
   {
@@ -70644,7 +70644,7 @@
     "to": "external:testing::T",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 171,
+    "line": 173,
     "column": 34
   },
   {
@@ -70652,7 +70652,7 @@
     "to": "internal/invar/verifier::SelectImpact",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 172,
+    "line": 174,
     "column": 16
   },
   {
@@ -70660,7 +70660,7 @@
     "to": "external:testing::common.Context",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 172,
+    "line": 174,
     "column": 31
   },
   {
@@ -70668,7 +70668,7 @@
     "to": "external:testing::common.Fatal",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 174,
+    "line": 176,
     "column": 7
   },
   {
@@ -70676,7 +70676,7 @@
     "to": "external:strings::Join",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 176,
+    "line": 178,
     "column": 15
   },
   {
@@ -70684,7 +70684,7 @@
     "to": "external:testing::common.Fatalf",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 177,
+    "line": 179,
     "column": 7
   },
   {
@@ -70692,7 +70692,7 @@
     "to": "internal/invar/feature::AffectedFeature",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 181,
+    "line": 183,
     "column": 28
   },
   {
@@ -70700,7 +70700,7 @@
     "to": "internal/invar/compiler::FeatureEntry",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 181,
+    "line": 183,
     "column": 63
   },
   {
@@ -70708,7 +70708,7 @@
     "to": "internal/invar/compiler::FeatureVerifier",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 181,
+    "line": 183,
     "column": 98
   },
   {
@@ -70716,7 +70716,7 @@
     "to": "internal/invar/verifier::testDirectories",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 183,
+    "line": 185,
     "column": 10
   },
   {
@@ -70724,7 +70724,7 @@
     "to": "external:testing::common.Context",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 183,
+    "line": 185,
     "column": 28
   },
   {
@@ -70732,7 +70732,7 @@
     "to": "internal/invar/verifier::withoutCoveredTests",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 184,
+    "line": 186,
     "column": 9
   },
   {
@@ -70740,7 +70740,7 @@
     "to": "external:testing::common.Fatal",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 185,
+    "line": 187,
     "column": 5
   },
   {
@@ -70748,7 +70748,7 @@
     "to": "internal/invar/verifier::withoutCoveredTests",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 187,
+    "line": 189,
     "column": 9
   },
   {
@@ -70756,7 +70756,7 @@
     "to": "external:testing::common.Error",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 188,
+    "line": 190,
     "column": 5
   },
   {
@@ -70764,7 +70764,7 @@
     "to": "internal/invar/compiler::FeatureEntry",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 190,
+    "line": 192,
     "column": 81
   },
   {
@@ -70772,7 +70772,7 @@
     "to": "internal/invar/compiler::FeatureVerifier",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 191,
+    "line": 193,
     "column": 65
   },
   {
@@ -70780,7 +70780,7 @@
     "to": "internal/invar/verifier::SelectImpact",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 193,
+    "line": 195,
     "column": 15
   },
   {
@@ -70788,7 +70788,7 @@
     "to": "external:testing::common.Context",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 193,
+    "line": 195,
     "column": 30
   },
   {
@@ -70796,7 +70796,7 @@
     "to": "external:strings::Join",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 194,
+    "line": 196,
     "column": 27
   },
   {
@@ -70804,7 +70804,7 @@
     "to": "external:strings::Join",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 194,
+    "line": 196,
     "column": 70
   },
   {
@@ -70812,7 +70812,7 @@
     "to": "external:testing::common.Fatalf",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 195,
+    "line": 197,
     "column": 5
   },
   {
@@ -70820,7 +70820,7 @@
     "to": "internal/invar/verifier::SelectImpact",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 197,
+    "line": 199,
     "column": 15
   },
   {
@@ -70828,7 +70828,7 @@
     "to": "external:testing::common.Context",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 197,
+    "line": 199,
     "column": 30
   },
   {
@@ -70836,7 +70836,7 @@
     "to": "external:testing::common.Error",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 198,
+    "line": 200,
     "column": 5
   },
   {
@@ -70844,7 +70844,7 @@
     "to": "external:testing::T",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 100,
+    "line": 102,
     "column": 37
   },
   {
@@ -70852,7 +70852,7 @@
     "to": "internal/invar/compiler::FeatureVerifier",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 101,
+    "line": 103,
     "column": 44
   },
   {
@@ -70860,7 +70860,7 @@
     "to": "internal/invar/compiler::FeatureVerifier",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 102,
+    "line": 104,
     "column": 19
   },
   {
@@ -70868,7 +70868,7 @@
     "to": "internal/invar/compiler::FeatureVerifier",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 104,
+    "line": 106,
     "column": 23
   },
   {
@@ -70876,7 +70876,7 @@
     "to": "internal/invar/feature::AffectedFeature",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 105,
+    "line": 107,
     "column": 21
   },
   {
@@ -70884,7 +70884,7 @@
     "to": "internal/invar/compiler::FeatureEntry",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 105,
+    "line": 107,
     "column": 56
   },
   {
@@ -70892,7 +70892,7 @@
     "to": "internal/invar/verifier::withoutCoveredTests",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 107,
+    "line": 109,
     "column": 12
   },
   {
@@ -70900,7 +70900,7 @@
     "to": "external:testing::common.Fatalf",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 108,
+    "line": 110,
     "column": 5
   },
   {
@@ -70908,31 +70908,15 @@
     "to": "internal/invar/verifier::withoutCoveredTests",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 110,
+    "line": 112,
     "column": 9
   },
   {
     "from": "internal/invar/verifier::TestNoDuplicateRace",
     "to": "external:testing::common.Fatal",
-    "kind": "call",
-    "file": "internal/invar/verifier/impact_test.go",
-    "line": 111,
-    "column": 5
-  },
-  {
-    "from": "internal/invar/verifier::TestNoDuplicateRace",
-    "to": "internal/invar/verifier::withoutCoveredTests",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
     "line": 113,
-    "column": 9
-  },
-  {
-    "from": "internal/invar/verifier::TestNoDuplicateRace",
-    "to": "external:testing::common.Fatal",
-    "kind": "call",
-    "file": "internal/invar/verifier/impact_test.go",
-    "line": 114,
     "column": 5
   },
   {
@@ -70940,7 +70924,7 @@
     "to": "internal/invar/verifier::withoutCoveredTests",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 117,
+    "line": 115,
     "column": 9
   },
   {
@@ -70948,7 +70932,23 @@
     "to": "external:testing::common.Fatal",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 118,
+    "line": 116,
+    "column": 5
+  },
+  {
+    "from": "internal/invar/verifier::TestNoDuplicateRace",
+    "to": "internal/invar/verifier::withoutCoveredTests",
+    "kind": "call",
+    "file": "internal/invar/verifier/impact_test.go",
+    "line": 119,
+    "column": 9
+  },
+  {
+    "from": "internal/invar/verifier::TestNoDuplicateRace",
+    "to": "external:testing::common.Fatal",
+    "kind": "call",
+    "file": "internal/invar/verifier/impact_test.go",
+    "line": 120,
     "column": 5
   },
   {
@@ -70956,7 +70956,7 @@
     "to": "external:testing::T",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 202,
+    "line": 204,
     "column": 47
   },
   {
@@ -70964,7 +70964,7 @@
     "to": "internal/invar/verifier::newExecBudget",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 203,
+    "line": 205,
     "column": 12
   },
   {
@@ -70972,7 +70972,7 @@
     "to": "internal/invar/verifier::execBudget.deduct",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 204,
+    "line": 206,
     "column": 9
   },
   {
@@ -70980,7 +70980,7 @@
     "to": "external:time::Minute",
     "kind": "value",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 204,
+    "line": 206,
     "column": 25
   },
   {
@@ -70988,7 +70988,7 @@
     "to": "internal/invar/verifier::execBudget.raceLimit",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 205,
+    "line": 207,
     "column": 21
   },
   {
@@ -70996,7 +70996,7 @@
     "to": "external:time::Minute",
     "kind": "value",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 205,
+    "line": 207,
     "column": 54
   },
   {
@@ -71004,7 +71004,7 @@
     "to": "external:testing::common.Fatalf",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 206,
+    "line": 208,
     "column": 5
   },
   {
@@ -71012,7 +71012,7 @@
     "to": "internal/invar/verifier::execBudget.raceLimit",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 208,
+    "line": 210,
     "column": 21
   },
   {
@@ -71020,7 +71020,7 @@
     "to": "external:time::Minute",
     "kind": "value",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 208,
+    "line": 210,
     "column": 56
   },
   {
@@ -71028,7 +71028,7 @@
     "to": "external:testing::common.Fatalf",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 209,
+    "line": 211,
     "column": 5
   },
   {
@@ -71036,7 +71036,7 @@
     "to": "internal/invar/verifier::newExecBudget",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 211,
+    "line": 213,
     "column": 14
   },
   {
@@ -71044,7 +71044,7 @@
     "to": "internal/invar/verifier::execBudget.raceLimit",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 211,
+    "line": 213,
     "column": 32
   },
   {
@@ -71052,7 +71052,7 @@
     "to": "external:time::Minute",
     "kind": "value",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 211,
+    "line": 213,
     "column": 65
   },
   {
@@ -71060,7 +71060,7 @@
     "to": "external:testing::common.Fatalf",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 212,
+    "line": 214,
     "column": 5
   },
   {
@@ -71068,7 +71068,7 @@
     "to": "internal/invar/verifier::execBudget.deduct",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 214,
+    "line": 216,
     "column": 9
   },
   {
@@ -71076,7 +71076,7 @@
     "to": "external:time::Minute",
     "kind": "value",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 214,
+    "line": 216,
     "column": 25
   },
   {
@@ -71084,7 +71084,7 @@
     "to": "internal/invar/verifier::execBudget.stepTimeout",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 215,
+    "line": 217,
     "column": 26
   },
   {
@@ -71092,7 +71092,7 @@
     "to": "internal/invar/verifier::execBudget.raceLimit",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 215,
+    "line": 217,
     "column": 45
   },
   {
@@ -71100,7 +71100,7 @@
     "to": "external:testing::common.Fatal",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 216,
+    "line": 218,
     "column": 5
   },
   {
@@ -72532,7 +72532,7 @@
     "to": "external:testing::T",
     "kind": "type",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 122,
+    "line": 124,
     "column": 39
   },
   {
@@ -72540,7 +72540,7 @@
     "to": "external:runtime::GOOS",
     "kind": "value",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 123,
+    "line": 125,
     "column": 13
   },
   {
@@ -72548,7 +72548,7 @@
     "to": "external:testing::common.Skip",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 124,
+    "line": 126,
     "column": 5
   },
   {
@@ -72556,7 +72556,7 @@
     "to": "external:testing::common.TempDir",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 126,
+    "line": 128,
     "column": 12
   },
   {
@@ -72564,7 +72564,7 @@
     "to": "internal/invar/verifier::runCmd",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 127,
+    "line": 129,
     "column": 12
   },
   {
@@ -72572,7 +72572,7 @@
     "to": "external:testing::common.Context",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 127,
+    "line": 129,
     "column": 21
   },
   {
@@ -72580,7 +72580,7 @@
     "to": "external:time::Millisecond",
     "kind": "value",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 127,
+    "line": 129,
     "column": 160
   },
   {
@@ -72588,7 +72588,7 @@
     "to": "external:os::Stat",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 128,
+    "line": 130,
     "column": 18
   },
   {
@@ -72596,7 +72596,7 @@
     "to": "external:path/filepath::Join",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 128,
+    "line": 130,
     "column": 32
   },
   {
@@ -72604,7 +72604,7 @@
     "to": "external:testing::common.Fatal",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 129,
+    "line": 131,
     "column": 5
   },
   {
@@ -72612,7 +72612,7 @@
     "to": "external:time::Sleep",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 131,
+    "line": 133,
     "column": 7
   },
   {
@@ -72620,7 +72620,7 @@
     "to": "external:time::Millisecond",
     "kind": "value",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 131,
+    "line": 133,
     "column": 24
   },
   {
@@ -72628,7 +72628,7 @@
     "to": "external:os::Stat",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 132,
+    "line": 134,
     "column": 18
   },
   {
@@ -72636,7 +72636,7 @@
     "to": "external:path/filepath::Join",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 132,
+    "line": 134,
     "column": 32
   },
   {
@@ -72644,7 +72644,7 @@
     "to": "external:os::IsNotExist",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 132,
+    "line": 134,
     "column": 58
   },
   {
@@ -72652,7 +72652,7 @@
     "to": "external:testing::common.Fatal",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 133,
+    "line": 135,
     "column": 5
   },
   {
@@ -72660,7 +72660,7 @@
     "to": "external:strings::Contains",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 135,
+    "line": 137,
     "column": 41
   },
   {
@@ -72668,7 +72668,7 @@
     "to": "external:testing::common.Fatalf",
     "kind": "call",
     "file": "internal/invar/verifier/impact_test.go",
-    "line": 136,
+    "line": 138,
     "column": 5
   },
   {
@@ -73636,23 +73636,7 @@
     "to": "external:strings::HasPrefix",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 130,
-    "column": 17
-  },
-  {
-    "from": "internal/invar/verifier::documentation",
-    "to": "external:strings::HasPrefix",
-    "kind": "call",
-    "file": "internal/invar/verifier/impact.go",
-    "line": 130,
-    "column": 53
-  },
-  {
-    "from": "internal/invar/verifier::documentation",
-    "to": "external:strings::HasPrefix",
-    "kind": "call",
-    "file": "internal/invar/verifier/impact.go",
-    "line": 131,
+    "line": 133,
     "column": 11
   },
   {
@@ -73660,7 +73644,23 @@
     "to": "external:strings::HasPrefix",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 131,
+    "line": 133,
+    "column": 47
+  },
+  {
+    "from": "internal/invar/verifier::documentation",
+    "to": "external:strings::HasPrefix",
+    "kind": "call",
+    "file": "internal/invar/verifier/impact.go",
+    "line": 134,
+    "column": 11
+  },
+  {
+    "from": "internal/invar/verifier::documentation",
+    "to": "external:strings::HasPrefix",
+    "kind": "call",
+    "file": "internal/invar/verifier/impact.go",
+    "line": 134,
     "column": 50
   },
   {
@@ -73668,7 +73668,7 @@
     "to": "external:strings::HasPrefix",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 132,
+    "line": 135,
     "column": 11
   },
   {
@@ -73676,7 +73676,7 @@
     "to": "external:path::Dir",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 133,
+    "line": 136,
     "column": 30
   },
   {
@@ -73684,7 +73684,7 @@
     "to": "external:strings::HasSuffix",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 133,
+    "line": 136,
     "column": 58
   },
   {
@@ -74012,7 +74012,7 @@
     "to": "internal/invar/compiler::FeatureEntry",
     "kind": "type",
     "file": "internal/invar/verifier/impact.go",
-    "line": 313,
+    "line": 316,
     "column": 35
   },
   {
@@ -74844,7 +74844,7 @@
     "to": "external:strings::TrimPrefix",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 382,
+    "line": 385,
     "column": 19
   },
   {
@@ -74852,7 +74852,7 @@
     "to": "external:strings::CutSuffix",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 383,
+    "line": 386,
     "column": 27
   },
   {
@@ -74860,7 +74860,7 @@
     "to": "external:strings::HasPrefix",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 384,
+    "line": 387,
     "column": 44
   },
   {
@@ -77516,7 +77516,7 @@
     "to": "external:context::Context",
     "kind": "type",
     "file": "internal/invar/verifier/impact.go",
-    "line": 347,
+    "line": 350,
     "column": 34
   },
   {
@@ -77524,7 +77524,7 @@
     "to": "external:os/exec::CommandContext",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 352,
+    "line": 355,
     "column": 14
   },
   {
@@ -77532,7 +77532,7 @@
     "to": "internal/invar/verifier::resolveGoBinary",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 352,
+    "line": 355,
     "column": 34
   },
   {
@@ -77540,7 +77540,7 @@
     "to": "internal/invar/fsx::EnvWithGoPath",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 354,
+    "line": 357,
     "column": 16
   },
   {
@@ -77548,7 +77548,7 @@
     "to": "external:os/exec::Cmd.Output",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 355,
+    "line": 358,
     "column": 18
   },
   {
@@ -77556,7 +77556,7 @@
     "to": "external:encoding/json::NewDecoder",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 359,
+    "line": 362,
     "column": 14
   },
   {
@@ -77564,7 +77564,7 @@
     "to": "external:bytes::NewReader",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 359,
+    "line": 362,
     "column": 31
   },
   {
@@ -77572,7 +77572,7 @@
     "to": "external:encoding/json::Decoder.Decode",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 363,
+    "line": 366,
     "column": 17
   },
   {
@@ -77580,7 +77580,7 @@
     "to": "external:io::EOF",
     "kind": "value",
     "file": "internal/invar/verifier/impact.go",
-    "line": 363,
+    "line": 366,
     "column": 43
   },
   {
@@ -77588,7 +77588,7 @@
     "to": "external:path/filepath::Rel",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 368,
+    "line": 371,
     "column": 24
   },
   {
@@ -77596,7 +77596,7 @@
     "to": "external:path/filepath::IsLocal",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 369,
+    "line": 372,
     "column": 30
   },
   {
@@ -77604,7 +77604,7 @@
     "to": "external:path/filepath::ToSlash",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 372,
+    "line": 375,
     "column": 32
   },
   {
@@ -77612,7 +77612,7 @@
     "to": "external:strings::HasPrefix",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 335,
+    "line": 338,
     "column": 16
   },
   {
@@ -77620,7 +77620,7 @@
     "to": "external:strings::TrimPrefix",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 336,
+    "line": 339,
     "column": 34
   },
   {
@@ -78036,7 +78036,7 @@
     "to": "internal/invar/feature::AffectedFeature",
     "kind": "type",
     "file": "internal/invar/verifier/impact.go",
-    "line": 389,
+    "line": 392,
     "column": 45
   },
   {
@@ -78044,7 +78044,7 @@
     "to": "internal/invar/feature::AffectedFeature",
     "kind": "type",
     "file": "internal/invar/verifier/impact.go",
-    "line": 389,
+    "line": 392,
     "column": 115
   },
   {
@@ -78052,7 +78052,7 @@
     "to": "internal/invar/verifier::matchesTestTarget",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 396,
+    "line": 399,
     "column": 7
   },
   {
@@ -78060,7 +78060,7 @@
     "to": "internal/invar/verifier::matchesTestTarget",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 405,
+    "line": 408,
     "column": 8
   },
   {
@@ -78068,7 +78068,7 @@
     "to": "internal/invar/feature::AffectedFeature",
     "kind": "type",
     "file": "internal/invar/verifier/impact.go",
-    "line": 415,
+    "line": 418,
     "column": 29
   },
   {
@@ -78076,7 +78076,7 @@
     "to": "internal/invar/verifier::testPatterns",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 419,
+    "line": 422,
     "column": 29
   },
   {
@@ -78084,7 +78084,7 @@
     "to": "external:strings::HasPrefix",
     "kind": "call",
     "file": "internal/invar/verifier/impact.go",
-    "line": 424,
+    "line": 427,
     "column": 18
   },
   {

@@ -61,6 +61,8 @@ func TestImpact(t *testing.T) {
 		{"consumer/c.go", "./consumer ./top", current},
 		{"config/c.yaml", "./consumer", current},
 		{"README.md", "", current},
+		{".noraflow/delivery.json", "", current},
+		{".noraflow/delivery.json consumer/c.go", "./consumer ./top", current},
 		{"other/o.go", "./other", current},
 		{"go.mod", "./caller ./consumer ./new ./other ./top ./ui", current},
 		{"schema.proto", "./caller ./consumer ./new ./other ./top ./ui", current},
@@ -75,7 +77,7 @@ func TestImpact(t *testing.T) {
 			}
 		})
 	}
-	for _, paths := range [][]string{nil, {"no-owner.dat"}, {"missing/pkg.go"}, {"../other/o.go"}} {
+	for _, paths := range [][]string{nil, {".noraflow/unrecognized.json"}, {".noraflow/delivery.json.bak"}, {"no-owner.dat"}, {"missing/pkg.go"}, {"../other/o.go"}} {
 		if _, err := SelectImpact(t.Context(), bundle, []string{old}, current, paths); err == nil {
 			t.Errorf("accepted %v", paths)
 		}
