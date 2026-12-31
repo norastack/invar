@@ -449,17 +449,19 @@
         },
         {
           "id": "internal/invar/cmd/verifycmd::\u003chandler@impact.go:20:9\u003e",
-          "title": "选择受影响测试",
-          "purpose": "从标准输入的 Git 路径判定 PR 验证范围",
-          "rules": "使用空字符分隔路径并核对基线",
-          "failure": "无法确定影响时阻止放行",
-          "impact": "控制增量测试范围",
-          "confidence": "medium",
+          "title": "选择 PR 受影响的测试",
+          "purpose": "根据变更文件和可信策略确定需要验证的 Go 包、关联功能及测试命令。",
+          "rules": "结合基线与当前依赖图计算影响。单独的 NoraFlow 回执按元数据处理，与它一起变更的源码仍按依赖关系选择测试。",
+          "failure": "缺少可信策略、路径列表被截断、依赖图不完整或输入没有归属时返回错误。",
+          "impact": "供 PR 检查选择单元测试、竞态测试和功能验证，回执内容由独立的交付检查验证。",
+          "confidence": "high",
           "evidence": [
-            "internal/invar/cmd/verifycmd::\u003chandler@impact.go:20:9\u003e"
+            "internal/invar/cmd/verifycmd::\u003chandler@impact.go:20:9\u003e",
+            "internal/invar/verifier::SelectImpact",
+            "internal/invar/verifier::documentation"
           ],
           "client": "codex",
-          "input": "a3889d7741c62bb92ae43b6cd971d3fd0ae7976acaa1bbbfd340d5cb86a07014"
+          "input": "2c547fe2fe6d7e0fe7948dc4be6556b1fac090a0467ca035fdd0daa0981d6d71"
         },
         {
           "id": "internal/invar/cmd/verifycmd::\u003chandler@verify.go:35:9\u003e",
@@ -798,20 +800,20 @@
       }
     ]
   },
-  "flowDigest": "5b9192a5624fd8160b6ed1e772dc2387c49045d5214d4babf03e4443cfce6624",
+  "flowDigest": "4707231b268b240dda06e87ca39b2e0ce359dec9fa1e2734fd30148722c6e001",
   "excludedFiles": [
     "internal/invar/verifier/flock_other.go",
     "internal/invar/verifier/procgroup_other.go"
   ],
   "relationDigests": {
-    ".invar/codemap/calls.json": "51404830b3762121315796cafc890f1cf7eb8e1bb1d0f17f8b26b472d722a4aa",
+    ".invar/codemap/calls.json": "714e16b070d1a6f02e484e3d646a5a56ba148858c1e48678f8c799ffd63c70a5",
     ".invar/codemap/implementations.json": "f5ea8a52c3636d292eb5141795e4398979974f7aaca02f8470c99962e154e05c",
-    ".invar/codemap/references.json": "ed57cb7f1bfbd671274bde8a5265083dd6281c730500329fa899bac1c4f8ed96"
+    ".invar/codemap/references.json": "4494faa0455274ecb2987a817a7c5f646384ebff743ee7fbf82448d9c5ab17c7"
   },
   "version": 3,
   "module": "github.com/norastack/invar",
-  "revision": "070a5e5d4d63175984ef30e433a4a54a83ddc6f6d2a551ea71ac845bd70c9e11",
-  "symbolsDigest": "7886cc90fa618aeea51825df1ca55d6815622130f7724fa941dbc28d3a4e13ee",
+  "revision": "e9467d6acb64cdd9709c1121a17c4980d74c87d4d0247189ae15f2bfdadcd605",
+  "symbolsDigest": "2df68e0c826e81d0bfe6f85cd3fa60d26020ce3ed4cf37ec9b9c618dddcd477a",
   "dependenciesDigest": "28bc318f50bad7dbdde264df39f83bef7f26cb589e1943f364694fe66e567947",
   "files": {
     "cmd/invar/main.go": {
@@ -1319,11 +1321,11 @@
       "package": "verifier_test"
     },
     "internal/invar/verifier/impact.go": {
-      "digest": "adaaeaf6c36950fe8f860057bfac51dad27a1c546f535f84fd12b2670e002c20",
+      "digest": "3dd9092432ceb74503435cc6c8b24e45f0ba7f5feac12c6346a2cb395d394298",
       "package": "verifier"
     },
     "internal/invar/verifier/impact_test.go": {
-      "digest": "dbdcf6bceb379c79d9d9eebf7c9a624a02731fddc9e750385f45c84790ba4847",
+      "digest": "1e555adbad60a27544cf8f15226ecc41fd5fe2663a94e0a17eb2ed38dc3f4bf3",
       "package": "verifier"
     },
     "internal/invar/verifier/procgroup_other.go": {

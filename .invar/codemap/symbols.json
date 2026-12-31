@@ -7193,12 +7193,12 @@
       "signature": "func sharedInput(name string) bool"
     },
     {
-      "digest": "d428361a64d8bf4af98bfbd2555c969d97ca66353414981fe08295e0bda5163c",
+      "digest": "ddfdbddf12e3d07e72dd79ed7ea395b952826ac9ecbccef207b919dd6d6ca0f3",
       "id": "internal/invar/verifier::documentation",
       "name": "documentation",
       "kind": "func",
       "line": 129,
-      "endLine": 134,
+      "endLine": 137,
       "signature": "func documentation(name string) bool"
     },
     {
@@ -7206,8 +7206,8 @@
       "id": "internal/invar/verifier::SelectImpact",
       "name": "SelectImpact",
       "kind": "func",
-      "line": 138,
-      "endLine": 311,
+      "line": 141,
+      "endLine": 314,
       "signature": "func SelectImpact(ctx context.Context, bundle *compiler.CompiledBundle, before []string, root string, changed []string) (Impact, error)"
     },
     {
@@ -7215,8 +7215,8 @@
       "id": "internal/invar/verifier::hasPRVerifier",
       "name": "hasPRVerifier",
       "kind": "func",
-      "line": 313,
-      "endLine": 320,
+      "line": 316,
+      "endLine": 323,
       "signature": "func hasPRVerifier(entry compiler.FeatureEntry) bool"
     },
     {
@@ -7224,8 +7224,8 @@
       "id": "internal/invar/verifier::testPatterns",
       "name": "testPatterns",
       "kind": "func",
-      "line": 322,
-      "endLine": 342,
+      "line": 325,
+      "endLine": 345,
       "signature": "func testPatterns(args []string) ([]string, bool, bool)"
     },
     {
@@ -7233,8 +7233,8 @@
       "id": "internal/invar/verifier::testDirectories",
       "name": "testDirectories",
       "kind": "func",
-      "line": 347,
-      "endLine": 374,
+      "line": 350,
+      "endLine": 377,
       "signature": "func testDirectories(ctx context.Context, root string, race bool) []string"
     },
     {
@@ -7242,8 +7242,8 @@
       "id": "internal/invar/verifier::matchesTestTarget",
       "name": "matchesTestTarget",
       "kind": "func",
-      "line": 378,
-      "endLine": 385,
+      "line": 381,
+      "endLine": 388,
       "signature": "func matchesTestTarget(target, dir string) bool"
     },
     {
@@ -7251,19 +7251,19 @@
       "id": "internal/invar/verifier::withoutCoveredTests",
       "name": "withoutCoveredTests",
       "kind": "func",
-      "line": 389,
-      "endLine": 441,
+      "line": 392,
+      "endLine": 444,
       "signature": "func withoutCoveredTests(affected []feature.AffectedFeature, dirs []string, tested []string, race bool) []feature.AffectedFeature"
     }
   ],
   "internal/invar/verifier/impact_test.go": [
     {
-      "digest": "51c4febe954c7f1088058eee08e802bffcabb5b40ace21be014a51882c40142b",
+      "digest": "148fa43e8dd3879bc70bf92d9905ba1eda23ef563d1fa791607cce869c41b646",
       "id": "internal/invar/verifier::TestImpact",
       "name": "TestImpact",
       "kind": "func",
       "line": 15,
-      "endLine": 86,
+      "endLine": 88,
       "signature": "func TestImpact(t *testing.T)"
     },
     {
@@ -7271,8 +7271,8 @@
       "id": "internal/invar/verifier::TestFullFeatureCoverage",
       "name": "TestFullFeatureCoverage",
       "kind": "func",
-      "line": 88,
-      "endLine": 98,
+      "line": 90,
+      "endLine": 100,
       "signature": "func TestFullFeatureCoverage(t *testing.T)"
     },
     {
@@ -7280,8 +7280,8 @@
       "id": "internal/invar/verifier::TestNoDuplicateRace",
       "name": "TestNoDuplicateRace",
       "kind": "func",
-      "line": 100,
-      "endLine": 120,
+      "line": 102,
+      "endLine": 122,
       "signature": "func TestNoDuplicateRace(t *testing.T)"
     },
     {
@@ -7289,8 +7289,8 @@
       "id": "internal/invar/verifier::TestTimeoutStopsChild",
       "name": "TestTimeoutStopsChild",
       "kind": "func",
-      "line": 122,
-      "endLine": 138,
+      "line": 124,
+      "endLine": 140,
       "signature": "func TestTimeoutStopsChild(t *testing.T)"
     },
     {
@@ -7298,8 +7298,8 @@
       "id": "internal/invar/verifier::TestIndependentInputsAndTestAssets",
       "name": "TestIndependentInputsAndTestAssets",
       "kind": "func",
-      "line": 140,
-      "endLine": 200,
+      "line": 142,
+      "endLine": 202,
       "signature": "func TestIndependentInputsAndTestAssets(t *testing.T)"
     },
     {
@@ -7307,8 +7307,8 @@
       "id": "internal/invar/verifier::TestRaceLimitRespectsCIBudget",
       "name": "TestRaceLimitRespectsCIBudget",
       "kind": "func",
-      "line": 202,
-      "endLine": 218,
+      "line": 204,
+      "endLine": 220,
       "signature": "func TestRaceLimitRespectsCIBudget(t *testing.T)"
     },
     {
@@ -7316,8 +7316,8 @@
       "id": "internal/invar/verifier::TestCoverageAcrossMultipleGoRoots",
       "name": "TestCoverageAcrossMultipleGoRoots",
       "kind": "func",
-      "line": 220,
-      "endLine": 246,
+      "line": 222,
+      "endLine": 248,
       "signature": "func TestCoverageAcrossMultipleGoRoots(t *testing.T)"
     }
   ],

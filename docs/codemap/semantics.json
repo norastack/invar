@@ -444,17 +444,19 @@
     },
     {
       "id": "internal/invar/cmd/verifycmd::\u003chandler@impact.go:20:9\u003e",
-      "title": "选择受影响测试",
-      "purpose": "从标准输入的 Git 路径判定 PR 验证范围",
-      "rules": "使用空字符分隔路径并核对基线",
-      "failure": "无法确定影响时阻止放行",
-      "impact": "控制增量测试范围",
-      "confidence": "medium",
+      "title": "选择 PR 受影响的测试",
+      "purpose": "根据变更文件和可信策略确定需要验证的 Go 包、关联功能及测试命令。",
+      "rules": "结合基线与当前依赖图计算影响。单独的 NoraFlow 回执按元数据处理，与它一起变更的源码仍按依赖关系选择测试。",
+      "failure": "缺少可信策略、路径列表被截断、依赖图不完整或输入没有归属时返回错误。",
+      "impact": "供 PR 检查选择单元测试、竞态测试和功能验证，回执内容由独立的交付检查验证。",
+      "confidence": "high",
       "evidence": [
-        "internal/invar/cmd/verifycmd::\u003chandler@impact.go:20:9\u003e"
+        "internal/invar/cmd/verifycmd::\u003chandler@impact.go:20:9\u003e",
+        "internal/invar/verifier::SelectImpact",
+        "internal/invar/verifier::documentation"
       ],
       "client": "codex",
-      "input": "a3889d7741c62bb92ae43b6cd971d3fd0ae7976acaa1bbbfd340d5cb86a07014"
+      "input": "2c547fe2fe6d7e0fe7948dc4be6556b1fac090a0467ca035fdd0daa0981d6d71"
     },
     {
       "id": "internal/invar/cmd/verifycmd::\u003chandler@verify.go:35:9\u003e",
