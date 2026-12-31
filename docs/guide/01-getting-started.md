@@ -31,15 +31,21 @@ invar --help
 
 全局持久标志 `-C, --workdir <dir>` 允许你在任意目录对目标仓库运行 Invar（默认当前工作目录）。
 
-### 17 个内置子命令与 `$PATH` 插件机制
+### 升级到 v0.2.0
 
-`invar --help` 将全部 17 个顶层命令按职责分为 5 个分组：
+在已有项目中先保留原有二进制、治理配置和已提交的地图。安装后用 `invar version` 核对版本。需要安装项目技能时先执行 `invar init --dry-run` 检查写入范围，已有地图会保留。不要用 `--force` 进行常规升级。
 
-| 分组 | 子命令（共 17 个） | 职责定位 |
+项目测试和任务验证通过后，运行一次 `invar codemap update`。旧页面的渲染方式可能变化，即使 Go 源码没有改动，离线 HTML 也可能需要更新。按照[业务说明流程](code-map.md)核对待办，执行 `invar codemap check` 和 `invar codemap semantics check`，将地图和业务说明一起提交。CI 只检查已保存的版本。回退时同时恢复旧二进制及其配套快照。
+
+### 19 个内置子命令与 `$PATH` 插件机制
+
+`invar --help` 将全部 19 个顶层命令按职责分为 5 个分组：
+
+| 分组 | 子命令（共 19 个） | 职责定位 |
 | :--- | :--- | :--- |
 | **Enforcement & Governance Gates** (6) | `init`、`guard`、`check`、`verify`、`policy`、`baseline` | 初始化 `.invar/`、T1/T2/T3 门禁、契约校验与存量基线快照 |
-| **PatternPacks & Slot Scaffolding** (3) | `blueprint`、`new`、`pack` | 多服务 Blueprint 编排、槽位脚手架生成、PatternPack 检视与同构测试 |
-| **Architecture, Conventions & Feature Inspection** (4) | `arch`、`convention`、`feature`、`rules` | T0 架构地图/Mermaid 拓扑/`arch diff`、规范卡与 Playbook、影响面与规则解释 |
+| **PatternPacks & Slot Scaffolding** (4) | `deps`、`blueprint`、`new`、`pack` | 多服务 Blueprint 编排、槽位脚手架生成、PatternPack 检视与同构测试 |
+| **Architecture, Conventions & Feature Inspection** (5) | `codemap`、`arch`、`convention`、`feature`、`rules` | T0 架构地图/Mermaid 拓扑/`arch diff`、规范卡与 Playbook、影响面与规则解释 |
 | **AI Coding Agent & IDE Integration** (2) | `ide`、`mcp` | 无损配置 `.mcp.json`/锚点/Skills/Hooks，启动 MCP Server |
 | **Other Commands** (2) | `completion`、`version` | 生成 Shell 自动补全脚本、打印版本与构建元信息 |
 
@@ -300,9 +306,9 @@ func main() {
 
 > 以上示例在 `invar new` 落盘后无需改任何模板即可直接通过 `go build ./cmd/acme-billing`；后续正式开发时，只需在 `SLOT-ADAPTER-IMPL` 中把 `stripe.Adapter` 的 `Port` 替换为 `billing.Repository` 即可消除占位 `memoryRepo`。保存后重新执行 `invar check --profile fast`，所有孤儿诊断立即清零。
 
-## 10 个内置 MCP 工具速查表
+## 11 个内置 MCP 工具速查表
 
-当你通过 `invar ide init` 配置好 `.mcp.json`（或手动运行 `invar mcp --transport streamable-http --addr 127.0.0.1:8089 --auth-token "$INVAR_MCP_TOKEN"`）后，Coding Agent 可直接调用以下 10 个确定性工具：
+当你通过 `invar ide init` 配置好 `.mcp.json`（或手动运行 `invar mcp --transport streamable-http --addr 127.0.0.1:8089 --auth-token "$INVAR_MCP_TOKEN"`）后，Coding Agent 可直接调用以下 11 个确定性工具：
 
 | MCP 工具名 | 关键参数 | 推荐调用时机 |
 | :--- | :--- | :--- |
@@ -311,6 +317,7 @@ func main() {
 | `invar_pattern_explain` | `pack`, `section` | T0：脚手架前阅读 `decisionContract`、`variants`、`actions` 与 `references` |
 | `invar_new` | `pack`, `variant`, `action`, `params`, `dryRun`, `force` | T0/T1：确定性生成脚手架并执行幂等 `wiringPatches`，返回 `fillSlots` 与 `wiringFallbacks` |
 | `invar_blueprint_apply` | `config`, `dryRun` | T0：依据 `.invar/blueprint.yaml` 初始化或扩充多服务并同步 `.invar/architecture.yaml` |
+| `invar_code_map` | `workdir`、`query`、`relation`、`direction`、`depth`、`limit` | [查 Go 声明、调用、引用和实现](code-map.md) |
 | `invar_feature_map` | `baseRef` | T0/T3：列出全部 FeatureMap 条目并基于逆向依赖图计算当前变更影响面 |
 | `invar_rules_explain` | `ruleId` | T2/T3：查询任意诊断规则 ID 的根因、修复步骤与正反代码示例 |
 | `invar_check` | `profile`, `scope`, `file` | T2/T3：执行 `edit` 单文件检查或 `fast` 全图静态检查 |
@@ -374,9 +381,9 @@ invar verify --profile task --scope full
 
 ## 本章小结
 
-- **安装与命令体系**：通过 `make install` 获取 `invar` 单二进制，覆盖 5 组 17 个子命令、`$PATH` 插件发现与 `0/1/2/3` Fail-Closed 退出码。
+- **安装与命令体系**：通过 `make install` 获取 `invar` 单二进制，覆盖 5 组 19 个子命令、`$PATH` 插件发现与 `0/1/2/3` Fail-Closed 退出码。
 - **四段式闭环**：将治理前移至 T0（读图/脚手架）→ T1（`<10ms` 写前边界）→ T2（单文件即时不变量）→ T3（全图可达性 + 行为验证 + `evidenceDigest`）。
-- **无损 IDE 接入**：`invar ide init --ide all --hooks --git-hooks` 一次打通 `.mcp.json`、锚点指令、Skills 与实时 Hooks，10 个 MCP 工具直接服务 Coding Agent。
+- **无损 IDE 接入**：`invar ide init --ide all --hooks --git-hooks` 一次打通 `.mcp.json`、锚点指令、Skills 与实时 Hooks，11 个 MCP 工具直接服务 Coding Agent。
 
 [下一章：02丨开发 Web 与 RPC 服务（HTTP / Gin / Echo / gRPC / Kratos）](02-web-service.md)
 

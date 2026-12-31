@@ -1,0 +1,73 @@
+project: invar
+change_id: add-session-semantics
+risk_level: L2
+invar_enabled: true
+draft:
+  project: invar
+  change_id: add-session-semantics
+  version: semantics-v1
+  scope: Current graph notes are optional, with no automatic analysis handoff or invalidation.
+    The user approved full initial coverage, affected-only completion, active Codex
+    or Claude Code and the local Console without credentials.
+  ids: &id001
+  - S1
+  - S2
+  - S3
+  - S4
+  criteria: &id002
+    S1: Generate deterministic per-entry work, reusing settled evidence across changes.
+    S2: The current IDE agent supplies business meaning with evidence using a validated
+      batch protocol.
+    S3: Present pending work and usable annotations in the graph and Console. Verify
+      in read-only CI.
+    S4: Exercise MiniBlog and OneX User Center, including incremental and failure
+      controls.
+acceptance:
+  project: invar
+  change_id: add-session-semantics
+  version: semantics-v1
+  scope: Current graph notes are optional, with no automatic analysis handoff or invalidation.
+    The user approved full initial coverage, affected-only completion, active Codex
+    or Claude Code and the local Console without credentials.
+  ids: *id001
+  criteria: *id002
+  authorization: implement
+  confirmed_by: Prior implementation decision recorded for add-session-semantics (semantics-v1),
+    limited to the agreed feature scope.
+prd:
+  project: invar
+  change_id: add-session-semantics
+  version: semantics-v1
+  scope: Current graph notes are optional, with no automatic analysis handoff or invalidation.
+    The user approved full initial coverage, affected-only completion, active Codex
+    or Claude Code and the local Console without credentials.
+  ids: *id001
+  criteria: *id002
+  ref: openspec/changes/add-session-semantics/proposal.md
+research:
+- project: invar
+  change_id: add-session-semantics
+  version: semantics-v1
+  ids: *id001
+  depth: R0
+  kind: local
+  evidence: design.md and original targeted validation of both consumers
+  revision: sha256:0a5a57da4d796f133537491a85f1eb4a60d724a3e7c64c812af2110a738d6fb3
+  tests: Local implementation and regression records in verification
+  limits: Local only. No external release or merge authorization.
+approval_project: invar
+approval_change_id: add-session-semantics
+approval_version: semantics-v1
+spec_approved: true
+design_approval: Prior implementation decision recorded for add-session-semantics
+  (semantics-v1), limited to the agreed feature scope.
+branch: release/invar-v0.2.0
+stage: verified
+evidence_digest: sha256:84c75db1931fba6388161fd5492d84bda7ea24eacc327a91a553e20f751459e7
+verified_snapshot: sha256:c7ec5f14c31115e2aa5cdd77335c84c35207e6bbfb725f00178dd78efc61cdbd
+ci_evidence_digest: sha256:faf44085ac7e4ea982e3e7f8c64116de73b21b55e65bc236fdd2902cfad4d435
+verification_scope: Invar v0.2.0 local candidate. Local Console, MiniBlog and User
+  Center exercised as consumers. Hosted checks are recorded on the pull request and
+  main run.
+metrics:
+  rework_rounds: 1

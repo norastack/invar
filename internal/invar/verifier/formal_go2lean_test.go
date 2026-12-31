@@ -448,6 +448,8 @@ case "$1" in
     ;;
 esac
 `)
+		// Exercise the lake fallback without picking up a working host Lean.
+		writeStubScript(t, stubDir, "lean", `exit 1`)
 		writeStubScript(t, stubDir, "lake", `echo "Lake version 5.0.0 (Lean version 4.14.0)"`)
 		t.Setenv("PATH", stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 

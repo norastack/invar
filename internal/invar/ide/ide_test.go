@@ -62,6 +62,13 @@ func TestIDEInitLosslessMergeAndIdempotency(t *testing.T) {
 		t.Fatalf("expected lossless merge of github + invar in .mcp.json, got: %s", string(mcpBytes))
 	}
 
+	for _, folder := range []string{".agents", ".claude"} {
+		skill, err := os.ReadFile(filepath.Join(tmp, folder, "skills", "invar-code-map", "SKILL.md"))
+		if err != nil || !strings.Contains(string(skill), "invar_code_map") || !strings.Contains(string(skill), "file:line") {
+			t.Fatalf("missing code map guidance: %s: %v", folder, err)
+		}
+	}
+
 	// Verify AGENTS.md preserved user header AND injected anchor markers
 	agentsMD, _ := os.ReadFile(filepath.Join(tmp, "AGENTS.md"))
 	if !strings.Contains(string(agentsMD), "Keep code clean.") || !strings.Contains(string(agentsMD), ide.MarkerBegin) {
@@ -452,5 +459,56 @@ func TestIDEInitGitHookMemFS(t *testing.T) {
 	}
 	if !strings.Contains(string(hookBytes), ide.GitHookMarkerBegin) {
 		t.Fatalf("unexpected MemFS hook content:\n%s", string(hookBytes))
+	}
+}
+
+func TestCodeMapPreservesCustomMCPAndSkill(t *testing.T) {
+	root := t.TempDir()
+	for name, want := range map[string]string{
+		".mcp.json":                              `{"mcpServers":{"invar":{"command":"my-invar","args":["mcp","--transport","stdio"]}}}`,
+		".agents/skills/invar-code-map/SKILL.md": "custom guidance",
+	} {
+		file := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(want), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ide.Init(ide.Options{TargetDir: root, TargetIDE: "codex"}); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(file); err != nil || string(b) != want {
+			t.Fatalf("changed user file %s: %v", name, err)
+		}
+	}
+}
+
+func TestIDEAnchorQuotedMarker(t *testing.T) {
+	dir := t.TempDir()
+	name := filepath.Join(dir, "AGENTS.md")
+	prefix := "See marker " + ide.MarkerBegin + " below.\r\nKeep branch and review rules here.\r\n"
+	for _, malformed := range []bool{false, true} {
+		original := prefix + ide.MarkerBegin + "\r\nold block\r\n" + ide.MarkerEnd + "\r\nAfter\r\n"
+		if malformed {
+			original += ide.MarkerBegin + "\n"
+		}
+		if err := os.WriteFile(name, []byte(original), 0644); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 2; i++ {
+			_, err := ide.Init(ide.Options{TargetDir: dir, TargetIDE: "codex"})
+			body, readErr := os.ReadFile(name)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if malformed {
+				if err == nil || string(body) != original {
+					t.Fatal("malformed anchor was rewritten")
+				}
+			} else if err != nil || !strings.HasPrefix(string(body), prefix) || !strings.HasSuffix(string(body), "After\r\n") || strings.Contains(string(body), "old block") {
+				t.Fatal("lost unrelated content", err)
+			}
+		}
 	}
 }

@@ -72,7 +72,7 @@ invar --help
 
 | 章节 | 标题 | 核心 PatternPack / Archetype | 你将掌握的能力 |
 | :--- | :--- | :--- | :--- |
-| 第 01 章 | [Invar 安装、配置与四段式工作流入门](01-getting-started.md) | `hexagonal/component`、`hexagonal/adapter` | 安装 CLI、17 个命令与退出码、`invar init`、`invar ide init`、T0–T3 闭环与 10 个 MCP 工具 |
+| 第 01 章 | [Invar 安装、配置与四段式工作流入门](01-getting-started.md) | `hexagonal/component`、`hexagonal/adapter` | 安装 CLI、19 个命令与退出码、`invar init`、`invar ide init`、T0–T3 闭环与 11 个 MCP 工具 |
 | 第 02 章 | [开发 Web 与 RPC 服务（HTTP / Gin / Echo / gRPC / Kratos）](02-web-service.md) | `service/{http,gin,echo,grpc,kratos}-resource` | 5 种传输层选型、六边形环边界、Proto 契约校验、幂等 `wiringPatches` 与 `WiringFallbacks` |
 | 第 03 章 | [用 Blueprint 声明式编排受治多服务仓库](03-multi-service-blueprint.md) | `.invar/blueprint.yaml`（8 种 Archetype） | 一份清单原子生成多二进制、Makefile/Docker/K8s 产物并自动同步 `.invar/architecture.yaml` |
 | 第 04 章 | [开发状态驱动的异步任务服务（JobServer）](04-async-job-service.md) | `worker/async-job`、`go/cmd-app` | `Pending` 有界批轮询、并发/重试状态机、杜绝静默漏注册与两阶段 LIFO 优雅退出 |
@@ -125,13 +125,14 @@ invar --help
 | `k8s/apiserver-and-crd` | 5 (3) | `hub-spoke-and-rest` | REST `/status` 隔离、禁手改生成文件、TableCell JSON 安全 |
 | `k8s/controller-and-operator` | 4 (2) | `reconcile-contract` | `Status().Patch` 隔离、Finalizer 契约、黑盒 E2E 禁 `time.Sleep` |
 
-### 4. 10 个内置 MCP 工具（供 Coding Agent 调用）
+### 4. 11 个内置 MCP 工具（供 Coding Agent 调用）
 
 | 阶段 | MCP 工具 | 对应 CLI | 核心职责 |
 | :--- | :--- | :--- | :--- |
 | T0 读图与选型 | `invar_arch_map`、`invar_convention`、`invar_pattern_explain` | `invar arch map`、`invar convention`、`invar pack explain` | 读取组件环边界、触发规范卡/Playbook 与 Pack 决策契约 |
 | 脚手架与编排 | `invar_new`、`invar_blueprint_apply` | `invar new`、`invar blueprint apply` | 槽位脚手架 + 幂等锚点装配、多服务 Blueprint 同步 |
 | T2 / T3 校验 | `invar_check`、`invar_verify` | `invar check`、`invar verify` | 静态不变量评估、代码生成漂移检查、构建与 `-race` 测试 |
+| [代码地图](code-map.md) | `invar_code_map` | `invar codemap` | 开发期只读 Git 快照，验收后更新，CI 校验 |
 | 诊断与评审 | `invar_rules_explain`、`invar_feature_map`、`invar_arch_diff` | `invar rules explain`、`invar feature`、`invar arch diff` | 规则根因解释、变更影响面分析、架构契约 Diff 摘要 |
 
 ## 推荐阅读方式

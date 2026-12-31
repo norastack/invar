@@ -1,0 +1,702 @@
+{
+  "cmd/invar": {
+    "imports": [
+      "internal/invar/cmd",
+      "internal/invar/cmd/all",
+      "internal/invar/cmd/util",
+      "internal/invar/fsx",
+      "internal/invar/runtimebundle"
+    ]
+  },
+  "conventions": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/fsx"
+    ],
+    "importedBy": [
+      "internal/invar/runtimebundle"
+    ]
+  },
+  "internal/invar/blueprint": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/fsx",
+      "internal/invar/pack",
+      "internal/invar/tpl",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/blueprintcmd",
+      "internal/invar/mcpserver"
+    ],
+    "tests": [
+      "internal/invar/blueprint/blueprint_test.go"
+    ]
+  },
+  "internal/invar/cmd": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "pkg/engine",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "cmd/invar"
+    ]
+  },
+  "internal/invar/cmd/all": {
+    "imports": [
+      "internal/invar/cmd/arch",
+      "internal/invar/cmd/baseline",
+      "internal/invar/cmd/blueprintcmd",
+      "internal/invar/cmd/checkcmd",
+      "internal/invar/cmd/completion",
+      "internal/invar/cmd/conventioncmd",
+      "internal/invar/cmd/featurecmd",
+      "internal/invar/cmd/guard",
+      "internal/invar/cmd/idecmd",
+      "internal/invar/cmd/initcmd",
+      "internal/invar/cmd/mcpcmd",
+      "internal/invar/cmd/newcmd",
+      "internal/invar/cmd/packcmd",
+      "internal/invar/cmd/policy",
+      "internal/invar/cmd/rules",
+      "internal/invar/cmd/verifycmd",
+      "internal/invar/cmd/versioncmd"
+    ],
+    "importedBy": [
+      "cmd/invar"
+    ]
+  },
+  "internal/invar/cmd/arch": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "internal/invar/compiler",
+      "internal/invar/convention/card",
+      "internal/invar/convention/check",
+      "internal/invar/workspace",
+      "pkg/engine",
+      "pkg/ir",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/baseline": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "internal/invar/compiler",
+      "internal/invar/fsx",
+      "internal/invar/workspace",
+      "pkg/engine",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/blueprintcmd": {
+    "imports": [
+      "internal/invar/blueprint",
+      "internal/invar/cmd/util",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/checkcmd": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "pkg/engine",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/completion": {
+    "imports": [
+      "internal/invar/cmd/util"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/conventioncmd": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "internal/invar/compiler",
+      "internal/invar/convention/card",
+      "internal/invar/driver/golang",
+      "internal/invar/driver/manifest",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/featurecmd": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "internal/invar/compiler",
+      "internal/invar/feature",
+      "internal/invar/workspace",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/guard": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "pkg/engine",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/idecmd": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "internal/invar/ide",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/initcmd": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "internal/invar/fsx",
+      "internal/invar/ide",
+      "pkg/engine"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/mcpcmd": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "internal/invar/mcpserver",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/newcmd": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "internal/invar/pack",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/packcmd": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "internal/invar/compiler",
+      "internal/invar/fsx",
+      "internal/invar/pack",
+      "internal/invar/workspace",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ],
+    "tests": [
+      "internal/invar/cmd/packcmd/deps_test.go"
+    ]
+  },
+  "internal/invar/cmd/policy": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "internal/invar/workspace",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/rules": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all",
+      "internal/invar/mcpserver"
+    ]
+  },
+  "internal/invar/cmd/util": {
+    "imports": [
+      "pkg/engine",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "cmd/invar",
+      "internal/invar/cmd",
+      "internal/invar/cmd/arch",
+      "internal/invar/cmd/baseline",
+      "internal/invar/cmd/blueprintcmd",
+      "internal/invar/cmd/checkcmd",
+      "internal/invar/cmd/completion",
+      "internal/invar/cmd/conventioncmd",
+      "internal/invar/cmd/featurecmd",
+      "internal/invar/cmd/guard",
+      "internal/invar/cmd/idecmd",
+      "internal/invar/cmd/initcmd",
+      "internal/invar/cmd/mcpcmd",
+      "internal/invar/cmd/newcmd",
+      "internal/invar/cmd/packcmd",
+      "internal/invar/cmd/policy",
+      "internal/invar/cmd/rules",
+      "internal/invar/cmd/verifycmd",
+      "internal/invar/cmd/versioncmd",
+      "internal/invar/mcpserver"
+    ]
+  },
+  "internal/invar/cmd/verifycmd": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "internal/invar/verifier",
+      "pkg/engine",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/cmd/versioncmd": {
+    "imports": [
+      "internal/invar/cmd/util",
+      "internal/invar/version"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/all"
+    ]
+  },
+  "internal/invar/compiler": {
+    "imports": [
+      "internal/invar/fsx",
+      "internal/invar/tpl",
+      "internal/invar/workspace",
+      "pkg/ir",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "conventions",
+      "internal/invar/blueprint",
+      "internal/invar/cmd/arch",
+      "internal/invar/cmd/baseline",
+      "internal/invar/cmd/conventioncmd",
+      "internal/invar/cmd/featurecmd",
+      "internal/invar/cmd/packcmd",
+      "internal/invar/convention/card",
+      "internal/invar/convention/check",
+      "internal/invar/convention/check/archetype",
+      "internal/invar/convention/check/graph",
+      "internal/invar/driver/golang",
+      "internal/invar/driver/manifest",
+      "internal/invar/feature",
+      "internal/invar/pack",
+      "internal/invar/runtimebundle",
+      "internal/invar/verifier",
+      "packs",
+      "pkg/engine"
+    ],
+    "tests": [
+      "internal/invar/compiler/compiler_test.go",
+      "internal/invar/compiler/provider_test.go"
+    ]
+  },
+  "internal/invar/convention/card": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/convention/check",
+      "internal/invar/fsx"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/arch",
+      "internal/invar/cmd/conventioncmd",
+      "internal/invar/mcpserver"
+    ],
+    "tests": [
+      "internal/invar/convention/card/card_test.go",
+      "internal/invar/convention/card/knowledge_test.go"
+    ]
+  },
+  "internal/invar/convention/check": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/tpl",
+      "internal/invar/workspace",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/arch",
+      "internal/invar/convention/card",
+      "internal/invar/convention/check/archetype",
+      "internal/invar/convention/check/graph",
+      "internal/invar/driver/golang",
+      "internal/invar/driver/manifest",
+      "internal/invar/feature",
+      "internal/invar/mcpserver",
+      "internal/invar/verifier",
+      "pkg/engine"
+    ],
+    "tests": [
+      "internal/invar/convention/check/ring_test.go"
+    ]
+  },
+  "internal/invar/convention/check/archetype": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/convention/check",
+      "internal/invar/fsx",
+      "internal/invar/tpl",
+      "pkg/ir",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "pkg/engine"
+    ]
+  },
+  "internal/invar/convention/check/graph": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/convention/check",
+      "pkg/ir",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "pkg/engine"
+    ],
+    "tests": [
+      "internal/invar/convention/check/graph/graph_test.go"
+    ]
+  },
+  "internal/invar/driver/external": {
+    "imports": [
+      "pkg/ir",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "pkg/engine"
+    ]
+  },
+  "internal/invar/driver/golang": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/convention/check",
+      "internal/invar/fsx",
+      "pkg/ir",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/conventioncmd",
+      "internal/invar/pack",
+      "internal/invar/verifier",
+      "pkg/engine"
+    ],
+    "tests": [
+      "internal/invar/driver/golang/driver_test.go",
+      "internal/invar/driver/golang/modules_test.go"
+    ]
+  },
+  "internal/invar/driver/manifest": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/convention/check",
+      "pkg/ir",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/conventioncmd",
+      "pkg/engine"
+    ],
+    "tests": [
+      "internal/invar/driver/manifest/driver_test.go",
+      "internal/invar/driver/manifest/proto_test.go"
+    ]
+  },
+  "internal/invar/feature": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/convention/check",
+      "pkg/ir"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/featurecmd",
+      "internal/invar/mcpserver",
+      "internal/invar/verifier"
+    ]
+  },
+  "internal/invar/fsx": {
+    "importedBy": [
+      "cmd/invar",
+      "conventions",
+      "internal/invar/blueprint",
+      "internal/invar/cmd/baseline",
+      "internal/invar/cmd/initcmd",
+      "internal/invar/cmd/packcmd",
+      "internal/invar/compiler",
+      "internal/invar/convention/card",
+      "internal/invar/convention/check/archetype",
+      "internal/invar/driver/golang",
+      "internal/invar/ide",
+      "internal/invar/pack",
+      "internal/invar/verifier",
+      "internal/invar/workspace",
+      "packs",
+      "pkg/engine"
+    ],
+    "tests": [
+      "internal/invar/fsx/wiring_test.go"
+    ]
+  },
+  "internal/invar/ide": {
+    "imports": [
+      "internal/invar/fsx"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/idecmd",
+      "internal/invar/cmd/initcmd"
+    ],
+    "tests": [
+      "internal/invar/ide/ide_test.go"
+    ]
+  },
+  "internal/invar/mcpserver": {
+    "imports": [
+      "internal/invar/blueprint",
+      "internal/invar/cmd/rules",
+      "internal/invar/cmd/util",
+      "internal/invar/convention/card",
+      "internal/invar/convention/check",
+      "internal/invar/feature",
+      "internal/invar/pack",
+      "internal/invar/version",
+      "internal/invar/workspace",
+      "pkg/engine"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/mcpcmd"
+    ],
+    "tests": [
+      "internal/invar/mcpserver/codemap_test.go",
+      "internal/invar/mcpserver/provider_test.go",
+      "internal/invar/mcpserver/server_test.go"
+    ]
+  },
+  "internal/invar/pack": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/driver/golang",
+      "internal/invar/fsx",
+      "internal/invar/runtimebundle",
+      "internal/invar/tpl",
+      "internal/invar/verifier",
+      "internal/invar/workspace",
+      "pkg/engine",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/blueprint",
+      "internal/invar/cmd/newcmd",
+      "internal/invar/cmd/packcmd",
+      "internal/invar/mcpserver"
+    ],
+    "tests": [
+      "internal/invar/pack/foundation_test.go",
+      "internal/invar/pack/pack_test.go",
+      "internal/invar/pack/providers_test.go"
+    ]
+  },
+  "internal/invar/runtimebundle": {
+    "imports": [
+      "conventions",
+      "internal/invar/compiler",
+      "internal/invar/verifier",
+      "packs",
+      "pkg/engine"
+    ],
+    "importedBy": [
+      "cmd/invar",
+      "internal/invar/pack"
+    ]
+  },
+  "internal/invar/tpl": {
+    "importedBy": [
+      "internal/invar/blueprint",
+      "internal/invar/compiler",
+      "internal/invar/convention/check",
+      "internal/invar/convention/check/archetype",
+      "internal/invar/pack"
+    ]
+  },
+  "internal/invar/verifier": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/convention/check",
+      "internal/invar/driver/golang",
+      "internal/invar/feature",
+      "internal/invar/fsx",
+      "internal/invar/workspace",
+      "pkg/ir",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/verifycmd",
+      "internal/invar/pack",
+      "internal/invar/runtimebundle"
+    ],
+    "tests": [
+      "internal/invar/verifier/e2e_async_mq_test.go",
+      "internal/invar/verifier/e2e_cli_test.go",
+      "internal/invar/verifier/e2e_controller_test.go",
+      "internal/invar/verifier/e2e_grpc_test.go",
+      "internal/invar/verifier/e2e_kratos_test.go",
+      "internal/invar/verifier/e2e_web_frameworks_test.go",
+      "internal/invar/verifier/formal_go2lean_test.go",
+      "internal/invar/verifier/impact_test.go",
+      "internal/invar/verifier/resource_gate_test.go"
+    ]
+  },
+  "internal/invar/version": {
+    "importedBy": [
+      "internal/invar/cmd/versioncmd",
+      "internal/invar/mcpserver",
+      "pkg/engine"
+    ]
+  },
+  "internal/invar/workspace": {
+    "imports": [
+      "internal/invar/fsx"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/arch",
+      "internal/invar/cmd/baseline",
+      "internal/invar/cmd/featurecmd",
+      "internal/invar/cmd/packcmd",
+      "internal/invar/cmd/policy",
+      "internal/invar/compiler",
+      "internal/invar/convention/check",
+      "internal/invar/mcpserver",
+      "internal/invar/pack",
+      "internal/invar/verifier",
+      "pkg/engine"
+    ],
+    "tests": [
+      "internal/invar/workspace/git_test.go"
+    ]
+  },
+  "packs": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/fsx"
+    ],
+    "importedBy": [
+      "internal/invar/runtimebundle"
+    ]
+  },
+  "pkg/engine": {
+    "imports": [
+      "internal/invar/compiler",
+      "internal/invar/convention/check",
+      "internal/invar/convention/check/archetype",
+      "internal/invar/convention/check/graph",
+      "internal/invar/driver/external",
+      "internal/invar/driver/golang",
+      "internal/invar/driver/manifest",
+      "internal/invar/fsx",
+      "internal/invar/version",
+      "internal/invar/workspace",
+      "pkg/ir",
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd",
+      "internal/invar/cmd/arch",
+      "internal/invar/cmd/baseline",
+      "internal/invar/cmd/checkcmd",
+      "internal/invar/cmd/guard",
+      "internal/invar/cmd/initcmd",
+      "internal/invar/cmd/util",
+      "internal/invar/cmd/verifycmd",
+      "internal/invar/mcpserver",
+      "internal/invar/pack",
+      "internal/invar/runtimebundle"
+    ],
+    "tests": [
+      "pkg/engine/capabilities_test.go",
+      "pkg/engine/codemap_graph_test.go",
+      "pkg/engine/codemap_large_test.go",
+      "pkg/engine/codemap_relations_test.go",
+      "pkg/engine/codemap_semantics_test.go",
+      "pkg/engine/codemap_test.go",
+      "pkg/engine/engine_test.go",
+      "pkg/engine/formal_go2lean_test.go",
+      "pkg/engine/gate_budget_test.go"
+    ]
+  },
+  "pkg/ir": {
+    "imports": [
+      "pkg/report"
+    ],
+    "importedBy": [
+      "internal/invar/cmd/arch",
+      "internal/invar/compiler",
+      "internal/invar/convention/check/archetype",
+      "internal/invar/convention/check/graph",
+      "internal/invar/driver/external",
+      "internal/invar/driver/golang",
+      "internal/invar/driver/manifest",
+      "internal/invar/feature",
+      "internal/invar/verifier",
+      "pkg/engine"
+    ]
+  },
+  "pkg/report": {
+    "importedBy": [
+      "internal/invar/blueprint",
+      "internal/invar/cmd",
+      "internal/invar/cmd/arch",
+      "internal/invar/cmd/baseline",
+      "internal/invar/cmd/blueprintcmd",
+      "internal/invar/cmd/checkcmd",
+      "internal/invar/cmd/conventioncmd",
+      "internal/invar/cmd/featurecmd",
+      "internal/invar/cmd/guard",
+      "internal/invar/cmd/idecmd",
+      "internal/invar/cmd/mcpcmd",
+      "internal/invar/cmd/newcmd",
+      "internal/invar/cmd/packcmd",
+      "internal/invar/cmd/policy",
+      "internal/invar/cmd/rules",
+      "internal/invar/cmd/util",
+      "internal/invar/cmd/verifycmd",
+      "internal/invar/compiler",
+      "internal/invar/convention/check",
+      "internal/invar/convention/check/archetype",
+      "internal/invar/convention/check/graph",
+      "internal/invar/driver/external",
+      "internal/invar/driver/golang",
+      "internal/invar/driver/manifest",
+      "internal/invar/pack",
+      "internal/invar/verifier",
+      "pkg/engine",
+      "pkg/ir"
+    ],
+    "tests": [
+      "pkg/report/report_test.go"
+    ]
+  }
+}

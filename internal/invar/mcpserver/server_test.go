@@ -82,10 +82,10 @@ spec:
 		BearerToken: "secret-token-123",
 	})
 
-	// 1. Verify deterministic sorted 10-tool registry
+	// 1. Verify deterministic sorted 13-tool registry
 	tools := srv.Tools()
-	if len(tools) != 10 {
-		t.Fatalf("expected 10 MCP tools, got %d", len(tools))
+	if len(tools) != 13 {
+		t.Fatalf("expected 13 MCP tools, got %d", len(tools))
 	}
 	if tools[0].Name != "invar_arch_diff" || tools[1].Name != "invar_arch_map" || tools[2].Name != "invar_blueprint_apply" {
 		t.Fatalf("tools not sorted alphabetically: %s, %s, %s", tools[0].Name, tools[1].Name, tools[2].Name)

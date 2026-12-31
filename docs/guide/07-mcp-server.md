@@ -269,7 +269,7 @@ invar mcp --transport stdio
 invar mcp --transport streamable-http --addr 127.0.0.1:8089 --auth-token dev-secret
 ```
 
-`invar mcp` 通过确定性排序注册表暴露了 **10 个内置治理工具**（定义于 `internal/invar/mcpserver/server.go`）：
+`invar mcp` 通过确定性排序注册表暴露了 **13 个内置治理工具**（定义于 `internal/invar/mcpserver/server.go`）：
 
 | 编号 | 工具名 | 治理阶段 | 核心用途 |
 | :--- | :--- | :--- | :--- |
@@ -277,12 +277,15 @@ invar mcp --transport streamable-http --addr 127.0.0.1:8089 --auth-token dev-sec
 | 2 | `invar_arch_map` | T0 | 查询目标目录所属组件/环边界、受限 SDK、绑定 Pack 与自动触发的规范卡 |
 | 3 | `invar_blueprint_apply` | T0 / Bootstrap | 从 `.invar/blueprint.yaml` 初始化或扩展多服务并同步 `architecture.yaml` |
 | 4 | `invar_check` | T2 / T3 | 运行 `edit` 单文件或 `fast` 全图静态架构与语义门禁 |
-| 5 | `invar_convention` | T0 | 读取规范卡总览（`overview`）、指定卡片或按需展开深度 Playbook |
-| 6 | `invar_feature_map` | T0 / T3 | 列出 FeatureMap 并根据 Git Diff 计算受影响的业务特性与验证器 |
-| 7 | `invar_new` | T0 / T1 | 确定性脚手架生成（支持 `variant` / `action`）并应用幂等 `wiringPatches` |
-| 8 | `invar_pattern_explain` | T0 | 查验 PatternPack 的 `decisionContract`、槽位、受保护骨架与参考手册 |
-| 9 | `invar_rules_explain` | T2 / T3 | 按规则 ID 查询根因、修复步骤与代码示例 |
-| 10 | `invar_verify` | T3 | 执行静态门禁 + codegen 漂移检查 + 受影响构建/测试并封装 `evidenceDigest` |
+| 5 | `invar_code_entries` | T0 | 检索静态注册入口及精确符号 ID |
+| 6 | `invar_code_map` | T0 / T2 | [按工作树双向追踪调用、引用与实现](code-map.md) |
+| 7 | `invar_code_semantics` | T0 / T3 | 按入口读取业务语义待办、已核对说明和证据位置 |
+| 8 | `invar_convention` | T0 | 读取规范卡总览（`overview`）、指定卡片或按需展开深度 Playbook |
+| 9 | `invar_feature_map` | T0 / T3 | 列出 FeatureMap 并根据 Git Diff 计算受影响的业务特性与验证器 |
+| 10 | `invar_new` | T0 / T1 | 确定性脚手架生成（支持 `variant` / `action`）并应用幂等 `wiringPatches` |
+| 11 | `invar_pattern_explain` | T0 | 查验 PatternPack 的 `decisionContract`、槽位、受保护骨架与参考手册 |
+| 12 | `invar_rules_explain` | T2 / T3 | 按规则 ID 查询根因、修复步骤与代码示例 |
+| 13 | `invar_verify` | T3 | 执行静态门禁 + codegen 漂移检查 + 受影响构建/测试并封装 `evidenceDigest` |
 
 ### 6.1 一键无损配置 Claude Code / Cursor / Codex
 
@@ -339,7 +342,7 @@ printf '%s\n' \
 ```
 
 预期现象：
-- 第一组命令输出**恰好两行**纯 JSON（`id: 1` 与 `id: 2`，无 `id` 的通知不产生任何输出），`tools` 数组按字母序列出全部 10 个工具。
+- 第一组命令输出**恰好两行**纯 JSON（`id: 1` 与 `id: 2`，无 `id` 的通知不产生任何输出），`tools` 数组按字母序列出全部 13 个工具。
 - 第二组命令中 `id: 1` 返回 `"isError": false` 与规则详情；`id: 2` 返回 `"isError": true` 与 `"unknown rule ID \"NON_EXISTENT\""`（而非 JSON-RPC 协议错误）。
 
 验证 Streamable HTTP 与 Bearer 鉴权同样只需 `curl`：

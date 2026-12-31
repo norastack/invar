@@ -1,6 +1,6 @@
 // Package mcpserver implements a pure-stdlib Model Context Protocol (MCP) JSON-RPC 2.0
 // server supporting stdio, streamable-http, and sse transports with optional Bearer
-// authentication and a deterministically sorted 9-tool governance registry.
+// authentication and a deterministically sorted governance registry.
 package mcpserver
 
 import (
@@ -722,6 +722,7 @@ func (s *Server) registerBuiltinTools() {
 		},
 	})
 
+	s.registerCodeMap()
 	s.finalizeRegistry()
 }
 

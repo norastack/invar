@@ -48,6 +48,8 @@ case "$1" in
 esac
 `)
 	writeExecStub(t, stubDir, "lake", `echo "Lake version 5.0.0 (Lean version 4.14.0)"`)
+	// Exercise the preferred probe even on hosts without Lean installed.
+	writeExecStub(t, stubDir, "lean", `echo "Lean version 4.14.0"`)
 	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	writeFile("go.mod", "module example.com/formal-e2e\n\ngo 1.24\n")
@@ -233,7 +235,7 @@ spec:
 	}
 
 	// 4. Changing Lean toolchain version alters BOTH toolchainDigest and evidenceDigest!
-	writeExecStub(t, stubDir, "lake", `echo "Lake version 5.2.0 (Lean version 4.16.0)"`)
+	writeExecStub(t, stubDir, "lean", `echo "Lean version 4.16.0"`)
 	repCI2 := eng.Check(ctx, engine.CheckRequest{
 		WorkspaceDir: repo,
 		Profile:      "ci",

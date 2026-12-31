@@ -10,6 +10,8 @@ import (
 
 	cmdutil "github.com/norastack/invar/internal/invar/cmd/util"
 	"github.com/norastack/invar/internal/invar/fsx"
+	"github.com/norastack/invar/internal/invar/ide"
+	"github.com/norastack/invar/pkg/engine"
 )
 
 func init() {
@@ -24,7 +26,7 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Initialize a deterministic .invar/ governance directory",
+		Short: "Initialize .invar/ and create the first versioned Go Code Map",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			workDir := f.WorkDir()
 			wsFS, err := fsx.NewOsFS(workDir)
@@ -42,12 +44,24 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 				return err
 			}
 
+			// Reattaching an already governed repository must not introduce new
+			// starter policies or replace its architecture and feature definitions.
+			configured, err := wsFS.Exists(".invar/config.yaml")
+			if err != nil {
+				return err
+			}
+			if configured && !force {
+				files = nil
+			}
 			for _, item := range files {
 				if _, err := fm.WriteManaged(item.path, []byte(item.content), false); err != nil {
 					return err
 				}
 			}
 
+			if err := ide.InstallMapSkills(fm); err != nil {
+				return err
+			}
 			prefix := ""
 			if dryRun {
 				prefix = "[dry-run] "
@@ -55,6 +69,35 @@ func NewCommand(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 			for _, op := range fm.Ops() {
 				fmt.Fprintf(ioStreams.Out, "%s%-9s %s\n", prefix, op.Kind, op.Path)
 			}
+			exists, err := wsFS.Exists(engine.CodeMapIndex)
+			if err != nil {
+				return err
+			}
+			if exists {
+				fmt.Fprintln(ioStreams.Out, prefix+"Code Map: keeping existing snapshot; run invar codemap update after validation")
+				if !dryRun {
+					p, err := engine.PlanSemantics(cmd.Context(), workDir, "", 1)
+					if err != nil {
+						fmt.Fprintf(ioStreams.Out, "Semantic inventory unavailable: %v\n", err)
+					} else if p.Pending > 0 {
+						fmt.Fprintf(ioStreams.Out, "Agent continuation: %d pending. Resume the invar-code-map skill with invar codemap semantics plan.\n", p.Pending)
+					}
+				}
+				return nil
+			}
+			if dryRun {
+				fmt.Fprintln(ioStreams.Out, "[dry-run] Code Map: create .invar/codemap/ and docs/codemap/index.html")
+				return nil
+			}
+			result, err := engine.UpdateCodeMap(cmd.Context(), workDir)
+			if err != nil {
+				return fmt.Errorf("configuration retained; run invar codemap update to retry: %w", err)
+			}
+			fmt.Fprintf(ioStreams.Out, "Code Map: %s (%d Go files)\n", engine.CodeMapIndex, result.Files)
+			if result.Pending > 0 {
+				fmt.Fprintf(ioStreams.Out, "Agent continuation: %d business entries pending. Read the invar-code-map skill now. In the current Codex or Claude Code session run invar codemap semantics plan, review sources and apply all pending batches before reporting completion. No standalone model call.\n", result.Pending)
+			}
+			fmt.Fprintln(ioStreams.Out, "Review and version .invar/codemap/ and docs/codemap/index.html with your code.")
 			return nil
 		},
 	}

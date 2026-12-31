@@ -1,0 +1,378 @@
+[
+  {
+    "from": "internal/invar/cmd/util::Factory",
+    "to": "internal/invar/cmd::lazyFactory",
+    "kind": "pointer",
+    "file": "internal/invar/cmd/cmd.go",
+    "line": 50,
+    "column": 6
+  },
+  {
+    "from": "internal/invar/cmd/util::Factory",
+    "to": "internal/invar/cmd/util::defaultFactory",
+    "kind": "pointer",
+    "file": "internal/invar/cmd/util/registry.go",
+    "line": 49,
+    "column": 6
+  },
+  {
+    "from": "internal/invar/cmd/util::Factory.Engine",
+    "to": "internal/invar/cmd::lazyFactory.Engine",
+    "kind": "method",
+    "file": "internal/invar/cmd/cmd.go",
+    "line": 55,
+    "column": 23,
+    "via": "internal/invar/cmd::lazyFactory"
+  },
+  {
+    "from": "internal/invar/cmd/util::Factory.Engine",
+    "to": "internal/invar/cmd/util::defaultFactory.Engine",
+    "kind": "method",
+    "file": "internal/invar/cmd/util/registry.go",
+    "line": 62,
+    "column": 26,
+    "via": "internal/invar/cmd/util::defaultFactory"
+  },
+  {
+    "from": "internal/invar/cmd/util::Factory.WorkDir",
+    "to": "internal/invar/cmd::lazyFactory.WorkDir",
+    "kind": "method",
+    "file": "internal/invar/cmd/cmd.go",
+    "line": 56,
+    "column": 23,
+    "via": "internal/invar/cmd::lazyFactory"
+  },
+  {
+    "from": "internal/invar/cmd/util::Factory.WorkDir",
+    "to": "internal/invar/cmd/util::defaultFactory.WorkDir",
+    "kind": "method",
+    "file": "internal/invar/cmd/util/registry.go",
+    "line": 63,
+    "column": 26,
+    "via": "internal/invar/cmd/util::defaultFactory"
+  },
+  {
+    "from": "internal/invar/fsx::FS",
+    "to": "internal/invar/fsx::OsFS",
+    "kind": "pointer",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 196,
+    "column": 6
+  },
+  {
+    "from": "internal/invar/fsx::FS",
+    "to": "internal/invar/fsx::MemFS",
+    "kind": "pointer",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 301,
+    "column": 6
+  },
+  {
+    "from": "internal/invar/fsx::FS",
+    "to": "internal/invar/fsx::OverlayFS",
+    "kind": "pointer",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 312,
+    "column": 6
+  },
+  {
+    "from": "internal/invar/fsx::FS.Exists",
+    "to": "internal/invar/fsx::OsFS.Exists",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 255,
+    "column": 16,
+    "via": "internal/invar/fsx::OsFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.Exists",
+    "to": "internal/invar/fsx::MemFS.Exists",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 367,
+    "column": 17,
+    "via": "internal/invar/fsx::MemFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.Exists",
+    "to": "internal/invar/fsx::OverlayFS.Exists",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 511,
+    "column": 21,
+    "via": "internal/invar/fsx::OverlayFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.MkdirAll",
+    "to": "internal/invar/fsx::OsFS.MkdirAll",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 247,
+    "column": 16,
+    "via": "internal/invar/fsx::OsFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.MkdirAll",
+    "to": "internal/invar/fsx::MemFS.MkdirAll",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 362,
+    "column": 17,
+    "via": "internal/invar/fsx::MemFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.MkdirAll",
+    "to": "internal/invar/fsx::OverlayFS.MkdirAll",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 507,
+    "column": 21,
+    "via": "internal/invar/fsx::OverlayFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.ReadFile",
+    "to": "internal/invar/fsx::OsFS.ReadFile",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 220,
+    "column": 16,
+    "via": "internal/invar/fsx::OsFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.ReadFile",
+    "to": "internal/invar/fsx::MemFS.ReadFile",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 333,
+    "column": 17,
+    "via": "internal/invar/fsx::MemFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.ReadFile",
+    "to": "internal/invar/fsx::OverlayFS.ReadFile",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 496,
+    "column": 21,
+    "via": "internal/invar/fsx::OverlayFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.WalkFiles",
+    "to": "internal/invar/fsx::OsFS.WalkFiles",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 270,
+    "column": 16,
+    "via": "internal/invar/fsx::OsFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.WalkFiles",
+    "to": "internal/invar/fsx::MemFS.WalkFiles",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 386,
+    "column": 17,
+    "via": "internal/invar/fsx::MemFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.WalkFiles",
+    "to": "internal/invar/fsx::OverlayFS.WalkFiles",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 519,
+    "column": 21,
+    "via": "internal/invar/fsx::OverlayFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.WriteFile",
+    "to": "internal/invar/fsx::OsFS.WriteFile",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 228,
+    "column": 16,
+    "via": "internal/invar/fsx::OsFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.WriteFile",
+    "to": "internal/invar/fsx::MemFS.WriteFile",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 349,
+    "column": 17,
+    "via": "internal/invar/fsx::MemFS"
+  },
+  {
+    "from": "internal/invar/fsx::FS.WriteFile",
+    "to": "internal/invar/fsx::OverlayFS.WriteFile",
+    "kind": "method",
+    "file": "internal/invar/fsx/fsx.go",
+    "line": 503,
+    "column": 21,
+    "via": "internal/invar/fsx::OverlayFS"
+  },
+  {
+    "from": "internal/invar/verifier::go2leanRunner",
+    "to": "internal/invar/verifier::osGo2LeanRunner",
+    "kind": "value",
+    "file": "internal/invar/verifier/formal_go2lean.go",
+    "line": 47,
+    "column": 6
+  },
+  {
+    "from": "internal/invar/verifier::go2leanRunner.LookPath",
+    "to": "internal/invar/verifier::osGo2LeanRunner.LookPath",
+    "kind": "method",
+    "file": "internal/invar/verifier/formal_go2lean.go",
+    "line": 49,
+    "column": 24,
+    "via": "internal/invar/verifier::osGo2LeanRunner"
+  },
+  {
+    "from": "internal/invar/verifier::go2leanRunner.RunStep",
+    "to": "internal/invar/verifier::osGo2LeanRunner.RunStep",
+    "kind": "method",
+    "file": "internal/invar/verifier/formal_go2lean.go",
+    "line": 57,
+    "column": 24,
+    "via": "internal/invar/verifier::osGo2LeanRunner"
+  },
+  {
+    "from": "internal/invar/verifier::hostProbe",
+    "to": "internal/invar/verifier::linuxProcProbe",
+    "kind": "value",
+    "file": "internal/invar/verifier/resource_gate.go",
+    "line": 51,
+    "column": 6
+  },
+  {
+    "from": "internal/invar/verifier::hostProbe",
+    "to": "internal/invar/verifier::stubHostProbe",
+    "kind": "pointer",
+    "file": "internal/invar/verifier/resource_gate_test.go",
+    "line": 13,
+    "column": 6
+  },
+  {
+    "from": "internal/invar/verifier::hostProbe.snapshot",
+    "to": "internal/invar/verifier::linuxProcProbe.snapshot",
+    "kind": "method",
+    "file": "internal/invar/verifier/resource_gate.go",
+    "line": 53,
+    "column": 23,
+    "via": "internal/invar/verifier::linuxProcProbe"
+  },
+  {
+    "from": "internal/invar/verifier::hostProbe.snapshot",
+    "to": "internal/invar/verifier::stubHostProbe.snapshot",
+    "kind": "method",
+    "file": "internal/invar/verifier/resource_gate_test.go",
+    "line": 19,
+    "column": 25,
+    "via": "internal/invar/verifier::stubHostProbe"
+  },
+  {
+    "from": "pkg/ir::LanguageDriver",
+    "to": "internal/invar/driver/external::Driver",
+    "kind": "pointer",
+    "file": "internal/invar/driver/external/driver.go",
+    "line": 23,
+    "column": 6
+  },
+  {
+    "from": "pkg/ir::LanguageDriver",
+    "to": "internal/invar/driver/golang::Driver",
+    "kind": "pointer",
+    "file": "internal/invar/driver/golang/driver.go",
+    "line": 33,
+    "column": 6
+  },
+  {
+    "from": "pkg/ir::LanguageDriver",
+    "to": "internal/invar/driver/manifest::Driver",
+    "kind": "pointer",
+    "file": "internal/invar/driver/manifest/driver.go",
+    "line": 25,
+    "column": 6
+  },
+  {
+    "from": "pkg/ir::LanguageDriver.BuildGraph",
+    "to": "internal/invar/driver/external::Driver.BuildGraph",
+    "kind": "method",
+    "file": "internal/invar/driver/external/driver.go",
+    "line": 65,
+    "column": 18,
+    "via": "internal/invar/driver/external::Driver"
+  },
+  {
+    "from": "pkg/ir::LanguageDriver.BuildGraph",
+    "to": "internal/invar/driver/golang::Driver.BuildGraph",
+    "kind": "method",
+    "file": "internal/invar/driver/golang/driver.go",
+    "line": 45,
+    "column": 18,
+    "via": "internal/invar/driver/golang::Driver"
+  },
+  {
+    "from": "pkg/ir::LanguageDriver.BuildGraph",
+    "to": "internal/invar/driver/manifest::Driver.BuildGraph",
+    "kind": "method",
+    "file": "internal/invar/driver/manifest/driver.go",
+    "line": 34,
+    "column": 18,
+    "via": "internal/invar/driver/manifest::Driver"
+  },
+  {
+    "from": "pkg/ir::LanguageDriver.Language",
+    "to": "internal/invar/driver/external::Driver.Language",
+    "kind": "method",
+    "file": "internal/invar/driver/external/driver.go",
+    "line": 38,
+    "column": 18,
+    "via": "internal/invar/driver/external::Driver"
+  },
+  {
+    "from": "pkg/ir::LanguageDriver.Language",
+    "to": "internal/invar/driver/golang::Driver.Language",
+    "kind": "method",
+    "file": "internal/invar/driver/golang/driver.go",
+    "line": 42,
+    "column": 18,
+    "via": "internal/invar/driver/golang::Driver"
+  },
+  {
+    "from": "pkg/ir::LanguageDriver.Language",
+    "to": "internal/invar/driver/manifest::Driver.Language",
+    "kind": "method",
+    "file": "internal/invar/driver/manifest/driver.go",
+    "line": 32,
+    "column": 18,
+    "via": "internal/invar/driver/manifest::Driver"
+  },
+  {
+    "from": "pkg/ir::LanguageDriver.RunSemanticChecks",
+    "to": "internal/invar/driver/external::Driver.RunSemanticChecks",
+    "kind": "method",
+    "file": "internal/invar/driver/external/driver.go",
+    "line": 123,
+    "column": 18,
+    "via": "internal/invar/driver/external::Driver"
+  },
+  {
+    "from": "pkg/ir::LanguageDriver.RunSemanticChecks",
+    "to": "internal/invar/driver/golang::Driver.RunSemanticChecks",
+    "kind": "method",
+    "file": "internal/invar/driver/golang/semantic.go",
+    "line": 54,
+    "column": 18,
+    "via": "internal/invar/driver/golang::Driver"
+  },
+  {
+    "from": "pkg/ir::LanguageDriver.RunSemanticChecks",
+    "to": "internal/invar/driver/manifest::Driver.RunSemanticChecks",
+    "kind": "method",
+    "file": "internal/invar/driver/manifest/driver.go",
+    "line": 88,
+    "column": 18,
+    "via": "internal/invar/driver/manifest::Driver"
+  }
+]

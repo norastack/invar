@@ -1,0 +1,74 @@
+project: invar
+change_id: add-call-graph
+risk_level: L2
+invar_enabled: true
+draft:
+  project: invar
+  change_id: add-call-graph
+  version: graph-v1
+  scope: The previous viewer requires a project-specific alias table and source anchors.
+    A generic graph must work on the existing offline Go snapshot with no business
+    path definitions.
+  ids: &id001
+  - AC1
+  - AC2
+  - AC3
+  - AC4
+  criteria: &id002
+    AC1: Discover entry points and produce a stable, queryable graph with locations
+      and confidence.
+    AC2: Render interactive upstream and downstream paths offline and in the local
+      Console.
+    AC3: Support explicit version selection and comparison without exposing arbitrary
+      workspace paths.
+    AC4: Test two projects with no curated paths. Keep the completion-only update
+      and read-only CI.
+acceptance:
+  project: invar
+  change_id: add-call-graph
+  version: graph-v1
+  scope: The previous viewer requires a project-specific alias table and source anchors.
+    A generic graph must work on the existing offline Go snapshot with no business
+    path definitions.
+  ids: *id001
+  criteria: *id002
+  authorization: implement
+  confirmed_by: Prior implementation decision recorded for add-call-graph (graph-v1),
+    limited to the agreed feature scope.
+prd:
+  project: invar
+  change_id: add-call-graph
+  version: graph-v1
+  scope: The previous viewer requires a project-specific alias table and source anchors.
+    A generic graph must work on the existing offline Go snapshot with no business
+    path definitions.
+  ids: *id001
+  criteria: *id002
+  ref: openspec/changes/add-call-graph/proposal.md
+research:
+- project: invar
+  change_id: add-call-graph
+  version: graph-v1
+  ids: *id001
+  depth: R0
+  kind: local
+  evidence: design.md and original targeted validation of both consumers
+  revision: sha256:0111cd3a8899cd6c1b60510666eb841a1eec763afb205c40e4fcdd89d2221c11
+  tests: Local implementation and regression records in verification
+  limits: Local only. No external release or merge authorization.
+approval_project: invar
+approval_change_id: add-call-graph
+approval_version: graph-v1
+spec_approved: true
+design_approval: Prior implementation decision recorded for add-call-graph (graph-v1),
+  limited to the agreed feature scope.
+branch: release/invar-v0.2.0
+stage: verified
+evidence_digest: sha256:84c75db1931fba6388161fd5492d84bda7ea24eacc327a91a553e20f751459e7
+verified_snapshot: sha256:c7ec5f14c31115e2aa5cdd77335c84c35207e6bbfb725f00178dd78efc61cdbd
+ci_evidence_digest: sha256:faf44085ac7e4ea982e3e7f8c64116de73b21b55e65bc236fdd2902cfad4d435
+verification_scope: Invar v0.2.0 local candidate. Local Console, MiniBlog and User
+  Center exercised as consumers. Hosted checks are recorded on the pull request and
+  main run.
+metrics:
+  rework_rounds: 1
