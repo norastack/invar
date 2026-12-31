@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "project": "invar",
+  "change_id": "enable-noraflow-evidence",
+  "branch": "ci/enable-noraflow-evidence",
+  "risk_level": "L2",
+  "impacts": [
+    "ci_workflow"
+  ],
+  "invar_enabled": true,
+  "draft": {
+    "project": "invar",
+    "change_id": "enable-noraflow-evidence",
+    "version": "v1",
+    "scope": "Enable NoraFlow delivery verification on Invar pull requests and main pushes using public sources.",
+    "ids": [
+      "NF-1",
+      "NF-2",
+      "NF-3"
+    ],
+    "criteria": {
+      "NF-1": "Run the standard NoraFlow Go workflow with separately pinned public policy and graph sources and read-only checkout permissions.",
+      "NF-2": "Require a current Git index receipt with matching OpenSpec and T3 evidence. Reject missing and stale evidence.",
+      "NF-3": "Keep CI read-only. Require the saved map, graph entry export and complete business semantics."
+    }
+  },
+  "acceptance": {
+    "project": "invar",
+    "change_id": "enable-noraflow-evidence",
+    "version": "v1",
+    "scope": "Enable NoraFlow delivery verification on Invar pull requests and main pushes using public sources.",
+    "ids": [
+      "NF-1",
+      "NF-2",
+      "NF-3"
+    ],
+    "criteria": {
+      "NF-1": "Run the standard NoraFlow Go workflow with separately pinned public policy and graph sources and read-only checkout permissions.",
+      "NF-2": "Require a current Git index receipt with matching OpenSpec and T3 evidence. Reject missing and stale evidence.",
+      "NF-3": "Keep CI read-only. Require the saved map, graph entry export and complete business semantics."
+    },
+    "authorization": "implement",
+    "confirmed_by": "Repository owner request to enable and test Invar remote NoraFlow checks, with public source checkouts."
+  },
+  "prd": {
+    "project": "invar",
+    "change_id": "enable-noraflow-evidence",
+    "version": "v1",
+    "scope": "Enable NoraFlow delivery verification on Invar pull requests and main pushes using public sources.",
+    "ids": [
+      "NF-1",
+      "NF-2",
+      "NF-3"
+    ],
+    "criteria": {
+      "NF-1": "Run the standard NoraFlow Go workflow with separately pinned public policy and graph sources and read-only checkout permissions.",
+      "NF-2": "Require a current Git index receipt with matching OpenSpec and T3 evidence. Reject missing and stale evidence.",
+      "NF-3": "Keep CI read-only. Require the saved map, graph entry export and complete business semantics."
+    },
+    "ref": "openspec/changes/enable-noraflow-evidence/proposal.md"
+  },
+  "research": [
+    {
+      "project": "invar",
+      "change_id": "enable-noraflow-evidence",
+      "version": "v1",
+      "ids": [
+        "NF-1",
+        "NF-2",
+        "NF-3"
+      ],
+      "revision": "0b4e7c1da086360c0f24cfd84283b2eead97faf7",
+      "depth": "R0",
+      "kind": "local",
+      "evidence": "PR #14 and NoraFlow v2.0.0 scripts/install-delivery.py, scripts/verify-delivery.py and docs/DELIVERY.md",
+      "tests": "Compare generated Go workflow and pinned checkouts, then verify receipt and graph in isolated copies.",
+      "limits": "Coverage is for Invar. Hosting settings are managed separately and human review is not inferred from CI."
+    }
+  ],
+  "approval_project": "invar",
+  "approval_change_id": "enable-noraflow-evidence",
+  "approval_version": "v1",
+  "spec_approved": true,
+  "design_approval": "Owner selected public checkouts for the existing NoraFlow remote check instead of a private deploy key. Scope limited to the requested CI integration.",
+  "workflow": {
+    "quality_version": 1,
+    "playbook": "feature",
+    "execution_mode": "guided",
+    "goal": "merged",
+    "phase": "verified",
+    "pending_decisions": []
+  },
+  "evidence_digest": "sha256:0e2a5ffa88521a40c86b30df295c4c304cdabf3a5191287e1b55bce7e66de4c5",
+  "verified_snapshot": "sha256:7e55d328bb1ca1e0f9f1181eb3762355b0ea14248e4f2f6db9a950a4de51bc2c",
+  "stage": "verified",
+  "verification": {
+    "version": "v1",
+    "revision": "sha256:305bf38ce97977a309f38d6ca24e409c426bcfc448b987a03b08608e8f20d9ee",
+    "required": {
+      "NF-1": "runtime",
+      "NF-2": "runtime",
+      "NF-3": "runtime"
+    },
+    "critical": [
+      "NF-2"
+    ],
+    "rows": [
+      {
+        "id": "NF-1",
+        "version": "v1",
+        "revision": "sha256:305bf38ce97977a309f38d6ca24e409c426bcfc448b987a03b08608e8f20d9ee",
+        "kind": "runtime",
+        "origin": "production",
+        "environment": "Isolated Linux amd64 checkout with pinned NoraFlow and Invar tools",
+        "input": "0b4e7c1da086360c0f24cfd84283b2eead97faf7",
+        "expected": "Run the standard NoraFlow Go workflow with separately pinned public policy and graph sources and read-only checkout permissions.",
+        "actual": "Workflow matches the v2.0.0 template. Both full SHA pins verified. Go 1.27.5 built the v0.2.0 graph verifier.",
+        "proof": ".github/workflows/noraflow.yml and openspec/changes/enable-noraflow-evidence/design.md",
+        "command": "python3 -IB scripts/install-delivery.py . --go-map --check and go build -mod=readonly -trimpath -o invar ./cmd/invar",
+        "status": "pass"
+      },
+      {
+        "id": "NF-2",
+        "version": "v1",
+        "revision": "sha256:305bf38ce97977a309f38d6ca24e409c426bcfc448b987a03b08608e8f20d9ee",
+        "kind": "runtime",
+        "origin": "production",
+        "environment": "Isolated Linux amd64 checkout with pinned NoraFlow and Invar tools",
+        "input": "0b4e7c1da086360c0f24cfd84283b2eead97faf7",
+        "expected": "Require a current Git index receipt with matching OpenSpec and T3 evidence. Reject missing and stale evidence.",
+        "actual": "The previous receipt is rejected for a stale revision. The replacement binds this candidate to the reviewed tasks and T3 report.",
+        "proof": "openspec/changes/enable-noraflow-evidence/meta.yaml",
+        "command": "python3 -IB scripts/verify-delivery.py --project invar --base 0b4e7c1da086360c0f24cfd84283b2eead97faf7 --go-map",
+        "status": "pass",
+        "control": {
+          "signal": "NoraFlow blocked: stale proof revision",
+          "observed": "NoraFlow blocked: stale proof revision",
+          "failed": true,
+          "restored": true,
+          "proof": "Replay an obsolete revision against the same target then restore the reviewed receipt and repeat verify-delivery.py."
+        }
+      },
+      {
+        "id": "NF-3",
+        "version": "v1",
+        "revision": "sha256:305bf38ce97977a309f38d6ca24e409c426bcfc448b987a03b08608e8f20d9ee",
+        "kind": "runtime",
+        "origin": "production",
+        "environment": "Isolated Linux amd64 checkout with pinned NoraFlow and Invar tools",
+        "input": "0b4e7c1da086360c0f24cfd84283b2eead97faf7",
+        "expected": "Keep CI read-only. Require the saved map, graph entry export and complete business semantics.",
+        "actual": "132 files matched, graph entries exported and 36/36 semantic targets ready.",
+        "proof": ".invar/codemap/index.json and docs/codemap/semantics.json",
+        "command": "scripts/finish-code-map.sh --check",
+        "status": "pass"
+      }
+    ]
+  },
+  "review": {
+    "revision": "sha256:305bf38ce97977a309f38d6ca24e409c426bcfc448b987a03b08608e8f20d9ee",
+    "findings": [],
+    "checks": {}
+  }
+}
